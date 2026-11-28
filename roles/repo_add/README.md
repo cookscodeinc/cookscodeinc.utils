@@ -11,6 +11,7 @@
 | **`repo_add_enabled`** | boolean | Determines whether the repository index is actively checked by the system package manager. | `true` |
 | **`repo_add_state`** | string | Repository lifecycle state. Choices: `present`, `absent`. | `present` |
 | **`repo_add_debian_types`** | string | Package types for Debian/Ubuntu repositories (e.g., `deb`, `deb-src`). | `deb` |
+| **`repo_add_debian_legacy_apt`** | boolean / null | Control APT repository format. Choices: `true` (legacy `.list`), `false` (Deb822 `.sources`), `null` (automatic detection). | `null` |
 | **`repo_add_debian_uris`** | string | Base distribution package download URL for Debian/Ubuntu systems. | `""` |
 | **`repo_add_debian_suites`** | string | Distribution release codename (e.g., `bookworm`, `jammy`) or `/` for a flat repository. | `""` |
 | **`repo_add_debian_components`** | string | Repository sections to track (e.g., `main`, `contrib`, `stable`). | `""` |

@@ -16,7 +16,7 @@
     "_output_dir": "/home/user/projects/jcook3701.utils/docs/_tmp_docs",
     "_repo_dir": "/home/user/.cookiecutters/sphinx-cookiecutter",
     "_template": "https://github.com/jcook3701/sphinx-cookiecutter.git",
-    "author": "Jared Cook",
+    "author": "Jared W. Cook",
     "description": "Ansible utilities for assisting automation processes.",
     "project_name": "utils",
     "project_slug": "jcook3701.utils",

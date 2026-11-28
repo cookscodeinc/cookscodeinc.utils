@@ -2,7 +2,7 @@
 #
 # parse_tags_module.py for jcook3701.utils
 #
-# SPDX-FileCopyrightText: Jared Cook
+# SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # This program is free software: you can redistribute it and/or modify
@@ -32,7 +32,7 @@ description:
     - Supports formats like v1.2.3, project-1.2.3, or raw 1.2.3.
 version_added: "1.0.0"
 author:
-    - Jared Cook
+    - Jared W. Cook
 options:
     tags:
         description: A list of tag strings to be parsed.

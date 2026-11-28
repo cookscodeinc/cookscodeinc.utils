@@ -89,4 +89,4 @@ You can call this role directly from a playbook or as an embedded inclusion laye
 
 ## Author Information
 
-Maintained by **Jared Cook** as part of the core infrastructure and container management ecosystem.
+Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.

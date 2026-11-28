@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared Cook
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 argument_spec:
@@ -7,7 +7,7 @@ argument_spec:
     description:
       - "This routine sets up the 'autobuild' fact used by the build engine."
       - "It maps generic variables to a structured object."
-    author: "Jared Cook"
+    author: "Jared W. Cook"
     options:
       git_repo:
         type: dict

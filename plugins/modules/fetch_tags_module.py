@@ -2,7 +2,7 @@
 #
 # fetch_tags_module.py for jcook3701.utils
 #
-# SPDX-FileCopyrightText: Jared Cook
+# SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # This program is free software: you can redistribute it and/or modify
@@ -31,7 +31,7 @@ description:
     - This module connects to GitHub, GitLab, or GitLab-Freedesktop to retrieve repository tags.
 version_added: "1.0.0"
 author:
-    - Jared Cook
+    - Jared W. Cook
 options:
     provider:
         description: The git hosting platform.

@@ -14,4 +14,4 @@ To avoid linting errors, prefix your variables in your role's `vars/` and map th
 
 ## Author Information
 
-Maintained by **Jared Cook** as part of the core infrastructure and container management ecosystem.
+Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.

@@ -88,4 +88,4 @@ The utility interprets the underlying target operating system using Ansible syst
 
 ## Author Information
 
-Maintained by **Jared Cook** as a central component of the automation infrastructure layout.
+Maintained by **Jared W. Cook** as a central component of the automation infrastructure layout.

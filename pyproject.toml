@@ -1,6 +1,6 @@
 # pyproject.toml for jcook3701.utils
 #
-# SPDX-FileCopyrightText: Jared Cook
+# SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # This program is free software: you can redistribute it and/or modify
@@ -24,7 +24,7 @@ name = "jcook3701.utils"
 version = "1.0.0"
 description = "Ansible utilities for assisting automation processes."
 authors = [
-    { name="Jared Cook", email="jcook3701+github@gmail.com" }
+    { name="Jared W. Cook", email="jcook3701+github@gmail.com" }
 ]
 readme = "./README.md"
 license = "AGPL-3.0-or-later"

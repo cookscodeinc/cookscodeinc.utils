@@ -11,6 +11,8 @@
         "armhf",
         "armv6l",
         "armv7l",
+        "autodocs",
+        "ansibleautodoc",
         "bumpversion",
         "cla",
         "ccla",

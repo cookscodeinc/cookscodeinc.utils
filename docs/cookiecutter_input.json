@@ -1,17 +1,49 @@
 {
-    "__namespace": "jcook3701",
+    "__ansible": {
+        "galaxy": true,
+        "lint": true,
+        "molecule": false
+    },
+    "__gcc": {},
+    "__namespace": "cookscodeinc",
     "__project_name": "utils",
     "__python": {
+        "black": true,
+        "bump_my_version": true,
+        "codespell": true,
+        "cookiecutter": false,
+        "deptry": true,
         "keywords": [
             "python3",
             "cookiecutter",
             "template",
             "automation"
         ],
-        "project_name": "jcook3701.utils",
-        "target_version": "py311"
+        "mypy": true,
+        "nutrimatic": true,
+        "pip_audit": true,
+        "pre_commit": true,
+        "project_name": "cookscodeinc.utils",
+        "pytest": true,
+        "ruff": true,
+        "target_version": "py311",
+        "tomllint": true,
+        "yamllint": true
     },
-    "__title": "jcook3701 utils",
+    "__ruby": {
+        "jekyll": true
+    },
+    "__rust": {
+        "git_cliff": false
+    },
+    "__title": "cookscodeinc utils",
+    "__tools": {
+        "docker": false,
+        "git": true,
+        "github": true,
+        "podman": false
+    },
+    "__typescript": {},
     "__year_range": "2025-2026",
     "_checkout": "main",
     "_copy_without_render": [],
@@ -19,7 +51,8 @@
     "_extensions": [
         "jinja2.ext.do",
         "jinja2.ext.loopcontrols",
-        "jinja2_time.TimeExtension"
+        "jinja2_time.TimeExtension",
+        "cookiecutter_template_source.TemplateSourceExtension"
     ],
     "_hooks": {
         "post_gen_make_cmds": {
@@ -31,35 +64,39 @@
         }
     },
     "_is_sub_template": false,
+    "_is_template_generator": false,
     "_jinja2_env_vars": {
         "lstrip_blocks": true,
         "trim_blocks": true
     },
-    "_output_dir": "/home/jcook/Documents/git_repo",
-    "_repo_dir": "/home/jcook/.cookiecutters/ansible-galaxy-cookiecutter",
-    "_template": "git@github.com:jcook3701/ansible-galaxy-cookiecutter.git",
+    "_ros2": {},
+    "_template": "https://github.com/cookscodeinc/ansible-galaxy-cookiecutter.git",
+    "add_community_health_files": true,
     "add_github_docs": true,
+    "add_pre_commit": true,
     "add_sphinx_docs": true,
-    "author": "Jared Cook",
+    "author": "Jared W. Cook",
     "buymeacoffee_username": "jcook3701",
+    "changelog": "antsibull",
+    "company": "Cook's Code, Inc.",
     "contribution_model": "CLA",
-    "copyright": "Copyright (c) 2025-2026, Jared Cook",
+    "copyright": "Copyright (c) 2025-2026, Jared W. Cook",
     "current_year": "2026",
     "description": "Ansible utilities for assisting automation processes.",
     "email": "jcook3701+github@gmail.com",
     "ga_tracking": "G-C7PWLWSHB9",
-    "github_io": "https://jcook3701.github.io/jcook3701.utils",
-    "github_org": null,
+    "github_io": "https://cookscodeinc.github.io/cookscodeinc.utils",
+    "github_org": "cookscodeinc",
     "github_username": "jcook3701",
     "license": "AGPL-3.0-or-later",
     "linkedin_usercode": "jared-cook-b3585a114",
-    "namespace": "jcook3701",
+    "namespace": "cookscodeinc",
     "project_name": "utils",
-    "project_slug": "jcook3701.utils",
+    "project_slug": "cookscodeinc.utils",
     "publication_year": "2025",
     "python_version": "3.11",
-    "release_summary": "Initial Release of jcook3701.utils",
-    "repo_url": "https://github.com/jcook3701/jcook3701.utils",
+    "release_summary": "Initial Release of cookscodeinc.utils",
+    "repo_url": "https://github.com/cookscodeinc/cookscodeinc.utils",
     "template_type": "ansible",
     "theme": "just-the-docs/just-the-docs@v0.11.0",
     "timezone": "America/Los_Angeles",

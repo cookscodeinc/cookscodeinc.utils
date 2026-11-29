@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 #
-# core_tests.py for jcook3701.utils
+# core_tests.py for cookscodeinc.utils
 #
-# SPDX-FileCopyrightText: Jared Cook
+# SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # This program is free software: you can redistribute it and/or modify
@@ -30,7 +30,7 @@ description:
     - It is used to differentiate between a single string (like a package name) and a list of strings.
 version_added: "1.0.0"
 author:
-    - Jared Cook
+    - Jared W. Cook
 notes:
     - In Jinja2, strings are considered sequences. This test specifically checks for the list type to avoid iterating over string characters.
 """

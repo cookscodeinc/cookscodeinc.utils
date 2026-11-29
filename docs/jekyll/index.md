@@ -1,20 +1,22 @@
 ---
-layout: default
+layout: "default"
 title: "utils"
-nav_order: 1
 description: "Ansible utilities for assisting automation processes."
+author: "Jared W. Cook"
+nav_order: 1
 ---
-{% include snippet_loader.html %}
+
 
 {% if site.carousel_images %}
-    {% include image-carousel.html %}
+{% include image-carousel.html %}
 {% endif %}
 
 {% include_relative README.md %}
+## Support the project
 
-## ☕ Support Me
-If you enjoy this project, please consider buying me a coffee or making a code contribution.  
+If this project helps you, [support its continued development](https://www.buymeacoffee.com/jcook3701) or contribute code on [GitHub](https://github.com/cookscodeinc/cookscodeinc.utils).
+## Connect
 
-## Social Links
 
+{% include snippet_loader.html %}
 {% include social-bar.html %}

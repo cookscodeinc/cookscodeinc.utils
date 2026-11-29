@@ -14,7 +14,7 @@ You can help utils by helping others who use it and need support.
 ## Analyze Issues
 
 Analyzing issue reports can be a lot of effort. Any help is welcome!
-Go to [the GitHub issue tracker](https://github.com/jcook3701/jcook3701.utils/issues?state=open) and find an open issue which needs additional work or a bugfix (e.g. issues labeled with "help wanted" or "bug").
+Go to [the GitHub issue tracker](https://github.com/cookscodeinc/cookscodeinc.utils/issues?state=open) and find an open issue which needs additional work or a bugfix (e.g. issues labeled with "help wanted" or "bug").
 
 Additional work could include any further information, or a gist, or it might be a hint that helps understanding the issue. Maybe you can even find and [contribute](#contribute-code) a bugfix?
 
@@ -23,7 +23,7 @@ Additional work could include any further information, or a gist, or it might be
 If you find a bug - behavior of utils code contradicting your expectation - you are welcome to report it.
 We can only handle well-reported, actual bugs, so please follow the guidelines below.
 
-Once you have familiarized with the guidelines, you can go to the [GitHub issue tracker for utils](https://github.com/jcook3701/jcook3701.utils/issues/new) to report the issue.
+Once you have familiarized with the guidelines, you can go to the [GitHub issue tracker for utils](https://github.com/cookscodeinc/cookscodeinc.utils/issues/new) to report the issue.
 
 ### Quick Checklist for Bug Reports
 
@@ -45,7 +45,7 @@ An issue that is about a real bug is closed as soon as the fix is committed.
 ### Reporting Security Issues
 
 If you find a security issue, please act responsibly and report it not in the public issue tracker, but directly to us, so we can fix it before it can be exploited.
-Please send the related information to [jcook3701's email](mailto:jcook3701+jcook3701.utils@gmail.com?subject=Report:%20Security%20Vulnerability).
+Please send the related information to [jcook3701's email](mailto:jcook3701+cookscodeinc.utils@gmail.com?subject=Report:%20Security%20Vulnerability).
 
 ### Usage of Labels
 
@@ -75,16 +75,24 @@ Bug report analysis support is very welcome! (e.g. pre-analysis or proposing sol
 You are welcome to contribute code to utils in order to fix bugs or to implement new features.
 
 There are three important things to know:
-1. You must be aware that you need to submit [CLA](https://jcook3701.github.io/jcook3701.utils/manual/developer-resources/cla) in order for your contribution to be accepted. This is common practice in all major Open Source projects.
+1. You must be aware that you need to submit [CLA](https://cookscodeinc.github.io/cookscodeinc.utils/manual/developer-resources/cla) in order for your contribution to be accepted. This is common practice in all major Open Source projects.
 2. There are **several requirements regarding code style, quality, and product standards** which need to be met (we also have to follow them). The respective section below gives more details on the coding guidelines.
 3. **Not all proposed contributions can be accepted**. Some features may e.g. just fit a third-party add-on better. The code must fit the overall direction of utils and really improve it. The more effort you invest, the better you should clarify in advance whether the contribution fits: the best way would be to just open an issue to discuss the feature you plan to implement (make it clear you intend to contribute).
 
 ## Contributor License Agreement (CLA)
 
-Due to legal reasons, contributors will be asked to accept a [CLA](https://jcook3701.github.io/jcook3701.utils/manual/developer-resources/cla) before they submit the first pull request to this project, this happens in an automated fashion during the submission process.  We use a derivative of the [ASF Contributor Agreements](https://www.apache.org/licenses/contributor-agreements.html) as can be found below.
+Contributors must read and accept the [CLA V2.0](https://github.com/cookscodeinc/cookscodeinc.utils/blob/main/cla/v2/agreement.md) before merge. When prompted by CLA Assistant, post this exact comment on the pull request:
 
-* [ICLA](https://www.apache.org/licenses/icla.pdf)
-* [CCLA](https://www.apache.org/licenses/cla-corporate.pdf).
+```text
+I have read the cookscodeinc.utils CLA v2.0 and I hereby sign the CLA
+```
+
+The signing comment and signature record are public. Review the [CLA Privacy Policy](https://github.com/cookscodeinc/cookscodeinc.utils/blob/main/cla/v2/privacy.md) before signing. If you need a corporate contributor agreement, contact the maintainers. This agreement is adapted from the [ASF Contributor Agreements](https://www.apache.org/licenses/contributor-agreements.html), not an agreement with the Apache Software Foundation.
+Project-controlled automation accounts act only on behalf of the Project. Their exemption from automated CLA signing does not exempt third-party contributors or confer independent rights under the CLA.
+
+Maintainers must provision the `cla-signatures` branch before accepting pull requests. Create it from the published default branch, preserving any existing signature files. Protect it against deletion and force-pushes without requiring pull requests or CI, so the CLA workflow can append signatures. Require pull requests, current branches, CI and CLA checks on the default and integration branches. Do not grant a general automation bypass.
+
+The CLA action checks up to 100 commits per pull request. Larger pull requests must be split, and every commit must have an associated GitHub author. If signing succeeds but the original check remains failed, a maintainer must rerun the original CLA workflow check.
 
 ### Contribution Content Guidelines
 
@@ -102,7 +110,7 @@ These are some of the rules we try to follow:
 ### How to contribute - the Process
 
 1. Make sure the change would be welcome (e.g. a bugfix or a useful feature); best do so by proposing it in a GitHub issue
-2. Create a branch forking the jcook3701.utils repository and do your change
+2. Create a branch forking the cookscodeinc.utils repository and do your change
 3. Commit and push your changes on that branch
 4. In the commit message
     * Describe the problem you fix with this change.

@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Converge pkg_manager on disposable test targets
+  ansible.builtin.import_playbook: "../../../../tests/molecule/runtime-converge.yml"
+  vars:
+    molecule_runtime_role: "cookscodeinc.utils.pkg_manager"

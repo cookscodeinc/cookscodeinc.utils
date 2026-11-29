@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared Cook
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # The unique shorthand identifier used for the repository filename
@@ -16,7 +16,7 @@ repo_add_state: "present"
 # Debian Scoped Overrides (Passed dynamically by orchestrator)
 # -------------------------------------------------------------------------
 repo_add_debian_types: "deb"
-
+repo_add_debian_legacy_apt: null
 # Installed signing key format ('asc' or 'gpg')
 repo_add_debian_key_format: "asc"
 repo_add_debian_uris: ""

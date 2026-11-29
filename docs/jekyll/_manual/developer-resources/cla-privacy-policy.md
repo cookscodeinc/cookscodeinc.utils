@@ -1,20 +1,18 @@
 ---
-layout: default
-title: CLA Privacy Policy
-nav_order: 1
+layout: "default"
+title: "CLA Privacy Policy"
+description: "Learn how contributor agreement data is handled."
+author: "Jared W. Cook"
+nav_order: 2
 parent: "Developer Resources"
 ---
-## utils CLA Privacy Policy
 
-## Collection and storage of personal data and the nature and purpose of their use
+## Contributor signature privacy
 
-Most Project business is conducted publicly, and privacy of submitted information is not expected.
+Read the [repository's versioned CLA privacy policy](https://github.com/cookscodeinc/cookscodeinc.utils/blob/main/cla/v2/privacy.md)
+for the authoritative description of the public electronic signature record.
 
-Specifically, information is exchanged via public email lists and public code repositories. Public code repositories use patch submission, pull requests, discussions, and bug reports. None of these tools keep submitted information private. They are publicly accessible and archived in multiple locations around the world, by the Project and third parties.
-
-You should never submit personally identifiable information (PII) via any of these mechanisms.
-
-<!-- TODO: Think about creating a mailing list policy.
-
-For more information on email lists, please see [Mailing List Policy]()
--->
+GitHub signing comments and signature records are public. Do not post
+private personal information or identity documents in issues or pull requests.
+Contact the maintainers privately about corporate signing authority or
+questions concerning the signature record.

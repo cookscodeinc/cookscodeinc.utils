@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 #
-# test_dns_inventory_gen.py for jcook3701.utils
+# test_dns_inventory_gen.py for cookscodeinc.utils
 #
-# SPDX-FileCopyrightText: Jared Cook
+# SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # This program is free software: you can redistribute it and/or modify
@@ -36,7 +36,7 @@ description:
     - It extracts A and AAAA records while ignoring SOA and NS records.
 version_added: "1.0.0"
 author:
-    - Jared Cook
+    - Jared W. Cook
 options:
     zone_file:
         description: Path to the DNS zone file to parse.
@@ -50,7 +50,7 @@ options:
 
 EXAMPLES = r"""
 - name: Generate inventory from internal zone
-  jcook3701.utils.dns_inventory_gen:
+  cookscodeinc.utils.dns_inventory_gen:
     zone_file: "/var/lib/bind/db.example.com"
     output_file: "/etc/ansible/hosts.yml"
 """

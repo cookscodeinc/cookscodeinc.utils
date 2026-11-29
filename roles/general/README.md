@@ -15,7 +15,7 @@ $ ansible-playbook package-facts-all.yml
 ``` shell
 - name: Collect package details across nodes
   ansible.builtin.include_role:
-    name: jcook3701.utils.general
+    name: cookscodeinc.utils.general
   vars:
     general_task_action: "package_facts"
 ```
@@ -25,7 +25,7 @@ $ ansible-playbook package-facts-all.yml
 ``` shell
 - name: Clean up apt and reload configuration
   ansible.builtin.include_role:
-    name: jcook3701.utils.general
+    name: cookscodeinc.utils.general
   vars:
     general_enable_apt_clean: true
     general_enable_reload_shell: true

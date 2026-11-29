@@ -1,24 +1,25 @@
 {
-    "_checkout": null,
+    "_checkout": "main",
     "_copy_without_render": [
         "README.md",
         "_includes/*"
     ],
     "_extensions": [
         "jinja2.ext.do",
-        "jinja2.ext.loopcontrols"
+        "jinja2.ext.loopcontrols",
+        "cookiecutter_template_source.TemplateSourceExtension"
     ],
     "_is_sub_template": true,
     "_jinja2_env_vars": {
         "lstrip_blocks": true,
         "trim_blocks": true
     },
-    "_output_dir": "/home/jcook/Documents/git_repo/jcook3701.utils/docs/_tmp_docs",
-    "_repo_dir": "/home/jcook/.cookiecutters/sphinx-cookiecutter",
-    "_template": "https://github.com/jcook3701/sphinx-cookiecutter.git",
-    "author": "Jared Cook",
+    "_template": "https://github.com/cookscodeinc/sphinx-cookiecutter.git",
+    "author": "Jared W. Cook",
+    "current_year": "2026",
     "description": "Ansible utilities for assisting automation processes.",
     "project_name": "utils",
-    "project_slug": "jcook3701.utils",
+    "project_slug": "cookscodeinc.utils",
+    "publication_year": "2025",
     "version": "1.0.0"
 }

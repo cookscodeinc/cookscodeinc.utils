@@ -1,9 +1,9 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared Cook
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 - name: Collect running user facts
   ansible.builtin.include_role:
-    name: jcook3701.utils.general
+    name: cookscodeinc.utils.general
     tasks_from: sudo_user_facts.yml
   when: sudo_user is not defined
 

@@ -1,8 +1,8 @@
 #!/usr/bin/python3
 #
-# ansible_doc_gen.py for jcook3701.utils
+# ansible_doc_gen.py for cookscodeinc.utils
 #
-# SPDX-FileCopyrightText: Jared Cook
+# SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # This program is free software: you can redistribute it and/or modify
@@ -34,7 +34,7 @@ description:
     - It extracts defaults, tasks, and metadata from roles and formats them into Markdown.
 version_added: "1.0.0"
 author:
-    - Jared Cook
+    - Jared W. Cook
 options:
     roles_path:
         description: The path to the directory containing Ansible roles.
@@ -64,13 +64,13 @@ options:
 
 EXAMPLES = r"""
 - name: Generate documentation for local roles
-  jcook3701.utils.ansible_doc_gen:
+  cookscodeinc.utils.ansible_doc_gen:
     roles_path: "./roles"
     output_path: "./docs/roles"
     include_meta: true
 
 - name: Generate docs for roles and playbooks
-  jcook3701.utils.ansible_doc_gen:
+  cookscodeinc.utils.ansible_doc_gen:
     roles_path: "./roles"
     playbooks_path: "./playbooks"
     output_path: "./dist/docs"

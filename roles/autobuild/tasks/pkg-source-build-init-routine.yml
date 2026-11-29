@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Compatibility entry point for existing Source roles and inventory.
+- name: Execute the Autobuild workflow
+  ansible.builtin.include_tasks: "main.yml"

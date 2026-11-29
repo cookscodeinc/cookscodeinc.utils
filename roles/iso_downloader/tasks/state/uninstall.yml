@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect ISO before removal
+  ansible.builtin.stat:
+    path: "{{ iso_downloader_file }}"
+    follow: false
+    checksum_algorithm: "sha256"
+  register: iso_downloader_destination
+  become: true
+
+- name: Refuse removal of an unexpected file
+  ansible.builtin.assert:
+    that:
+      - iso_downloader_destination.stat.isreg | default(false)
+      - iso_downloader_destination.stat.checksum | default('') == iso_downloader_sha256 | lower
+  when: iso_downloader_destination.stat.exists
+
+- name: Remove the verified ISO
+  ansible.builtin.file:
+    path: "{{ iso_downloader_file }}"
+    state: "absent"
+  when: iso_downloader_destination.stat.exists
+  become: true

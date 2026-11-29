@@ -11,6 +11,7 @@
 | **`repo_add_enabled`** | boolean | Determines whether the repository index is actively checked by the system package manager. | `true` |
 | **`repo_add_state`** | string | Repository lifecycle state. Choices: `present`, `absent`. | `present` |
 | **`repo_add_debian_types`** | string | Package types for Debian/Ubuntu repositories (e.g., `deb`, `deb-src`). | `deb` |
+| **`repo_add_debian_legacy_apt`** | boolean / null | Control APT repository format. Choices: `true` (legacy `.list`), `false` (Deb822 `.sources`), `null` (automatic detection). | `null` |
 | **`repo_add_debian_uris`** | string | Base distribution package download URL for Debian/Ubuntu systems. | `""` |
 | **`repo_add_debian_suites`** | string | Distribution release codename (e.g., `bookworm`, `jammy`) or `/` for a flat repository. | `""` |
 | **`repo_add_debian_components`** | string | Repository sections to track (e.g., `main`, `contrib`, `stable`). | `""` |
@@ -40,7 +41,7 @@ The utility interprets the underlying target operating system using Ansible syst
   tasks:
     - name: Dynamically Provision Docker CE Repository
       ansible.builtin.include_role:
-        name: jcook3701.utils.repo_add
+        name: cookscodeinc.utils.repo_add
       vars:
         repo_add_id: "docker-ce"
         repo_add_name: "Docker Community Edition"
@@ -59,7 +60,7 @@ The utility interprets the underlying target operating system using Ansible syst
   tasks:
     - name: Dynamically Provision Rocky Linux BaseOS Repository
       ansible.builtin.include_role:
-        name: jcook3701.utils.repo_add
+        name: cookscodeinc.utils.repo_add
       vars:
         repo_add_id: "rocky-baseos"
         repo_add_name: "Rocky Linux BaseOS Upstream Mirror"
@@ -76,7 +77,7 @@ The utility interprets the underlying target operating system using Ansible syst
   tasks:
     - name: Safely Delete Legacy Repository Definitions and Tracking Keys
       ansible.builtin.include_role:
-        name: jcook3701.utils.repo_add
+        name: cookscodeinc.utils.repo_add
       vars:
         repo_add_id: "legacy-custom-repo"
         repo_add_name: "Obsolete Share Point"
@@ -87,4 +88,4 @@ The utility interprets the underlying target operating system using Ansible syst
 
 ## Author Information
 
-Maintained by **Jared Cook** as a central component of the automation infrastructure layout.
+Maintained by **Jared W. Cook** as a central component of the automation infrastructure layout.

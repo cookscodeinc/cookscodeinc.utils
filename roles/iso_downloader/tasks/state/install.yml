@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Create ISO download directory
+  ansible.builtin.file:
+    path: "{{ iso_downloader_directory }}"
+    state: "directory"
+    mode: "0755"
+  become: true
+
+- name: Inspect ISO destination
+  ansible.builtin.stat:
+    path: "{{ iso_downloader_file }}"
+    follow: false
+    checksum_algorithm: "sha256"
+  register: iso_downloader_destination
+  become: true
+
+- name: Reject non-regular ISO destinations
+  ansible.builtin.assert:
+    that:
+      - not iso_downloader_destination.stat.exists or iso_downloader_destination.stat.isreg | default(false)
+      - >-
+        not iso_downloader_destination.stat.exists or
+        iso_downloader_destination.stat.checksum | default('') == iso_downloader_sha256 | lower
+    fail_msg: "Refusing to replace an existing ISO with a different checksum."
+
+- name: Download and verify ISO image
+  ansible.builtin.get_url:
+    url: "{{ iso_downloader_url }}"
+    dest: "{{ iso_downloader_file }}"
+    checksum: "sha256:{{ iso_downloader_sha256 | lower }}"
+    mode: "0644"
+    validate_certs: true
+  become: true

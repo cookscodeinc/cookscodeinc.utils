@@ -1,7 +1,10 @@
 ---
-layout: default
+layout: "default"
 title: "What's New"
-nav_order: 1
+description: "Review notable changes in recent releases."
+author: "Jared W. Cook"
+nav_order: 8
 has_children: true
 ---
+
 ## What's new in utils

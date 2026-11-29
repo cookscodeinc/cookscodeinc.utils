@@ -3,17 +3,17 @@
 Thank you for using the utils project! To help us maintain it efficiently, please check these resources before opening an issue.
 
 ## 🛠️ Getting Help
-* **Documentation:** Start by reading our [Project Wiki](https://jcook3701.github.io/jcook3701.utils).
-* **FAQ:** Common questions are answered in our [Frequently Asked Questions](https://jcook3701.github.io/jcook3701.utils/manual/troubleshooting/faq).
-* **Community Forums:** For general questions and "how-to" help, please use [GitHub Discussions](https://github.com/jcook3701/jcook3701.utils/discussions) instead of Issues.
+* **Documentation:** Start by reading our [Project Wiki](https://cookscodeinc.github.io/cookscodeinc.utils).
+* **FAQ:** Common questions are answered in our [Frequently Asked Questions](https://cookscodeinc.github.io/cookscodeinc.utils/manual/troubleshooting/faq).
+* **Community Forums:** For general questions and "how-to" help, please use [GitHub Discussions](https://github.com/cookscodeinc/cookscodeinc.utils/discussions) instead of Issues.
 
 ## 🐛 Reporting Bugs
 If you have found a bug, please:
-1. Search existing [Issues](https://github.com/jcook3701/jcook3701.utils/issues?state=open) to see if it has already been reported.
+1. Search existing [Issues](https://github.com/cookscodeinc/cookscodeinc.utils/issues?state=open) to see if it has already been reported.
 2. Follow the [bug report template](ISSUE_TEMPLATE/01-bug-report.yml) to provide a reproducible example.
 
 ## 🔒 Security Vulnerabilities
-Please **do not** report security vulnerabilities via public issues. Instead, follow our [Security Policy](https://github.com/jcook3701/jcook3701.utils/blob/main/.github/SECURITY.md) to report them privately.
+Please **do not** report security vulnerabilities via public issues. Instead, follow our [Security Policy](https://github.com/cookscodeinc/cookscodeinc.utils/blob/main/.github/SECURITY.md) to report them privately.
 
 ## ⏳ Response Times
 This is an open-source project maintained by volunteers. We try to respond within **48-72 hours**, but please be patient as we balance this with other commitments.

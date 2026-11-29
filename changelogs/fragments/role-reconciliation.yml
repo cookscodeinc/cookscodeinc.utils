@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - Reconcile the Autobuild input contract, derived variables and Make, CMake and Meson build pipelines.
+  - Resolve the build account through passwd and preserve legacy source build inputs.
+breaking_changes:
+  - Use the documented Autobuild build options instead of the unused action switches.

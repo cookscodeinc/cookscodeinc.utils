@@ -40,7 +40,7 @@ You can call this role directly from a playbook or as an embedded inclusion laye
 ```yaml
 - name: Install Vim
   ansible.builtin.include_role:
-    name: jcook3701.utils.pkg_manager
+    name: cookscodeinc.utils.pkg_manager
   vars:
     pkg_manager_pkgs: ["vim"]
 ```
@@ -50,7 +50,7 @@ You can call this role directly from a playbook or as an embedded inclusion laye
 ```yaml
 - name: Install Google Chrome from local file
   ansible.builtin.include_role:
-    name: jcook3701.utils.pkg_manager
+    name: cookscodeinc.utils.pkg_manager
   vars:
     pkg_manager_pkgs: ["/tmp/google-chrome-stable_current_amd64.deb"]
     pkg_manager_update_cache: false
@@ -61,7 +61,7 @@ You can call this role directly from a playbook or as an embedded inclusion laye
 ```yaml
 - name: Wreak havoc and purge all traces of Apache
   ansible.builtin.include_role:
-    name: jcook3701.utils.pkg_manager
+    name: cookscodeinc.utils.pkg_manager
   vars:
     pkg_manager_pkgs: ["apache2"]
     pkg_manager_state: "absent"
@@ -73,7 +73,7 @@ You can call this role directly from a playbook or as an embedded inclusion laye
 ```yaml
 - name: Setup Multi-Source Workstation Environment
   ansible.builtin.include_role:
-    name: jcook3701.utils.pkg_manager
+    name: cookscodeinc.utils.pkg_manager
   vars:
     pkg_manager_pkgs:
       - xfce4
@@ -89,4 +89,4 @@ You can call this role directly from a playbook or as an embedded inclusion laye
 
 ## Author Information
 
-Maintained by **Jared Cook** as part of the core infrastructure and container management ecosystem.
+Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.

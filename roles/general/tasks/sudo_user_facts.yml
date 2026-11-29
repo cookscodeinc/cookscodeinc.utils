@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Get username of the sudo user
+# Preserve the shared fact used by dependent collections.
+- name: Get username of the sudo user  # noqa: var-naming[no-role-prefix]
   ansible.builtin.set_fact:
     sudo_user: "{{ ansible_env.SUDO_USER | default(ansible_user_id, true) }}"
 
@@ -9,13 +10,14 @@
   ansible.builtin.getent:
     database: "passwd"
     key: "{{ sudo_user }}"
-  register: sudo_user_details
+  register: general_sudo_user_details
 
-- name: Parse UID, GID, and home directory
+# Preserve the shared UID, GID, and home facts for existing callers.
+- name: Parse UID, GID, and home directory  # noqa: var-naming[no-role-prefix]
   ansible.builtin.set_fact:
-    sudo_user_uid: "{{ sudo_user_details.ansible_facts.getent_passwd[sudo_user][1] }}"
-    sudo_user_gid: "{{ sudo_user_details.ansible_facts.getent_passwd[sudo_user][2] }}"
-    sudo_user_home: "{{ sudo_user_details.ansible_facts.getent_passwd[sudo_user][4] }}"
+    sudo_user_uid: "{{ general_sudo_user_details.ansible_facts.getent_passwd[sudo_user][1] }}"
+    sudo_user_gid: "{{ general_sudo_user_details.ansible_facts.getent_passwd[sudo_user][2] }}"
+    sudo_user_home: "{{ general_sudo_user_details.ansible_facts.getent_passwd[sudo_user][4] }}"
 
 - name: Show the details
   ansible.builtin.debug:

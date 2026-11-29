@@ -1,9 +1,12 @@
 ---
-layout: default
-title: Merge a pull request
-nav_order: 1
-parent: Contribute
+layout: "default"
+title: "Merge a Pull Request"
+description: "Review and merge an approved project contribution."
+author: "Jared W. Cook"
+nav_order: 5
+parent: "Contribute"
 ---
+
 ## Merge a pull request
 
 When a pull request has been reviewed and approved by at least one person and all checks have passed, then it's time to merge the pull request.

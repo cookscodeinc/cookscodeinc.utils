@@ -1,6 +1,6 @@
-# generate_changelog.yml for jcook3701.utils
+# generate_changelog.yml for cookscodeinc.utils
 #
-# SPDX-FileCopyrightText: Jared Cook
+# SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # This program is free software: you can redistribute it and/or modify
@@ -16,53 +16,31 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ---
-name: Auto-generate Changelog Fragments
+name: Validate Changelog Fragments
 on:
   pull_request:
-    types:
-      - closed
-    # Limit this workflow ONLY to PRs targeting the 'develop' branch
-    branches:
-      - develop
-  # This can be triggered manually too for the initial setup
-  workflow_dispatch:
+    types: [opened, synchronize, reopened, labeled, unlabeled, ready_for_review]
+    branches: [develop, main]
 
 permissions:
-  contents: write       # Allows writing files/commits back to the repo
-  pull-requests: read   # Allows reading PR data for antsichaut
+  contents: read
 
 jobs:
-  generate-fragments:
+  changelog-fragments:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - name: Check out pull request
+        uses: actions/checkout@v7
         with:
-          # Fetch all history so antsichaut can find the last release
           fetch-depth: 0
-
+          persist-credentials: false
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-
-      - name: Install dependencies
-        run: make python-install
-
-      - name: Generate changelog fragments
-        # Uses GITHUB_TOKEN to authenticate with GitHub API
-        env:
-          # Ensure you have default labels set up in your repo (bug, feature, etc.)
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPO: ${{ github.repository }}
-        run: >-
-          antsichaut --github_token $GITHUB_TOKEN \
-                     --repository $GITHUB_REPO
-      - name: Lint changelog fragments
+      - name: Install changelog tools
+        run: python -m pip install "antsibull-changelog>=0.34"
+      - name: Check pull request changelog
+        run: python .github/scripts/changelog_fragment.py
+      - name: Validate changelog fragments
         run: antsibull-changelog lint
-
-      - name: Commit and Push new fragments (if any were created)
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "CI: Auto-generate changelog fragments"
-          branch: develop

@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Verify all collection role contracts
+  ansible.builtin.import_playbook: "../../tests/molecule/contract.yml"
+  vars:
+    molecule_contract_root: "{{ lookup('ansible.builtin.env', 'MOLECULE_SCENARIO_DIRECTORY') }}/../.."
+    molecule_contract_role: ""

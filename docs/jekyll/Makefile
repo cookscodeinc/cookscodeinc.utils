@@ -1,6 +1,6 @@
 # Makefile
 # =========================================
-# Project: github-docs for utils
+# Project: utils
 # =========================================
 
 # --------------------------------------------------
@@ -34,17 +34,15 @@ endef
 # --------------------------------------------------
 # ⚙️ Build Settings
 # --------------------------------------------------
-PACKAGE_NAME = "utils"
-AUTHOR = "Jared Cook"
-VERSION = "1.0.0"
-PUBLISHDIR ?=
+JEKYLL_CONFIG ?= _config.yml
+JEKYLL_BUILD_ARGS ?=
 # --------------------------------------------------
-# 📚 Documentation (Sphinx + Jekyll)
+# 📚 Website (Jekyll)
 # --------------------------------------------------
 RUBY_INSTALL := bundle install
-JEKYLL_BUILD := bundle exec jekyll build --trace --verbose
-JEKYLL_CLEAN := bundle exec jekyll clean
-JEKYLL_SERVE := bundle exec jekyll serve
+JEKYLL_BUILD := bundle exec jekyll build --config $(JEKYLL_CONFIG) --trace $(JEKYLL_BUILD_ARGS)
+JEKYLL_CLEAN := bundle exec jekyll clean --config $(JEKYLL_CONFIG)
+JEKYLL_SERVE := bundle exec jekyll serve --config $(JEKYLL_CONFIG) --livereload
 # --------------------------------------------------
 .PHONY: all ruby-install jekyll jekyll-serve build run clean help
 # --------------------------------------------------
@@ -57,12 +55,12 @@ all: ruby-install build
 ruby-install:
 	$(AT)$(RUBY_INSTALL)
 # --------------------------------------------------
-# 📚 Documentation (Jekyll)
+# 📚 Website (Jekyll)
 # --------------------------------------------------
 jekyll:
 	$(AT)echo "🔨 Building Jekyll site 📚..."
 	$(AT)$(JEKYLL_BUILD)
-	$(AT)echo "✅ Full documentation build complete!"
+	$(AT)echo "✅ Website build complete!"
 
 jekyll-serve:
 	$(AT)echo "🚀 Starting Jekyll development server..."
@@ -81,13 +79,13 @@ clean:
 # Help
 # --------------------------------------------------
 help:
-	$(AT)echo "📦 $(PACKAGE_NAME) github documentation Makefile"
-	$(AT)echo "   author: $(PACKAGE_AUTHOR)"
-	$(AT)echo "   version: $(PACKAGE_VERSION)"
+	$(AT)printf '📦 %s website Makefile\n' 'utils'
+	$(AT)printf '   author: %s\n' 'Jared W. Cook'
+	$(AT)printf '   version: %s\n' '1.0.0'
 	$(AT)echo ""
 	$(AT)echo "Usage:"
 	$(AT)echo "  make ruby-install           Installs Gemfile packages."
-	$(AT)echo "  make build                  Generate Jekyll documentation"
+	$(AT)echo "  make build                  Build the Jekyll website"
 	$(AT)echo "  make run                    Serve Jekyll site locally"
 	$(AT)echo "  make clean                  Clean Jekyll build artifacts"
 	$(AT)echo "  make all                    Run make (build)"

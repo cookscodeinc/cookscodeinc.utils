@@ -47,22 +47,37 @@ PUBLISHDIR    ?=
 STUBDIRS      = api _autosummary_generated
 # --------------------------------------------------
 .PHONY: all publish-markdown help clean Makefile markdown-gen
-all: markdown-gen publish-markdown
+all: publish-markdown
 
 markdown-gen: markdown
 
 ifeq ($(PUBLISHDIR),)
-publish-markdown:
+publish-markdown: markdown-gen
 	$(AT)echo "⚠️  Warning: Skipping publish-markdown target because PUBLISHDIR is empty."
 else
-publish-markdown:
-	$(AT)echo "🧹 Cleaning Previous published Sphinx artifacts..."
-	$(AT)rm -rf $(PUBLISHDIR)
-	$(AT)echo "✅ Finished cleaning old Sphinx artifacts."
-	$(AT)echo "🚀 Publishing sphinx markdown documentation to $(PUBLISHDIR)..."
-	$(AT)mkdir -p $(PUBLISHDIR)
-	$(AT)mv $(BUILDDIR)/markdown/* $(PUBLISHDIR)
-	$(AT)echo "✅ Finished published markdown documentation to $(PUBLISHDIR)."
+publish-markdown: markdown-gen
+	$(AT)set -eu; \
+		source="$$(realpath "$(BUILDDIR)/markdown")"; \
+		destination="$$(realpath -m "$(PUBLISHDIR)")"; \
+		project="$$(realpath "$(SOURCEDIR)")"; \
+		test -d "$$source"; \
+		test -f "$$source/api.md"; \
+		test ! -L "$(PUBLISHDIR)"; \
+		test "$$destination" != /; \
+		case "$$project/" in "$$destination/"*) echo "Refusing to replace Sphinx source or ancestor" >&2; exit 1;; esac; \
+		case "$$source/" in "$$destination/"*) echo "Refusing to replace build output or ancestor" >&2; exit 1;; esac; \
+		case "$$destination/" in "$$source/"*) echo "Refusing to publish inside build output" >&2; exit 1;; esac; \
+		test "$$destination" != "$$HOME"; \
+		if test -e "$$destination"; then \
+			test -d "$$destination"; \
+			if test -n "$$(ls -A -- "$$destination")" && ! test -f "$$destination/api.md"; then \
+				echo "Refusing to replace unrelated publication directory" >&2; exit 1; \
+			fi; \
+		fi; \
+		echo "Publishing generated Markdown to $$destination"; \
+		rm -rf -- "$$destination"; \
+		mkdir -p -- "$$destination"; \
+		cp -a -- "$$source/." "$$destination/"
 endif
 # --------------------------------------------------
 # Help

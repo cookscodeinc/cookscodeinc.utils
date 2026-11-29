@@ -1,81 +1,120 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared Cook
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-
-# Head routine that is called to build packages from source code.
 ---
-- name: Collect running user facts
-  ansible.builtin.include_role:
-    name: jcook3701.utils.general
-    tasks_from: sudo_user_facts.yml
-  when: sudo_user is not defined
+- name: Validate Autobuild inputs
+  ansible.builtin.assert:
+    that:
+      - autobuild_git_repo is mapping
+      - autobuild_build is mapping
+      - autobuild_pkgs is mapping
+      - autobuild_bashrc is mapping
+      - autobuild_repo_name is match('^[a-zA-Z0-9][a-zA-Z0-9._-]*$')
+      - autobuild_repo_provider in autobuild_provider_urls
+      - autobuild_git_repo.url is defined or autobuild_repo_owner | length > 0
+      - autobuild_requested_tags is sequence and autobuild_requested_tags is not string
+      - autobuild_requested_tags is not mapping
+      - autobuild_requested_ref is string
+      - autobuild_requested_tags | reject('string') | list | length == 0
+      - autobuild_git_repo.token is not defined or autobuild_git_repo.token is string
+      - autobuild_requested_ref | length == 0 or autobuild_requested_tags | length == 0
+      - not autobuild_build_enabled or autobuild_build_script in autobuild_install_commands
+      - not autobuild_build_enabled or autobuild_build_user != 'root'
+      - autobuild_build_flags is string
+      - not (autobuild_build_enabled and autobuild_do_install and autobuild_use_checkinstall)
+        or ansible_facts.os_family == 'Debian'
+    fail_msg: "Provide a valid repository and build configuration. Checkinstall requires a Debian-family target."
 
-- name: Debug Autobuild Variables
+- name: Discover the selected build account
+  ansible.builtin.getent:
+    database: "passwd"
+    key: "{{ autobuild_build_user }}"
+  register: autobuild_account
+
+- name: Validate Autobuild paths
+  ansible.builtin.assert:
+    that:
+      - autobuild_source_root is match('^/')
+      - autobuild_package_root is match('^/')
+      - autobuild_install_root is match('^/')
+      - autobuild_source_root != '/'
+      - autobuild_package_root != '/'
+      - autobuild_install_root != '/'
+
+- name: Display Autobuild configuration
   ansible.builtin.debug:
-    msg: "git_repo: {{ git_repo }}"
-  when: autobuild_debug_mode | default(false) | bool
+    msg:
+      repository: "{{ autobuild_repo_name }}"
+      build_system: "{{ autobuild_build_script }}"
+      build_enabled: "{{ autobuild_build_enabled }}"
+      source_root: "{{ autobuild_source_root }}"
+      install_root: "{{ autobuild_install_root }}"
+  when: autobuild_debug | bool
 
-- name: Autobuild variable initialization
-  ansible.builtin.include_tasks: autovars/autobuild-variable-init.yml
-
-- name: Ensure required packages are installed
+- name: Install build dependencies using the shared package manager
   ansible.builtin.include_role:
-    name: jcook3701.utils.general
-    tasks_from: package-manager-switch.yml
-  when: pkgs is defined
+    name: "cookscodeinc.utils.pkg_manager"
+  vars:
+    pkg_manager_pkgs: "{{ autobuild_dependencies }}"
+    pkg_manager_state: "present"
+  when: autobuild_manage_packages | bool
 
-- name: Fetch Latest Github Tag if git_repo.tags left undefined
-  ansible.builtin.include_tasks: git/fetch_github_tags.yml
-  when: autobuild.git_repo.tags is not defined or (autobuild.git_repo.tags | length == 0)
+- name: Discover a repository tag when no ref or tags were provided
+  cookscodeinc.utils.fetch_tags_module:
+    provider: "{{ autobuild_repo_provider }}"
+    owner: "{{ autobuild_repo_owner }}"
+    repo: "{{ autobuild_repo_name }}"
+    latest: true
+    token: "{{ autobuild_git_repo.token | default(omit) }}"
+  register: autobuild_discovered_tags
+  no_log: "{{ autobuild_git_repo.token is defined }}"
+  when:
+    - autobuild_requested_ref | length == 0
+    - autobuild_requested_tags | length == 0
+    - autobuild_git_repo.url is not defined
 
-- name: Parse Github tags and add parsed tags to 'autobuild.git_repo.parsed_tags'
-  ansible.builtin.include_tasks: git/parse_github_tags.yml
-  when: autobuild.git_repo.tags is defined
+- name: Validate selected refs
+  ansible.builtin.assert:
+    that:
+      - autobuild_selected_refs | length > 0
+      - autobuild_selected_refs | unique | length == autobuild_selected_refs | length
+      - autobuild_selected_refs | reject('string') | list | length == 0
+      - autobuild_build_enabled or autobuild_selected_refs | length == 1
+      - autobuild_build.install_prefix is not defined or autobuild_selected_refs | length == 1
+    fail_msg: "Refs must be unique; clone-only and explicit installation prefixes accept exactly one ref."
 
-- name: Initialization Routine for {{ autobuild.git_repo.name }} source package build
-  become: true
-  become_user: "{{ sudo_user }}"
-  when: autobuild.git_repo is defined
-  block:
-    - name: Ensure the build directory exists
-      ansible.builtin.file:
-        path: "{{ sudo_user_home }}/{{ build_paths.home }}"
-        state: directory
-        owner: "{{ sudo_user }}"
-        group: "{{ sudo_user }}"
-        mode: "0755"
+- name: Parse selected version tags
+  cookscodeinc.utils.parse_tags_module:
+    tags: "{{ autobuild_selected_refs }}"
+  register: autobuild_parsed_tags
 
-    - name: Build the local Git directory path
-      ansible.builtin.set_fact:
-        git_repo_directory: >-
-          {{ (sudo_user_home, build_paths.home, git_repo.name) | path_join }}
+- name: Prevent duplicate versioned installation prefixes
+  ansible.builtin.assert:
+    that:
+      - autobuild_numeric_versions | unique | length == autobuild_numeric_versions | length
+    fail_msg: "Multiple refs resolve to the same numeric installation version."
+  when: autobuild_build_enabled
 
-    - name: Set the local Git directory path to 'autobuild.git_repo.directory' variable.
-      ansible.builtin.set_fact:
-        autobuild: >-
-          {{
-            autobuild
-              | combine({'git_repo': autobuild.git_repo
-                | combine({'directory': git_repo_directory})
-              })
-          }}
+- name: Validate Checkinstall version tags
+  ansible.builtin.assert:
+    that:
+      - autobuild_parsed_tags.parsed_tags | selectattr('error', 'defined') | list | length == 0
+    fail_msg: "Checkinstall requires numeric version tags (for example v1.2.3)."
+  when:
+    - autobuild_build_enabled
+    - autobuild_do_install
+    - autobuild_use_checkinstall
 
-    - name: Test if 'autobuild.git_repo.directory' was updated correctly
-      ansible.builtin.debug:
-        msg: "{{ autobuild.git_repo.directory }}"
+- name: Ensure the source root exists
+  ansible.builtin.file:
+    path: "{{ autobuild_source_root }}"
+    state: "directory"
+    mode: "0755"
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
 
-- name: Build Routine for {{ autobuild.git_repo.name }} source package
-  when: autobuild.git_repo is defined
-  block:
-    - name: Loop {{ autobuild.git_repo.name }} parsed repository tags and run Source Build Routine
-      ansible.builtin.include_tasks: pkg-source-build-routine.yml
-      with_items: "{{ autobuild.git_repo.parsed_tags }}"
-      when: autobuild.git_repo.parsed_tags | length > 0
-
-    - name: Source Build Routine for non-tagged git repository
-      ansible.builtin.include_tasks: pkg-source-build-routine.yml
-      when: autobuild.git_repo.parsed_tags is not defined or (autobuild.git_repo.parsed_tags | length == 0)
-
-# TODO: Maybe figure out what to do with this...
-- name: Source Build Routine for non-tagged git repository
-  ansible.builtin.include_tasks: clear-build-variables.yml
-  tags: [never]
+- name: Process each selected source ref
+  ansible.builtin.include_tasks: "pkg-source-build-routine.yml"
+  loop: "{{ autobuild_parsed_tags.parsed_tags }}"
+  loop_control:
+    loop_var: autobuild_tag
+    label: "{{ autobuild_repo_name }} @ {{ autobuild_tag.raw_tag }}"

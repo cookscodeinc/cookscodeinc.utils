@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared Cook
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 argument_specs:
@@ -6,7 +6,7 @@ argument_specs:
     short_description: "Centralized user identity lifecycle provisioning specification blueprint."
     description: "Enforces strict typechecking and compliance controls for provisioning human
       administrator accounts, generating modern keys, and bootstrapping access handles."
-    author: "Jared Cook"
+    author: "Jared W. Cook"
     options:
       user_state:
         type: str

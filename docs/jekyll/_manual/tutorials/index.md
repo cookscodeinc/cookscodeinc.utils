@@ -1,10 +1,13 @@
 ---
-layout: default
-title: Tutorials
-nav_order: 1
+layout: "default"
+title: "Tutorials"
+description: "Follow practical, task-oriented project tutorials."
+author: "Jared W. Cook"
+nav_order: 3
 has_children: true
 ---
+
 ## utils Tutorials
 
-* [Create Virtual Environment]({% link _manual/tutorials/create-virtual-env.md %})  
-* [Nutri-Matic]({% link _manual/tutorials/nutri-matic.md %})  
+* [Create Virtual Environment]({% link _manual/tutorials/create-virtual-env.md %})
+* [Nutri-Matic]({% link _manual/tutorials/nutri-matic.md %})

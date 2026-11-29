@@ -311,6 +311,7 @@ deps-check: deptry-check ## Run all Dependencies check tasks.
 nutrimatic-readme: ## Automated documentation assistant for Jinja and Jekyll templates.
 	$(AT)echo "Running ☕ Nutri-Matic readme generator..."
 	$(AT)$(NUTRIMATIC) build readme "$(JEKYLL_DIR)" "$(README_FILE)" --tmp-dir "$(README_GEN_DIR)" --jekyll-cmd 'printf "%s\n" "include: [README.md]" "markdown_ext: markdown" > .readme-config.yml && BUNDLE_GEMFILE="$(JEKYLL_DIR)/Gemfile" bundle exec jekyll build --quiet --config _config.yml,.readme-config.yml'
+	$(AT)sed -i 's|^  Edit .*/docs/jekyll/README[.]md instead[.]|  Edit docs/jekyll/README.md instead.|' "$(README_FILE)"
 	$(AT)echo "✅ Nutri-Matic documentation generation complete!"
 
 jekyll-build: ## A Ruby-based static site generator for project documentation.

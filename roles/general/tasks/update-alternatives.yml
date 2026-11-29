@@ -15,7 +15,7 @@
   loop: "{{ alternatives }}"
   loop_control:
     loop_var: alternative
-  register: result
+  register: general_alternatives_result
   changed_when: "'already exists' not in alternative.stderr"
 
   # TODO: Figure out if I want this.

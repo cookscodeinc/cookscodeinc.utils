@@ -1,3 +1,29 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+- name: Validate ISO download inputs
+  ansible.builtin.assert:
+    that:
+      - iso_downloader_directory is match('^/[^/]+/.+')
+      - "'..' not in iso_downloader_directory.split('/')"
+      - iso_downloader_filename is match('^[A-Za-z0-9][A-Za-z0-9._-]*[.]iso$')
+      - iso_downloader_sha256 is match('^[0-9A-Fa-f]{64}$')
+      - iso_downloader_state != 'present' or iso_downloader_url is match('^https://')
+    fail_msg: "Provide an HTTPS ISO URL, trusted SHA-256 checksum, safe filename and absolute directory."
+
+- name: Display ISO image configuration
+  ansible.builtin.debug:
+    msg: "{{ iso_downloader_state }}"
+  when: iso_downloader_debug | bool
+
+- name: Install ISO image
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: iso_downloader_state == 'present'
+
+- name: Remove ISO image
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: iso_downloader_state == 'absent'
+
+- name: Teardown ISO image
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: iso_downloader_state == 'teardown'

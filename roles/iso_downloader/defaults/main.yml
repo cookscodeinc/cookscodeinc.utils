@@ -1,3 +1,9 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+iso_downloader_state: "present"
+iso_downloader_debug: false
+iso_downloader_url: ""
+iso_downloader_sha256: ""
+iso_downloader_directory: "/var/cache/iso_downloader"
+iso_downloader_filename: ""

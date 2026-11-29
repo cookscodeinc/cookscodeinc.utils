@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared Cook
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 - name: Ensure Debian APT keyrings directory exists
@@ -76,11 +76,18 @@
 
 - name: Determine if target Debian/Ubuntu host uses legacy apt
   ansible.builtin.set_fact:
-    repo_add_is_legacy_apt: "{{ true if (ansible_distribution == 'Ubuntu'
-                                          and ansible_distribution_major_version | int < 20)
-                                          or (ansible_distribution == 'Debian'
-                                          and ansible_distribution_major_version | int < 11)
-                                      else false }}"
+    repo_add_is_legacy_apt: >-
+      {{
+        (repo_add_debian_legacy_apt | bool)
+        if repo_add_debian_legacy_apt is not none
+        else (
+          (ansible_distribution == 'Ubuntu'
+            and ansible_distribution_major_version | int < 20)
+          or
+          (ansible_distribution == 'Debian'
+            and ansible_distribution_major_version | int < 11)
+        )
+      }}
 
 - name: Configure Debian Legacy One-Line Repository
   ansible.builtin.template:

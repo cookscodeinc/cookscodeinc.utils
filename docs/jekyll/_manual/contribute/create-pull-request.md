@@ -1,9 +1,12 @@
 ---
-layout: default
-title: Create a pull request
-nav_order: 1
-parent: Contribute
+layout: "default"
+title: "Create a Pull Request"
+description: "Prepare and submit a project contribution for review."
+author: "Jared W. Cook"
+nav_order: 2
+parent: "Contribute"
 ---
+
 
 ## Create a pull request
 

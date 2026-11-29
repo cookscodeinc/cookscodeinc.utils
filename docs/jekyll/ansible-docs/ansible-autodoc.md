@@ -2,9 +2,9 @@
 title: ansible-autodoc
 layout: default
 nav_order: 1
-parent: jcook3701.utils
+parent: cookscodeinc.utils
 ---
-#  jcook3701.utils
+#  cookscodeinc.utils
 
 
 ## Tags:
@@ -21,7 +21,7 @@ parent: jcook3701.utils
 * `infrastructure` - 
 
 
-* `{{ autobuild.git_repo.tags }}` - 
+* `{{ autobuild_selected_refs }}` - 
 
 
 * `debug` - 

@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Manage iso downloader."
+    options:
+      iso_downloader_state:
+        type: "str"
+        description: "Role lifecycle state."
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+      iso_downloader_debug:
+        type: "bool"
+        description: "Display non-sensitive role settings."
+        default: false
+      iso_downloader_url:
+        type: "str"
+        description: "HTTPS ISO URL; required for download."
+        default: ""
+      iso_downloader_sha256:
+        type: "str"
+        description: "Trusted SHA-256 digest (64 hexadecimal characters)."
+        default: ""
+      iso_downloader_directory:
+        type: "path"
+        description: "Destination directory on the managed host."
+        default: "/var/cache/iso_downloader"
+      iso_downloader_filename:
+        type: "str"
+        description: "ISO filename, without directory components."
+        default: ""

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# core_tests.py for jcook3701.utils
+# core_tests.py for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -20,7 +20,7 @@
 
 import unittest
 
-from ansible_collections.jcook3701.utils.plugins.test.core_tests import (
+from ansible_collections.cookscodeinc.utils.plugins.test.core_tests import (
     TestModule,
     is_list,
 )

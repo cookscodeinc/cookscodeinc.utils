@@ -3,7 +3,7 @@
 ---
 galaxy_info:
   author: "Jared W. Cook"
-  description: ""
+  description: "Build and optionally install source packages using Make, CMake, or Meson."
   company: "Cook's Code, Inc."
   license: "AGPL-3.0-or-later"
   min_ansible_version: ">=2.10"

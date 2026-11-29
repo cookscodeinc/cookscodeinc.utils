@@ -1,4 +1,4 @@
-# .gitignore for jcook3701.utils
+# .gitignore for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -97,3 +97,11 @@ importer_result.json
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+/vendor/
+
+/docs/jekyll/tmp_readme/
+
+/collections/
+
+/.ansible/

@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# fetch_tags_module.py for jcook3701.utils
+# fetch_tags_module.py for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -58,7 +58,7 @@ options:
 
 EXAMPLES = r"""
 - name: Get latest tag from GitHub
-  jcook3701.utils.fetch_tags_module:
+  cookscodeinc.utils.fetch_tags_module:
     provider: github
     owner: ansible
     repo: ansible

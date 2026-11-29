@@ -1,4 +1,4 @@
-# autodoc.config.yaml for jcook3701.utils
+# autodoc.config.yaml for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -17,7 +17,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ---
 # General project information
-name: "jcook3701.utils"
+name: "cookscodeinc.utils"
 license: "AGPL-3.0-or-later"
 author: "Jared W. Cook"
 email: "jcook3701+github@gmail.com"

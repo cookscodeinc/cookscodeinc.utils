@@ -1,14 +1,42 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Primary operation switch.
-# Valid options: 'none', 'all', 'source_build_init', or 'custom_build'
-autobuild_task_action: "none"
+# Public inputs; the original unprefixed dictionaries remain supported.
+autobuild_debug: "{{ autobuild_debug_mode | default(false) | bool }}"
+# Set a repository name and owner, or provide url for an explicit clone location.
+# tags and ref are mutually exclusive; an empty list enables tag discovery.
+autobuild_git_repo: >-
+  {{ git_repo | default({'provider': 'github', 'owner': '', 'name': '',
+    'tags': [], 'ref': ''}) }}
+# Clone-only by default. Enable a build explicitly; disable install for compile-only use.
+# Optional inputs: install_prefix, binary_name, and nested bashrc settings.
+autobuild_build: >-
+  {{ build | default({'enable': false, 'script': 'make', 'flags': '',
+    'install': true, 'checkinstall': false, 'library': false,
+    'update_alternatives': false}) }}
+# Dependencies are selected according to the target package manager.
+autobuild_pkgs: "{{ pkgs | default({'apt': [], 'dnf': [], 'pacman': []}) }}"
+# Optional keys: enabled (false when omitted), marker, and block.
+autobuild_bashrc: "{{ bashrc | default({}) }}"
 
-# Base parameters with generic default examples
-autobuild_name: "example-app"
-autobuild_git_repo: "https://github.com"
-autobuild_command: "make build"
+# Target account and overridable source, package, and installation locations.
+autobuild_build_user: >-
+  {{ sudo_user | default(ansible_facts.env.SUDO_USER
+  | default(ansible_facts.user_id, true), true) }}
+autobuild_source_root: >-
+  {{ [autobuild_user_home, (build_paths | default({})).home
+  | default('.ansible-git-repos')] | path_join }}
+autobuild_package_root: >-
+  {{ [autobuild_user_home, (build_paths | default({})).pkg_store
+  | default('.ansible-packages')] | path_join }}
+autobuild_install_root: "{{ (build_paths | default({})).install_path | default('/opt') }}"
 
-# Individual granular script switches to safely allow stacking tasks
-autobuild_enable_source_build_init: false
+# Operation controls. Builds execute as the selected non-root account.
+autobuild_manage_packages: true
+autobuild_install_become: true
+autobuild_git_update: true
+autobuild_provider_urls:
+  github: "https://github.com"
+  gitlab: "https://gitlab.com"
+  gitlab-freedesktop: "https://gitlab.freedesktop.org"
+autobuild_alternative_priority: 50

@@ -1,32 +1,24 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-
-# This is a subroutine of pkg-source-build-routine
 ---
-- name: Collect running user facts
-  ansible.builtin.include_role:
-    name: jcook3701.utils.general
-    task_from: sudo_user_facts.yml
-  when: sudo_user is not defined
-
-- name: Source Build and Install of {{ autobuild.git_repo.name }} with Meson
-  become: true
-  become_user: "{{ sudo_user }}"
-  when: autobuild.git_repo is defined and autobuild.git_repo.directory is defined
+- name: Build with Meson as the selected account
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
   block:
-    - name: Configure build for {{ autobuild.git_repo.name }} with Meson
+    - name: Discover an existing Meson build
+      ansible.builtin.stat:
+        path: "{{ autobuild_build_dir }}/build.ninja"
+      register: autobuild_meson_configured
+
+    - name: Configure Meson
       ansible.builtin.command:
-        cmd: meson setup build
-        chdir: "{{ autobuild.git_repo.directory }}"
-      args:
-        creates: "{{ autobuild.git_repo.directory }}/build/build.ninja"
+        cmd: >-
+          meson setup {{ '--reconfigure' if autobuild_meson_configured.stat.exists else '' }}
+          {{ autobuild_build_dir | quote }} {{ autobuild_checkout_dir | quote }}
+          --prefix {{ autobuild_install_prefix | quote }} {{ autobuild_build_flags }}
+      changed_when: true
 
-    - name: Build {{ autobuild.git_repo.name }} with Ninja
-      ansible.builtin.command: meson compile
-      args:
-        chdir: "{{ autobuild.git_repo.directory }}/build"
-
-  #  - name: Install {{ autobuild.git_repo.name }} with Ninja
-  #    ansible.builtin.command: sudo meson install
-  #    args:
-  #      chdir: "{{ autobuild.git_repo.directory }}/build"
+    - name: Compile Meson project
+      ansible.builtin.command:
+        argv: ["meson", "compile", "-C", "{{ autobuild_build_dir }}"]
+      changed_when: true

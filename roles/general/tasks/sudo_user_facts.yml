@@ -3,17 +3,19 @@
 ---
 - name: Get username of the sudo user
   ansible.builtin.set_fact:
-    sudo_user: "{{ ansible_env.SUDO_USER or ansible_user_id }}"
+    sudo_user: "{{ ansible_env.SUDO_USER | default(ansible_user_id, true) }}"
 
 - name: Get UID, GID, and home directory of the sudo user
-  ansible.builtin.command: "bash -c 'id -u {{ sudo_user }} && id -g {{ sudo_user }} && echo ~{{ sudo_user }}'"
+  ansible.builtin.getent:
+    database: "passwd"
+    key: "{{ sudo_user }}"
   register: sudo_user_details
 
 - name: Parse UID, GID, and home directory
   ansible.builtin.set_fact:
-    sudo_user_uid: "{{ sudo_user_details.stdout_lines[0] }}"
-    sudo_user_gid: "{{ sudo_user_details.stdout_lines[1] }}"
-    sudo_user_home: "{{ sudo_user_details.stdout_lines[2] }}"
+    sudo_user_uid: "{{ sudo_user_details.ansible_facts.getent_passwd[sudo_user][1] }}"
+    sudo_user_gid: "{{ sudo_user_details.ansible_facts.getent_passwd[sudo_user][2] }}"
+    sudo_user_home: "{{ sudo_user_details.ansible_facts.getent_passwd[sudo_user][4] }}"
 
 - name: Show the details
   ansible.builtin.debug:

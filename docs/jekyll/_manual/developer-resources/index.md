@@ -1,9 +1,12 @@
 ---
-layout: default
+layout: "default"
 title: "Developer Resources"
-nav_order: 1
+description: "Policies and resources for project contributors."
+author: "Jared W. Cook"
+nav_order: 5
 has_children: true
 ---
+
 ## Developer resources
 
 This section of the documentation contains additional resources for developers and contributors.

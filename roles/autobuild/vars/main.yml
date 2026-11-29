@@ -1,3 +1,102 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# Deterministic values are evaluated lazily from role inputs and runtime discovery.
+autobuild_repo_provider: "{{ autobuild_git_repo.provider | default('github') }}"
+autobuild_repo_owner: "{{ autobuild_git_repo.owner | default(autobuild_git_repo.git_owner | default('')) }}"
+autobuild_repo_name: "{{ autobuild_git_repo.name | default('') }}"
+autobuild_repo_url: >-
+  {{ autobuild_git_repo.url | default(
+    (autobuild_provider_urls[autobuild_repo_provider] ~ '/' ~ autobuild_repo_owner ~ '/'
+     ~ autobuild_repo_name ~ '.git')) }}
+autobuild_requested_tags: "{{ autobuild_git_repo.tags | default([]) }}"
+autobuild_requested_ref: "{{ autobuild_git_repo.ref | default('') }}"
+autobuild_selected_refs: >-
+  {{ [autobuild_requested_ref] if autobuild_requested_ref | length > 0 else
+     (autobuild_requested_tags if autobuild_requested_tags | length > 0 else
+      ([autobuild_discovered_tags.tags] if autobuild_discovered_tags.tags | default([]) is string
+       else autobuild_discovered_tags.tags | default([]))) | default(['HEAD'], true) }}
+autobuild_numeric_tags: "{{ autobuild_parsed_tags.parsed_tags | selectattr('major', 'defined') | list }}"
+autobuild_numeric_versions: >-
+  {{ (autobuild_numeric_tags | map(attribute='major') | list)
+    | zip(autobuild_numeric_tags | map(attribute='minor') | list,
+          autobuild_numeric_tags | map(attribute='patch') | list) | map('join', '.') | list }}
+autobuild_build_enabled: "{{ autobuild_build.enable | default(autobuild_build.enabled | default(false)) | bool }}"
+autobuild_build_script_aliases:
+  cmake-build: "cmake"
+  cmake-make: "cmake"
+  make: "make"
+  cmake: "cmake"
+  meson-ninja: "meson-ninja"
+autobuild_build_script: >-
+  {{ autobuild_build_script_aliases.get(autobuild_build.script | default('make'),
+    autobuild_build.script | default('make')) }}
+autobuild_build_flags: "{{ autobuild_build.flags | default('') }}"
+autobuild_do_install: "{{ autobuild_build.install | default(true) | bool }}"
+autobuild_use_checkinstall: "{{ autobuild_build.checkinstall | default(false) | bool }}"
+autobuild_use_alternatives: "{{ autobuild_build.update_alternatives | default(false) | bool }}"
+autobuild_is_library: "{{ autobuild_build.library | default(autobuild_build.type | default('') == 'lib') | bool }}"
+autobuild_bashrc_effective: "{{ autobuild_build.bashrc | default({}) | combine(autobuild_bashrc) }}"
+
+autobuild_user_home: "{{ autobuild_account.ansible_facts.getent_passwd[autobuild_build_user][4] }}"
+autobuild_user_group: "{{ autobuild_account.ansible_facts.getent_passwd[autobuild_build_user][2] }}"
+autobuild_become_builder: "{{ ansible_facts.user_id != autobuild_build_user }}"
+autobuild_package_manager: "{{ 'dnf' if ansible_facts.pkg_mgr in ['yum', 'dnf5'] else ansible_facts.pkg_mgr }}"
+autobuild_dependencies: >-
+  {{ (['git'] + autobuild_pkgs.get(autobuild_package_manager, [])
+    + (['checkinstall'] if autobuild_build_enabled and autobuild_do_install
+       and autobuild_use_checkinstall else [])) | unique | list }}
+
+# Each build ref has its own checkout; clone-only roles keep the conventional source path.
+autobuild_ref: "{{ autobuild_tag.raw_tag }}"
+autobuild_ref_suffix: >-
+  {{ (autobuild_ref | regex_replace('[^a-zA-Z0-9._-]', '_'))[:48]
+    ~ '-' ~ (autobuild_ref | hash('sha256'))[:12] }}
+autobuild_version: >-
+  {{ [autobuild_tag.major, autobuild_tag.minor, autobuild_tag.patch]
+    | join('.') if autobuild_tag.major is defined else autobuild_ref_suffix }}
+autobuild_checkout_dir: >-
+  {{ [autobuild_source_root, autobuild_repo_name
+     ~ ('-' ~ autobuild_ref_suffix if autobuild_build_enabled else '')] | path_join }}
+autobuild_build_dir: "{{ autobuild_checkout_dir }}/build"
+autobuild_install_prefix: >-
+  {{ autobuild_build.install_prefix | default(
+    [autobuild_install_root, autobuild_repo_name, autobuild_repo_name ~ '-' ~ autobuild_version] | path_join) }}
+autobuild_package_name: >-
+  {{ (autobuild_repo_name | lower | regex_replace('[^a-z0-9+.-]', '-')) ~ '-' ~ autobuild_version }}
+autobuild_binary_name: "{{ autobuild_build.binary_name | default(autobuild_repo_name | lower) }}"
+autobuild_binary_path: "{{ autobuild_install_prefix }}/bin/{{ autobuild_binary_name }}"
+autobuild_install_commands:
+  make:
+    - "make"
+    - "install"
+    - "PREFIX={{ autobuild_install_prefix }}"
+  cmake:
+    - "cmake"
+    - "--install"
+    - "{{ autobuild_build_dir }}"
+  meson-ninja:
+    - "meson"
+    - "install"
+    - "-C"
+    - "{{ autobuild_build_dir }}"
+    - "--no-rebuild"
+autobuild_install_argv: "{{ autobuild_install_commands[autobuild_build_script] }}"
+autobuild_checkinstall_argv:
+  - "checkinstall"
+  - "--default"
+  - "--pkgname={{ autobuild_package_name }}"
+  - "--pkgversion={{ autobuild_version }}"
+  - "--pkgrelease=1"
+  - "--provides={{ autobuild_package_name }}"
+  - "--pkgsource={{ autobuild_checkout_dir }}"
+  - "--pakdir={{ autobuild_package_root }}"
+  - "--backup=no"
+  - "--install=yes"
+autobuild_shell_variable: "{{ 'LD_LIBRARY_PATH' if autobuild_build_enabled and autobuild_is_library else 'PATH' }}"
+autobuild_shell_path: >-
+  {{ autobuild_install_prefix ~ ('/lib' if autobuild_is_library else '/bin')
+    if autobuild_build_enabled else autobuild_checkout_dir }}
+autobuild_bashrc_block: >-
+  {{ autobuild_bashrc_effective.block | default('export ' ~ autobuild_shell_variable ~ '='
+    ~ (autobuild_shell_path | quote) ~ '"${' ~ autobuild_shell_variable ~ ':+:$' ~ autobuild_shell_variable ~ '}"') }}

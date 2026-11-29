@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# test_parse_tags_module.py for jcook3701.utils
+# test_parse_tags_module.py for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -25,8 +25,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-# FQCN Import for the jcook3701.utils collection
-from ansible_collections.jcook3701.utils.plugins.modules.parse_tags_module import (
+# FQCN Import for the cookscodeinc.utils collection
+from ansible_collections.cookscodeinc.utils.plugins.modules.parse_tags_module import (
     main,
     parse_tag,
     parse_tags,
@@ -74,7 +74,7 @@ def test_parse_tags_list() -> None:
 
 
 @patch(
-    "ansible_collections.jcook3701.utils.plugins.modules.parse_tags_module.AnsibleModule"
+    "ansible_collections.cookscodeinc.utils.plugins.modules.parse_tags_module.AnsibleModule"
 )
 def test_main_success(mock_ansible_module: MagicMock) -> None:
     """Test successful module execution via main()."""
@@ -94,7 +94,7 @@ def test_main_success(mock_ansible_module: MagicMock) -> None:
 
 
 @patch(
-    "ansible_collections.jcook3701.utils.plugins.modules.parse_tags_module.AnsibleModule"
+    "ansible_collections.cookscodeinc.utils.plugins.modules.parse_tags_module.AnsibleModule"
 )
 def test_main_error_handling(mock_ansible_module: MagicMock) -> None:
     """Test module behavior when an unexpected exception occurs."""

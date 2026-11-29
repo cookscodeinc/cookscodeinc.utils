@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# test_dns_inventory_gen.py for jcook3701.utils
+# test_dns_inventory_gen.py for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -50,7 +50,7 @@ options:
 
 EXAMPLES = r"""
 - name: Generate inventory from internal zone
-  jcook3701.utils.dns_inventory_gen:
+  cookscodeinc.utils.dns_inventory_gen:
     zone_file: "/var/lib/bind/db.example.com"
     output_file: "/etc/ansible/hosts.yml"
 """

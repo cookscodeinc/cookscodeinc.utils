@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# test_dns_inventory_gen.py for jcook3701.utils
+# test_dns_inventory_gen.py for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -25,7 +25,7 @@ from typing import Any
 from unittest.mock import MagicMock, mock_open, patch
 
 import yaml
-from ansible_collections.jcook3701.utils.plugins.modules.dns_inventory_gen import (
+from ansible_collections.cookscodeinc.utils.plugins.modules.dns_inventory_gen import (
     parse_dns_zone,
     run_module,
 )
@@ -54,10 +54,10 @@ def test_parse_dns_zone() -> None:
 
 
 @patch(
-    "ansible_collections.jcook3701.utils.plugins.modules.dns_inventory_gen.AnsibleModule"
+    "ansible_collections.cookscodeinc.utils.plugins.modules.dns_inventory_gen.AnsibleModule"
 )
 @patch(
-    "ansible_collections.jcook3701.utils.plugins.modules.dns_inventory_gen.parse_dns_zone"
+    "ansible_collections.cookscodeinc.utils.plugins.modules.dns_inventory_gen.parse_dns_zone"
 )
 @patch("builtins.open", new_callable=mock_open)
 def test_run_module_success(

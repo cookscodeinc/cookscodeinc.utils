@@ -30,7 +30,7 @@ The following collections must be available in the execution environment to leve
 ```yaml
 - name: Bring up application services
   ansible.builtin.import_role:
-    name: jcook3701.utils.container_engine
+    name: cookscodeinc.utils.container_engine
   vars:
     container_engine_project_src: "/opt/my-app"
     container_engine_platform_type: "docker"
@@ -43,7 +43,7 @@ The following collections must be available in the execution environment to leve
 ```yaml
 - name: Purge application stack containers
   ansible.builtin.import_role:
-    name: jcook3701.utils.container_engine
+    name: cookscodeinc.utils.container_engine
   vars:
     container_engine_project_src: "/opt/my-app"
     container_engine_platform_type: "podman"

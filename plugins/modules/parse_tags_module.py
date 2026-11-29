@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# parse_tags_module.py for jcook3701.utils
+# parse_tags_module.py for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -43,7 +43,7 @@ options:
 
 EXAMPLES = r"""
 - name: Parse a list of version tags
-  jcook3701.utils.parse_tags_module:
+  cookscodeinc.utils.parse_tags_module:
     tags:
       - v1.2.3
       - emacs-29.4

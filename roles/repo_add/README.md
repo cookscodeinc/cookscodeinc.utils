@@ -41,7 +41,7 @@ The utility interprets the underlying target operating system using Ansible syst
   tasks:
     - name: Dynamically Provision Docker CE Repository
       ansible.builtin.include_role:
-        name: jcook3701.utils.repo_add
+        name: cookscodeinc.utils.repo_add
       vars:
         repo_add_id: "docker-ce"
         repo_add_name: "Docker Community Edition"
@@ -60,7 +60,7 @@ The utility interprets the underlying target operating system using Ansible syst
   tasks:
     - name: Dynamically Provision Rocky Linux BaseOS Repository
       ansible.builtin.include_role:
-        name: jcook3701.utils.repo_add
+        name: cookscodeinc.utils.repo_add
       vars:
         repo_add_id: "rocky-baseos"
         repo_add_name: "Rocky Linux BaseOS Upstream Mirror"
@@ -77,7 +77,7 @@ The utility interprets the underlying target operating system using Ansible syst
   tasks:
     - name: Safely Delete Legacy Repository Definitions and Tracking Keys
       ansible.builtin.include_role:
-        name: jcook3701.utils.repo_add
+        name: cookscodeinc.utils.repo_add
       vars:
         repo_add_id: "legacy-custom-repo"
         repo_add_name: "Obsolete Share Point"

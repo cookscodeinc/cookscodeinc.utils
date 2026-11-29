@@ -1,35 +1,19 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-
-# This is a subroutine of pkg-source-build-routine
 ---
-- name: Collect running user facts
-  ansible.builtin.include_role:
-    name: jcook3701.utils.general
-    task_from: sudo_user_facts.yml
-  when: sudo_user is not defined
-
-- name: Source Build of {{ autobuild.git_repo.name }} using Cmake
-  when: autobuild.git_repo is defined and autobuild.git_repo.directory is defined
-  become: true
-  become_user: "{{ sudo_user }}"
+- name: Build with CMake as the selected account
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
   block:
-    #  - name: Create a build directory
-    #    ansible.builtin.file:
-    #      path: "{{ project_build_dir }}/build"
-    #      state: directory
+    - name: Configure CMake
+      ansible.builtin.command:
+        cmd: >-
+          cmake -S {{ autobuild_checkout_dir | quote }} -B {{ autobuild_build_dir | quote }}
+          -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX={{ autobuild_install_prefix | quote }}
+          {{ autobuild_build_flags }}
+      changed_when: true
 
-    - name: Configure build for {{ autobuild.git_repo.name }} with Cmake
-      ansible.builtin.shell:
-        cmd: |
-          "cmake ..
-          -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_INSTALL_PREFIX={{ autobuild.build.full_install_path }} > ansible-cmake.log
-        executable: /bin/bash
-        chdir: "{{ autobuild.git_repo.directory }}/build"
-
-    - name: Build {{ autobuild.git_repo.name }} with Make
-      ansible.builtin.shell: make > ansible-make.log
-      args:
-        executable: /bin/bash
-        chdir: "{{ autobuild.git_repo.directory }}/build"
+    - name: Compile CMake project
+      ansible.builtin.command:
+        argv: ["cmake", "--build", "{{ autobuild_build_dir }}"]
+      changed_when: true

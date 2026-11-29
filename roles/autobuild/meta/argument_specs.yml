@@ -1,0 +1,95 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Build software from source."
+    options: &autobuild_options
+      autobuild_debug:
+        type: "bool"
+        description: "Enable diagnostic output."
+        default: false
+      autobuild_git_repo:
+        type: "dict"
+        description: "Repository provider, owner, name, optional tags, ref, URL and token."
+        no_log: true
+      autobuild_build:
+        type: "dict"
+        description: "Build settings: engine, flags, installation, packaging, library cache, and alternatives."
+        options:
+          enable:
+            type: "bool"
+            description: "Enable compiling the checked-out source. Defaults to false."
+          enabled:
+            type: "bool"
+            description: "Legacy alias for enable."
+          script:
+            type: "str"
+            description: "Build engine: make, cmake or meson-ninja; legacy CMake aliases are accepted."
+          flags:
+            type: "str"
+            description: "Additional configuration or Make arguments."
+          install:
+            type: "bool"
+            description: "Install the build; defaults to true."
+          checkinstall:
+            type: "bool"
+            description: "Package the installation using Checkinstall on Debian-family systems."
+          library:
+            type: "bool"
+            description: "Refresh the library cache after installation."
+          type:
+            type: "str"
+            description: "Legacy build classification, bin or lib."
+          update_alternatives:
+            type: "bool"
+            description: "Register the installed executable as an alternative."
+          install_prefix:
+            type: "path"
+            description: "Override the versioned installation prefix for a single ref."
+          binary_name:
+            type: "str"
+            description: "Override the executable name used for alternatives."
+          bashrc:
+            type: "dict"
+            description: "Optional Bash configuration settings."
+      autobuild_pkgs:
+        type: "dict"
+        description: "Package lists keyed by target package manager."
+      autobuild_bashrc:
+        type: "dict"
+        description: "Optional Bash configuration: enabled, marker and block."
+      autobuild_build_user:
+        type: "str"
+        description: "Non-root build account; defaults to the invoking or sudo account."
+      autobuild_source_root:
+        type: "path"
+        description: "Source checkout root; defaults to the build account home plus .ansible-git-repos."
+      autobuild_package_root:
+        type: "path"
+        description: "Package output root; defaults to the build account home plus .ansible-packages."
+      autobuild_install_root:
+        type: "path"
+        description: "Installation root; defaults to /opt."
+      autobuild_manage_packages:
+        type: "bool"
+        description: "Manage required packages through the shared package manager."
+        default: true
+      autobuild_install_become:
+        type: "bool"
+        description: "Escalate privileges for installation."
+        default: true
+      autobuild_git_update:
+        type: "bool"
+        description: "Update an existing source checkout."
+        default: true
+      autobuild_provider_urls:
+        type: "dict"
+        description: "Git provider base URLs."
+      autobuild_alternative_priority:
+        type: "int"
+        description: "Priority when registering an executable alternative."
+        default: 50
+  pkg-source-build-init-routine:
+    short_description: "Compatibility entry point for the source build workflow."
+    options: *autobuild_options

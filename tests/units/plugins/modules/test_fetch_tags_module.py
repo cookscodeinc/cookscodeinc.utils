@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 #
-# test_fetch_tags_module.py for jcook3701.utils
+# test_fetch_tags_module.py for cookscodeinc.utils
 #
 # SPDX-FileCopyrightText: Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
@@ -25,7 +25,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 # Fixed: Importing 'main' because that is what is in your source file
-from ansible_collections.jcook3701.utils.plugins.modules.fetch_tags_module import (
+from ansible_collections.cookscodeinc.utils.plugins.modules.fetch_tags_module import (
     PLATFORMS,
     fetch_tags,
     main,
@@ -70,10 +70,10 @@ def test_fetch_tags_latest_only() -> None:
 
 
 @patch(
-    "ansible_collections.jcook3701.utils.plugins.modules.fetch_tags_module.AnsibleModule"
+    "ansible_collections.cookscodeinc.utils.plugins.modules.fetch_tags_module.AnsibleModule"
 )
 @patch(
-    "ansible_collections.jcook3701.utils.plugins.modules.fetch_tags_module.fetch_tags"
+    "ansible_collections.cookscodeinc.utils.plugins.modules.fetch_tags_module.fetch_tags"
 )
 def test_main_failure(mock_fetch: MagicMock, mock_ansible_module: MagicMock) -> None:
     """Test module behavior when fetch_tags returns an error."""

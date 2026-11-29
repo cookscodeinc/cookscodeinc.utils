@@ -1,21 +1,14 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-
-# Subroutine of pkg-source-build-routine
-# Purpose is to update bashrc file for specified package.
 ---
-- name: Collect running user facts
-  ansible.builtin.include_role:
-    name: jcook3701.utils.general
-    task_from: sudo_user_facts.yml
-  when: sudo_user is not defined
-
-- name: Update .bashrc for {{ autobuild.bashrc.name }}
+- name: Update the selected account Bash configuration
   ansible.builtin.blockinfile:
-    dest: "{{ sudo_user_home }}/.bashrc"
-    marker: "{{ autobuild.bashrc.marker }}"
-    block: "{{ autobuild.bashrc.block }}"
-    state: present
-  become: true
-  become_user: "{{ sudo_user }}"
-  when: autobuild.bashrc is defined and sudo_user != "root"
+    path: "{{ autobuild_user_home }}/.bashrc"
+    marker: "{{ autobuild_bashrc_effective.marker | default('# {mark} Ansible - ' ~ autobuild_repo_name) }}"
+    block: "{{ autobuild_bashrc_block }}"
+    state: "present"
+    create: true
+    mode: "0600"
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
+  when: autobuild_build_user != 'root'

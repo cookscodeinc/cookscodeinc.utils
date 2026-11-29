@@ -4,7 +4,7 @@
 - name: Check for an active compose deployment
   ansible.builtin.stat:
     path: "{{ container_engine_file.compose }}"
-  register: compose_file_status
+  register: container_engine_compose_file_status
 
 - name: Terminate service execution stack (Uninstall / Teardown)
   community.docker.docker_compose_v2:
@@ -13,7 +13,7 @@
     remove_images: "{{ 'all' if container_engine_desired_state == 'teardown' else omit }}"
   when:
     - container_engine_desired_state | default('present') in ['absent', 'teardown']
-    - compose_file_status.stat.exists
+    - container_engine_compose_file_status.stat.exists
 
 - name: Initialize service execution stack (Install)
   community.docker.docker_compose_v2:

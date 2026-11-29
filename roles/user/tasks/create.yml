@@ -12,7 +12,7 @@
     home: "{{ user_home | default('/home/' + user_name) }}"
     password: "{{ user_password | password_hash('sha512') if user_password | string | length > 0 else omit }}"
     state: "present"
-  register: system_user_created
+  register: user_system_user_created
 
 - name: Enforce passwordless privilege escalation for management user
   ansible.builtin.copy:

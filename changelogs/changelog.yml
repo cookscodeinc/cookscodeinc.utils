@@ -4,13 +4,55 @@ releases:
   1.0.0:
     changes:
       breaking_changes:
-        - Detail any changes that break backward compatibility.
-      major_changes:
-        - A major feature change description.
+        - Use the cookscodeinc namespace and updated fully qualified collection names.
+        - Use the documented Autobuild build options instead of the unused action
+          switches.
+      bugfixes:
+        - Keep Ansible lint dependencies compatible with Python 3.11.
       minor_changes:
-        - A minor bug fix or improvement.
-      release_summary: This is the initial release of the jcook3701.utils collection.
+        - Add Molecule role contract scenarios and opt-in disposable-target runtime
+          tests.
+        - Implement checksum-verified ISO downloads and safe removal with guarded
+          Molecule coverage.
+        - Mirror validated Galaxy collection archives and checksums to GitHub Releases
+          when enabled.
+        - Preview project documentation locally with Docker Compose and live reload.
+        - Reconcile shared development tooling, protected CLA storage, documentation,
+          and Galaxy publication.
+        - Reconcile the Autobuild input contract, derived variables and Make, CMake
+          and Meson build pipelines.
+        - Resolve the build account through passwd and preserve legacy source build
+          inputs.
+        - Use the shared Cook's Code spelling dictionary and align development dependencies
+          with the collection template.
+      release_summary: This is the initial release of the cookscodeinc.utils collection.
         Ansible utilities for assisting automation processes.
     fragments:
+      - ansible-lint-python-compatibility.yml
+      - containerized-docs-preview.yml
+      - github-release-mirror.yml
       - initial_release_summary.yml
-    release_date: "2026-02-24"
+      - molecule-coverage.yml
+      - namespace-migration.yml
+      - role-interfaces.yml
+      - role-reconciliation.yml
+      - shared-development-tools.yml
+    modules:
+      - description: Generate markdown documentation from Ansible roles and playbooks.
+        name: ansible_doc_gen
+        namespace: ''
+      - description: Generate Ansible inventory from DNS zone files.
+        name: dns_inventory_gen
+        namespace: ''
+      - description: Fetch tags from GitHub or GitLab APIs.
+        name: fetch_tags_module
+        namespace: ''
+      - description: Parse version tags into structured components.
+        name: parse_tags_module
+        namespace: ''
+    plugins:
+      test:
+        - description: Verify if a variable is a native Python list.
+          name: list
+          namespace: null
+    release_date: '2026-11-29'

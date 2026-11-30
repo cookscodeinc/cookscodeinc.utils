@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - Retry temporary Galaxy metadata HTTP 404 responses before mirroring a release.

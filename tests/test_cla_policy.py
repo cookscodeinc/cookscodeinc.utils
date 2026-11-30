@@ -28,10 +28,19 @@ def test_agreement_matches_workflow() -> None:
         in document
     )
     workflow = yaml.safe_load(WORKFLOW.read_text())
-    steps = workflow["jobs"]["CLAAssistant"]["steps"]
+    job = workflow["jobs"]["CLAAssistant"]
+    assert job["timeout-minutes"] == 5
+    steps = job["steps"]
+    assert (
+        steps[0]["env"]["AGREEMENT_BRANCH"]
+        == "${{ github.event.repository.default_branch }}"
+    )
     assert digest in steps[0]["run"]
     assert steps[-1]["with"]["path-to-signatures"] == "cla/v2/signatures.json"
-    assert steps[-1]["with"]["path-to-document"].endswith("/main/cla/v2/agreement.md")
+    assert steps[-1]["with"]["path-to-document"] == (
+        "https://github.com/${{ github.repository }}/blob/"
+        "${{ github.event.repository.default_branch }}/cla/v2/agreement.md"
+    )
     assert steps[-1]["with"]["custom-pr-sign-comment"] == PHRASE
     assert PHRASE.encode() in agreement
     assert steps[2]["env"]["SIGNATURE_BRANCH"] == "cla-signatures"
@@ -141,13 +150,17 @@ def test_contributor_coverage(
     fake.chmod(0o700)
     env = {
         **os.environ,
-        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "MOCK_GH": str(fake),
         "GITHUB_REPOSITORY": "example/example",
         "PR_NUMBER": "123",
         "COUNT": count,
         "AUTHORS": json.dumps(authors),
     }
     result = subprocess.run(
-        ["bash", "-c", guard], env=env, capture_output=True, text=True, check=False
+        ["bash", "-c", 'gh() { bash "$MOCK_GH" "$@"; }\n' + guard],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert (result.returncode == 0) is expected

@@ -77,7 +77,7 @@ jobs:
 
   github-release:
     needs: publish
-    if: github.ref == 'refs/heads/main' && vars.GITHUB_RELEASE_AUTO_PUBLISH == 'true'
+    if: github.ref == 'refs/heads/main' && vars.GH_RELEASE_AUTO_PUBLISH == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-latest

@@ -1,3 +1,0 @@
----
-bugfixes:
-  - Keep Ansible lint dependencies compatible with Python 3.11.

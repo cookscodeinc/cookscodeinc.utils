@@ -1,5 +1,0 @@
----
-breaking_changes:
-  - Use the cookscodeinc namespace and updated fully qualified collection names.
-minor_changes:
-  - Reconcile shared development tooling, protected CLA storage, documentation, and Galaxy publication.

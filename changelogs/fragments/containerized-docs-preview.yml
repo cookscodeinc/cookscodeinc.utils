@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - Preview project documentation locally with Docker Compose and live reload.

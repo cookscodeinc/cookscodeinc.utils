@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - Standardize the CLA workflow timeout and resolve the published agreement from the repository default branch.

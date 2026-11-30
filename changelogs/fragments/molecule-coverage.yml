@@ -1,5 +1,0 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-minor_changes:
-  - Add Molecule role contract scenarios and opt-in disposable-target runtime tests.

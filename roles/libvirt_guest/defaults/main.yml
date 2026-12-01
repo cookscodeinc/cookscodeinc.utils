@@ -22,3 +22,6 @@ libvirt_guest_teardown_approved: false
 libvirt_guest_boot_approved: false
 libvirt_guest_boot_timeout: 300
 libvirt_guest_shutdown_timeout: 90
+# Optional first-boot fixture computation; never an arbitrary workload.
+libvirt_guest_worker_probe_nonce: ""
+libvirt_guest_worker_probe_approved: false

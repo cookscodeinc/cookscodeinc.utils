@@ -16,6 +16,7 @@ inside the VM must be tested for idempotency separately.
 | --- | --- | --- |
 | `libvirt_guest_debug` | `false` | Show non-sensitive plan details. |
 | `libvirt_guest_create_approved` | `false` | Explicitly authorize creating a new guest; false runs preflight only. |
+| `libvirt_guest_define_only` | `false` | Prepare and register a stopped networkless guest; incompatible with nested virtualization or a named network. |
 | `libvirt_guest_name` | `"agent-sandbox-test"` | Unique guest name beginning with agent-. |
 | `libvirt_guest_image_path` | `""` | Existing root-owned verified standalone QCOW2 cloud image under /var/lib/libvirt/images. |
 | `libvirt_guest_image_sha256` | `""` | Expected SHA-256 digest from verified image provenance. |
@@ -71,3 +72,21 @@ Use reviewed console boot evidence rather than enabling a default network
 or weakening the password policy. Full Linux boot, clean shutdown and
 management-channel acceptance remain separate tests. No actual agent
 execution is authorized by these disk checks.
+
+
+## Deferred networkless boot
+
+Set `libvirt_guest_define_only: true` and retain an empty network and
+disabled nested virtualization. The default creation approval remains
+false. When explicitly approved, the role prepares the independent disk,
+creates an offline cloud initialization seed, generates the XML with
+virt-install in dry-run mode, checks identity and devices, validates the
+installed Libvirt schema, and registers the domain without starting it.
+It checks the actual inactive definition, stopped state and absence of
+autostart. The separate seed requires cloud-localds from cloud-image-utils.
+
+A subsequent boot requires its own approval and fresh identity, device,
+network and resource validation. This mode does not establish full Linux
+boot, runtime isolation or safe worker execution. On failure, preserve
+the newly reserved fixture for review; do not automatically overwrite,
+start, delete or adopt it. Existing normal creation behavior is unchanged.

@@ -130,7 +130,14 @@ autostart policy, send serial input, log in, expose console contents or
 execute a worker. On approval, it observes cloud-init NoCloud completion
 and the expected hostname login prompt via the PTY console, then requests
 ACPI shutdown and verifies the stopped state, unchanged inactive
-definition and absence of active internal networks. Missing serial
+definition and absence of active internal networks. Libvirt may retain its runtime
+ownership on the read-only seed ISO. The boot helper holds the original
+seed descriptor, checks its inode, single link, safe mode and content digest
+after normal shutdown, and restores only that exact seed to root ownership.
+It rechecks the strict stopped-fixture file set before reporting success.
+A replaced, modified or unexpectedly writable seed, unsafe non-seed
+ownership or abnormal shutdown fails closed. It never adopts an existing
+foreign seed. Missing serial
 evidence fails acceptance even when shutdown succeeds. A shutdown timeout
 fails closed and may leave the isolated guest running; no forced stop is
 issued. These observations are a bounded boot acceptance test, not proof

@@ -27,3 +27,11 @@ argument_specs:
         choices: ["22.04", "24.04"]
         default: "24.04"
         description: "Ubuntu amd64 LTS image version. Noble remains the default."
+      cloud_image_export_offline:
+        type: "bool"
+        default: false
+        description: "Export the verified Jammy image and package baseline on the connected local controller."
+      cloud_image_offline_workspace:
+        type: "str"
+        default: ""
+        description: "Existing private mode 0700 controller directory for read-only image exports."

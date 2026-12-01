@@ -58,3 +58,20 @@ argument_specs:
         type: "bool"
         default: false
         description: "Expose hardware virtualization only for an explicitly selected trusted lab."
+      libvirt_guest_state:
+        type: "str"
+        choices: ["present", "inspect", "teardown"]
+        default: "present"
+        description: "Create, inspect or retire a stopped disposable guest."
+      libvirt_guest_expected_uuid:
+        type: "str"
+        default: ""
+        description: "Explicit reviewed disposable domain UUID for inspect or teardown."
+      libvirt_guest_expected_host_uuid:
+        type: "str"
+        default: ""
+        description: "Explicit reviewed isolated KVM lab product UUID for inspect or teardown."
+      libvirt_guest_teardown_approved:
+        type: "bool"
+        default: false
+        description: "Authorize removal of only the identified disposable domain and its dedicated files."

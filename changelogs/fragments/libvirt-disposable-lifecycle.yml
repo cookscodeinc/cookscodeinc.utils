@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - Add scoped inspection and retirement for stopped disposable
+    fixtures and report unexpected registered device types.

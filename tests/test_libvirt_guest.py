@@ -131,8 +131,7 @@ def test_prepared_disk_checks_precede_boot() -> None:
         "uid == 0",
         "nlink == 1",
         "inode",
-        "wgrp",
-        "woth",
+        "mode is match",
     ):
         assert any(condition in check for check in identity)
     image = tasks[guard_idx]["ansible.builtin.assert"]["that"]

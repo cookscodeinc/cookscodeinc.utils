@@ -42,8 +42,7 @@
       - not libvirt_guest_prepared_disk.stat.islnk | default(true)
       - libvirt_guest_prepared_disk.stat.uid == 0
       - libvirt_guest_prepared_disk.stat.nlink == 1
-      - not libvirt_guest_prepared_disk.stat.wgrp
-      - not libvirt_guest_prepared_disk.stat.woth
+      - libvirt_guest_prepared_disk.stat.mode is match("^0[0-7][0145][0145]$")
       - >-
         libvirt_guest_prepared_disk.stat.dev != libvirt_guest_source.stat.dev
         or libvirt_guest_prepared_disk.stat.inode != libvirt_guest_source.stat.inode

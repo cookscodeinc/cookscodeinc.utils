@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+galaxy_info:
+  author: "Jared W. Cook"
+  company: "Cook's Code, Inc."
+  description: "Provision a restricted local agent account and host access boundaries."
+  license: "AGPL-3.0-or-later"
+  min_ansible_version: "2.19"
+  role_name: "agent_sandbox"
+  platforms:
+    - name: "Debian"
+      versions: ["all"]
+    - name: "Ubuntu"
+      versions: ["all"]
+  galaxy_tags: ["security", "system"]
+dependencies: []
+collections:
+  - "ansible.posix"

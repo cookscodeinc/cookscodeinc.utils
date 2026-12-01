@@ -20,6 +20,16 @@
     creates: "{{ libvirt_guest_directory }}/seed.iso"
   become: true
 
+- name: "Set the prepared seed ownership before registration"
+  ansible.builtin.file:
+    path: "{{ libvirt_guest_directory }}/seed.iso"
+    state: "file"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    follow: false
+  become: true
+
 - name: "Generate an inactive networkless domain definition"
   ansible.builtin.command:
     argv:

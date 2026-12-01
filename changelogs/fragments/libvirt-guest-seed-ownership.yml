@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    libvirt_guest - Restore the exact pre-boot seed ISO ownership after
+    verified graceful shutdown without weakening stopped-fixture checks.

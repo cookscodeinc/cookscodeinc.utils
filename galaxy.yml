@@ -65,6 +65,7 @@ build_ignore:
   - "docs"
   - ".venv"
   - "Makefile"
+  - "release-policy.json"
   - "collections"
   - "tests/unit"
 

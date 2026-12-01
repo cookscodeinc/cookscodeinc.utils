@@ -9,6 +9,12 @@
       - libvirt_guest_ubuntu_version in ["22.04", "24.04"]
       - libvirt_guest_nested_virtualization is boolean
       - libvirt_guest_define_only is boolean
+      - libvirt_guest_worker_probe_approved is boolean
+      - >-
+        libvirt_guest_worker_probe_nonce == ""
+        or (libvirt_guest_worker_probe_nonce is match("^[0-9a-f]{64}$")
+        and libvirt_guest_worker_probe_approved and libvirt_guest_define_only
+        and libvirt_guest_network == "" and not libvirt_guest_nested_virtualization)
       - >-
         not libvirt_guest_define_only
         or (libvirt_guest_network == "" and not libvirt_guest_nested_virtualization)
@@ -22,6 +28,21 @@
       - libvirt_guest_vcpus | int >= 1 and libvirt_guest_vcpus | int <= 8
       - libvirt_guest_memory_mib | int >= 2048 and libvirt_guest_memory_mib | int <= 16384
       - libvirt_guest_disk_gib | int >= 16 and libvirt_guest_disk_gib | int <= 128
+
+- name: "Require an isolated empty lab before preparing the fixed worker fixture"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/disposable_guest_lifecycle.py') }}"
+      - "{{ libvirt_guest_name }}"
+      - "{{ libvirt_guest_expected_host_uuid }}"
+      - "{{ libvirt_guest_expected_host_uuid }}"
+      - "--prepare-worker"
+  changed_when: false
+  check_mode: false
+  become: true
+  when: libvirt_guest_worker_probe_nonce | length > 0
 
 - name: "Check offline definition tooling before preparing storage"
   ansible.builtin.command:
@@ -158,6 +179,7 @@
   ansible.builtin.assert:
     that:
       - libvirt_guest_name not in libvirt_guest_domains.stdout_lines
+      - libvirt_guest_worker_probe_nonce == "" or libvirt_guest_domains.stdout_lines | length == 0
       - not libvirt_guest_destination.stat.exists
     fail_msg: "Existing guest or destination; refusing to replace or adopt it."
 

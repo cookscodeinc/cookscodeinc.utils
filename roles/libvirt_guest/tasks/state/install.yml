@@ -27,6 +27,50 @@
   changed_when: true
   become: true
 
+- name: "Inspect the newly prepared guest disk without following symlinks"
+  ansible.builtin.stat:
+    path: "{{ libvirt_guest_disk }}"
+    follow: false
+    get_checksum: false
+  register: libvirt_guest_prepared_disk
+  become: true
+
+- name: "Require an independent regular guest disk"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_prepared_disk.stat.isreg | default(false)
+      - not libvirt_guest_prepared_disk.stat.islnk | default(true)
+      - libvirt_guest_prepared_disk.stat.uid == 0
+      - libvirt_guest_prepared_disk.stat.nlink == 1
+      - libvirt_guest_prepared_disk.stat.mode is match("^0[0-7][0145][0145]$")
+      - >-
+        libvirt_guest_prepared_disk.stat.dev != libvirt_guest_source.stat.dev
+        or libvirt_guest_prepared_disk.stat.inode != libvirt_guest_source.stat.inode
+    fail_msg: "Prepared disk identity is unsafe; preserve the failed fixture and inspect."
+
+- name: "Inspect the prepared guest disk format and capacity"
+  ansible.builtin.command:
+    argv: ["qemu-img", "info", "-f", "qcow2", "--output=json", "{{ libvirt_guest_disk }}"]
+  register: libvirt_guest_prepared_image
+  changed_when: false
+  become: true
+
+- name: "Require a standalone guest disk with exact reviewed capacity"
+  ansible.builtin.assert:
+    that:
+      - (libvirt_guest_prepared_image.stdout | from_json).format == "qcow2"
+      - >-
+        "backing-filename" not in (libvirt_guest_prepared_image.stdout | from_json)
+        and "full-backing-filename" not in (libvirt_guest_prepared_image.stdout | from_json)
+      - >-
+        "data-file" not in ((libvirt_guest_prepared_image.stdout | from_json)
+        .get("format-specific", {}).get("data", {}))
+      - not ((libvirt_guest_prepared_image.stdout | from_json).get("encrypted", false) | bool)
+      - >-
+        (libvirt_guest_prepared_image.stdout | from_json)["virtual-size"]
+        == (libvirt_guest_disk_gib | int * 1073741824)
+    fail_msg: "Prepared disk differs from the standalone reviewed capacity; no guest started."
+
 - name: "Render dedicated guest cloud initialization"
   ansible.builtin.template:
     src: "user-data.yml.j2"

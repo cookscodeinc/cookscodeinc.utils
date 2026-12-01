@@ -99,3 +99,49 @@ def test_explicit_cpu_policy(
         "ansible.builtin.command"
     ]["argv"]
     assert argv[argv.index("--cpu") + 1] == "{{ libvirt_guest_cpu_policy.stdout }}"
+
+
+def test_prepared_disk_checks_precede_boot() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    names = [task["name"] for task in tasks]
+    stat_idx = names.index(
+        "Inspect the newly prepared guest disk without following symlinks"
+    )
+    identity_idx = names.index("Require an independent regular guest disk")
+    image_idx = names.index("Inspect the prepared guest disk format and capacity")
+    guard_idx = names.index(
+        "Require a standalone guest disk with exact reviewed capacity"
+    )
+    render_idx = names.index("Render dedicated guest cloud initialization")
+    assert stat_idx < identity_idx < image_idx < guard_idx < render_idx < len(tasks) - 1
+    assert tasks[stat_idx]["ansible.builtin.stat"]["follow"] is False
+    assert tasks[stat_idx]["ansible.builtin.stat"]["get_checksum"] is False
+    assert tasks[image_idx]["ansible.builtin.command"]["argv"] == [
+        "qemu-img",
+        "info",
+        "-f",
+        "qcow2",
+        "--output=json",
+        "{{ libvirt_guest_disk }}",
+    ]
+    identity = tasks[identity_idx]["ansible.builtin.assert"]["that"]
+    for condition in (
+        "isreg",
+        "islnk",
+        "uid == 0",
+        "nlink == 1",
+        "inode",
+        "mode is match",
+    ):
+        assert any(condition in check for check in identity)
+    image = tasks[guard_idx]["ansible.builtin.assert"]["that"]
+    for condition in (
+        "qcow2",
+        "backing-filename",
+        "data-file",
+        "encrypted",
+        "virtual-size",
+    ):
+        assert any(condition in check for check in image)
+    assert "when" not in tasks[identity_idx]
+    assert "when" not in tasks[guard_idx]

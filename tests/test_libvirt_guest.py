@@ -77,7 +77,7 @@ def test_fixture_cloud_init_uses_key_only() -> None:
 def test_explicit_cpu_policy(
     vendor: str, nested: str, enabled: str, expected: str | None
 ) -> None:
-    tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((ROLE / "tasks/configure/01_cpu_policy.yml").read_text())
     task = next(t for t in tasks if t.get("register") == "libvirt_guest_cpu_policy")
     source = task["ansible.builtin.command"]["argv"][2]
     buffer = io.StringIO()

@@ -1,15 +1,21 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Inspect or retire one stopped disposable guest on an exclusive isolated lab."""
+"""Inspect, retire or boot-test one disposable guest on an exclusive isolated lab."""
 
 import argparse
+import errno
+import hashlib
 import json
 import os
+import pty
 import re
+import select
 import stat
 import subprocess
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import NamedTuple
 from uuid import UUID
 
 ROOT = Path("/var/lib/libvirt/images")
@@ -188,17 +194,322 @@ def lifecycle(name: str, identity: str, host: str, teardown: bool) -> dict[str, 
     }
 
 
+def verify_boot_devices(xml: str) -> None:
+    """Additional pre-start restrictions beyond the retirement identity check."""
+    root = ET.fromstring(xml)
+    os_config = root.find("os")
+    require(os_config is not None, "Missing boot configuration")
+    require(
+        os_config is not None
+        and all(
+            node.tag in ("type", "boot", "bootmenu", "bios", "smbios")
+            for node in os_config
+        )
+        and [node.get("dev") for node in os_config.findall("boot")] == ["hd"],
+        "Unexpected boot path",
+    )
+    for child in root:
+        if child.tag == "metadata":
+            require(
+                all(
+                    node.tag
+                    == "{http://libosinfo.org/xmlns/libvirt/domain/1.0}libosinfo"
+                    for node in child
+                ),
+                "Unexpected metadata namespace",
+            )
+            continue
+        require(
+            all(
+                not node.tag.startswith("{")
+                and all(not key.startswith("{") for key in node.attrib)
+                for node in child.iter()
+            ),
+            "Unexpected domain extension",
+        )
+    for tag in (
+        "memoryBacking",
+        "numatune",
+        "idmap",
+        "launchSecurity",
+        "sysinfo",
+        "keywrap",
+    ):
+        require(root.find(tag) is None, "Unexpected host resource configuration")
+    devices = root.find("devices")
+    if devices is None:
+        raise ValueError("Missing devices")
+    require(
+        devices.findtext("emulator") == "/usr/bin/qemu-system-x86_64",
+        "Unexpected emulator",
+    )
+    require(
+        all(
+            node.tag
+            in {
+                "emulator",
+                "disk",
+                "controller",
+                "serial",
+                "console",
+                "input",
+                "memballoon",
+                "rng",
+                "audio",
+            }
+            for node in devices
+        ),
+        "Unexpected boot device",
+    )
+    require(
+        len(devices.findall("console")) == 1 and len(devices.findall("serial")) <= 1,
+        "Unexpected console count",
+    )
+    for port in (*devices.findall("serial"), *devices.findall("console")):
+        require(
+            port.attrib == {"type": "pty"}
+            and all(node.tag in ("target", "alias", "address") for node in port),
+            "Unexpected console transport",
+        )
+        target = port.find("target")
+        require(
+            target is None
+            or (
+                target.get("port", "0") == "0"
+                and target.get("type", "serial") in ("serial", "isa-serial")
+            ),
+            "Unexpected console target",
+        )
+    require(
+        all(
+            node.get("type") in ("pci", "usb", "sata", "virtio-serial")
+            for node in devices.findall("controller")
+        ),
+        "Unexpected controller",
+    )
+    require(
+        all(
+            node.get("type") in ("mouse", "keyboard", "tablet")
+            and node.get("bus") in ("ps2", "usb", "virtio")
+            for node in devices.findall("input")
+        ),
+        "Unexpected input device",
+    )
+
+
+def boot_preflight(
+    name: str, identity: str, host: str, reviewed: str, size: int
+) -> None:
+    require(
+        lifecycle(name, identity, host, False)["status"] == "stopped",
+        "Require an existing stopped fixture",
+    )
+    xml = virsh("dumpxml", "--inactive", identity)
+    require(
+        hashlib.sha256(xml.encode()).hexdigest() == reviewed,
+        "Reviewed definition changed",
+    )
+    verify_boot_devices(xml)
+    info = virsh("dominfo", identity)
+    require(
+        re.search(r"^Managed save:\s+no$", info, re.MULTILINE) is not None,
+        "Managed save state is not explicitly absent",
+    )
+    disk = ROOT / name / "disk.qcow2"
+    data = json.loads(
+        run("qemu-img", "info", "-f", "qcow2", "--output=json", str(disk))
+    )
+    require(
+        data.get("format") == "qcow2"
+        and data.get("virtual-size") == size * 1073741824
+        and not data.get("encrypted", False)
+        and not any(
+            key in data
+            for key in ("backing-filename", "full-backing-filename", "data-file")
+        )
+        and "data-file" not in data.get("format-specific", {}).get("data", {}),
+        "Unexpected guest disk format or backing storage",
+    )
+
+
+class ConsoleEvidence:
+    """Keep a bounded rolling buffer; never emit raw console text or send input."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.buffer = b""
+        self.cloud_init = False
+        self.login = False
+
+    def feed(self, data: bytes) -> None:
+        self.buffer = (self.buffer + data)[-65536:]
+        normalized = self.buffer.replace(b"\r", b"")
+        self.cloud_init = (
+            self.cloud_init
+            or re.search(
+                rb"Cloud-init v\. [^\n]{1,200} finished at [^\n]{1,300}DataSourceNoCloud",
+                normalized,
+            )
+            is not None
+        )
+        self.login = (
+            self.login
+            or re.search(
+                rb"(?:^|\n)" + re.escape(self.name.encode()) + rb" login:", normalized
+            )
+            is not None
+        )
+
+    @property
+    def ready(self) -> bool:
+        return self.cloud_init and self.login
+
+
+def observe_console(identity: str, name: str, timeout: int) -> bool:
+    master, slave = pty.openpty()
+    child = None
+    evidence = ConsoleEvidence(name)
+    try:
+        child = subprocess.Popen(
+            ["virsh", "-c", URI, "start", identity, "--console"],
+            stdin=slave,
+            stdout=slave,
+            stderr=slave,
+            start_new_session=True,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+        os.close(slave)
+        slave = -1
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and not evidence.ready:
+            remaining = deadline - time.monotonic()
+            if select.select([master], [], [], min(1.0, max(0.0, remaining)))[0]:
+                try:
+                    data = os.read(master, 8192)
+                except OSError as exc:
+                    if exc.errno != errno.EIO:
+                        raise
+                    break
+                if not data:
+                    break
+                evidence.feed(data)
+            elif child.poll() is not None:
+                break
+        return evidence.ready
+    finally:
+        if slave >= 0:
+            os.close(slave)
+        os.close(master)
+        if child is not None:
+            # Terminate only the local virsh console process, not the domain.
+            if child.poll() is None:
+                child.terminate()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=5)
+
+
+def stop_after_boot(identity: str, timeout: int) -> None:
+    if virsh("domstate", identity) == "shut off":
+        return
+    virsh("shutdown", identity, "--mode", "acpi", write=True)
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if virsh("domstate", identity) == "shut off":
+            return
+        time.sleep(1)
+    raise ValueError(
+        "Graceful shutdown timed out; fixture may still be running; no forced stop"
+    )
+
+
+class BootLimits(NamedTuple):
+    size: int
+    timeout: int
+    shutdown_timeout: int
+
+
+def boot_test(
+    name: str, identity: str, host: str, reviewed: str, limits: BootLimits
+) -> dict[str, object]:
+    size, timeout, shutdown_timeout = limits
+    require(
+        16 <= size <= 128 and 30 <= timeout <= 600 and 15 <= shutdown_timeout <= 180,
+        "Invalid boot acceptance bounds",
+    )
+    boot_preflight(name, identity, host, reviewed, size)
+    # Never start after a changed host, domain or disk preflight. Exclusive lab
+    # management is required, as with the existing retirement operation.
+    check_host(host)
+    require(
+        virsh("list", "--all", "--uuid").split() == [identity]
+        and virsh("domstate", identity) == "shut off"
+        and not virsh("list", "--all", "--autostart", "--uuid")
+        and hashlib.sha256(
+            virsh("dumpxml", "--inactive", identity).encode()
+        ).hexdigest()
+        == reviewed,
+        "Fixture changed before boot",
+    )
+    ready = False
+    try:
+        ready = observe_console(identity, name, timeout)
+    finally:
+        stop_after_boot(identity, shutdown_timeout)
+    check_host(host)
+    require(
+        virsh("list", "--all", "--uuid").split() == [identity]
+        and virsh("domstate", identity) == "shut off"
+        and not virsh("list", "--all", "--autostart", "--uuid")
+        and hashlib.sha256(
+            virsh("dumpxml", "--inactive", identity).encode()
+        ).hexdigest()
+        == reviewed,
+        "Unexpected post-boot fixture state",
+    )
+    require(
+        virsh("domstate", identity, "--reason") == "shut off (shutdown)",
+        "Guest stopped without a verified normal shutdown reason",
+    )
+    require(ready, "Serial boot acceptance not established; fixture is stopped")
+    return {
+        "uuid": identity,
+        "status": "stopped",
+        "changed": True,
+        "cloud_init_finished": True,
+        "serial_login_seen": True,
+        "shutdown_verified": True,
+        "worker_authorized": False,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name")
     parser.add_argument("uuid")
     parser.add_argument("host_uuid")
-    parser.add_argument("--teardown", action="store_true")
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--teardown", action="store_true")
+    actions.add_argument("--boot", action="store_true")
+    parser.add_argument("--reviewed-definition-sha256", default="")
+    parser.add_argument("--disk-gib", type=int, default=16)
+    parser.add_argument("--boot-timeout", type=int, default=300)
+    parser.add_argument("--shutdown-timeout", type=int, default=90)
     args = parser.parse_args()
     try:
-        print(
-            json.dumps(lifecycle(args.name, args.uuid, args.host_uuid, args.teardown))
-        )
+        if args.boot:
+            result = boot_test(
+                args.name,
+                args.uuid,
+                args.host_uuid,
+                args.reviewed_definition_sha256,
+                BootLimits(args.disk_gib, args.boot_timeout, args.shutdown_timeout),
+            )
+        else:
+            result = lifecycle(args.name, args.uuid, args.host_uuid, args.teardown)
+        print(json.dumps(result))
     except (ValueError, OSError, subprocess.SubprocessError, ET.ParseError) as exc:
         parser.exit(1, "Lifecycle stopped: " + str(exc) + "\n")
 

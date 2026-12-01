@@ -1,0 +1,126 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Create protected image storage"
+  ansible.builtin.file:
+    path: "{{ cloud_image_directory }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+    follow: false
+  become: true
+
+- name: "Reserve private signature verification directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    path: "{{ cloud_image_directory }}"
+    prefix: ".verify-"
+  register: cloud_image_verification
+  become: true
+  changed_when: false
+
+- name: "Verify signed cloud image release"
+  become: true
+  block:
+    - name: "Fetch release manifest and detached signature"
+      ansible.builtin.get_url:
+        url: "{{ cloud_image_base_url }}/{{ cloud_image_manifest }}"
+        dest: "{{ cloud_image_verification.path }}/{{ cloud_image_manifest }}"
+        mode: "0600"
+        validate_certs: true
+        use_proxy: false
+        timeout: 60
+      loop: ["SHA256SUMS", "SHA256SUMS.gpg"]
+      loop_control:
+        loop_var: cloud_image_manifest
+        label: "{{ cloud_image_manifest }}"
+      changed_when: false
+
+    - name: "Verify manifest with the installed distribution signing keyring"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/gpgv"
+          - "--homedir"
+          - "{{ cloud_image_verification.path }}"
+          - "--keyring"
+          - "{{ cloud_image_keyring }}"
+          - "{{ cloud_image_verification.path }}/SHA256SUMS.gpg"
+          - "{{ cloud_image_verification.path }}/SHA256SUMS"
+      changed_when: false
+
+    - name: "Require exactly one signed digest matching the reviewed image"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-c"
+          - |
+            import pathlib
+            import re
+            import sys
+            manifest, filename, expected = sys.argv[1:]
+            matches = []
+            for line in pathlib.Path(manifest).read_text(encoding="utf-8").splitlines():
+                match = re.fullmatch(r"([0-9a-f]{64}) [ *](?:\./)?(.+)", line)
+                if match and match.group(2) == filename:
+                    matches.append(match.group(1))
+            if matches != [expected]:
+                sys.exit("Signed image checksum mismatch or ambiguous manifest")
+          - "{{ cloud_image_verification.path }}/SHA256SUMS"
+          - "{{ cloud_image_filename }}"
+          - "{{ cloud_image_sha256 }}"
+      changed_when: false
+
+    - name: "Download the pinned verified image into private staging"
+      ansible.builtin.get_url:
+        url: "{{ cloud_image_base_url }}/{{ cloud_image_filename }}"
+        dest: "{{ cloud_image_verification.path }}/{{ cloud_image_filename }}"
+        checksum: "sha256:{{ cloud_image_sha256 }}"
+        mode: "0600"
+        validate_certs: true
+        use_proxy: false
+        timeout: 120
+      when: not cloud_image_existing.stat.exists
+
+    - name: "Publish the verified image without overwriting another file"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/ln"
+          - "-T"
+          - "--"
+          - "{{ cloud_image_verification.path }}/{{ cloud_image_filename }}"
+          - "{{ cloud_image_file }}"
+      changed_when: true
+      when: not cloud_image_existing.stat.exists
+
+    - name: "Verify final source image checksum"
+      ansible.builtin.stat:
+        path: "{{ cloud_image_file }}"
+        follow: false
+        checksum_algorithm: "sha256"
+      register: cloud_image_final
+
+    - name: "Require exact final verified image"
+      ansible.builtin.assert:
+        that:
+          - cloud_image_final.stat.isreg | default(false)
+          - cloud_image_final.stat.uid == 0
+          - cloud_image_final.stat.mode is match("^0[0-7][0145][0145]$")
+          - cloud_image_final.stat.checksum == cloud_image_sha256
+
+    - name: "Expose verified image provenance to the calling playbook"
+      ansible.builtin.set_fact:
+        cloud_image_verified_path: "{{ cloud_image_file }}"
+        cloud_image_verified_sha256: "{{ cloud_image_sha256 }}"
+
+    - name: "Display verified image details"
+      ansible.builtin.debug:
+        msg: "{{ cloud_image_verified_path }}: {{ cloud_image_verified_sha256 }}"
+      when: cloud_image_debug | bool
+
+  always:
+    - name: "Remove only the private verification directory"
+      ansible.builtin.file:
+        path: "{{ cloud_image_verification.path }}"
+        state: "absent"
+      changed_when: false

@@ -20,6 +20,7 @@ for role boundaries, traffic policy, validation and failure recovery.
 | :--- | :--- | :--- | :--- |
 | `libvirt_network_debug` | bool | Display non-sensitive network plan details. | `false` |
 | `libvirt_network_create_approved` | bool | Authorize temporary test network creation. | `false` |
+| `libvirt_network_reuse_guard_approved` | bool | Reuse an exact existing guard on a vacant fixture network. | `false` |
 | `libvirt_network_name` | str | Dedicated test network name. | `"agent-sandbox"` |
 | `libvirt_network_bridge` | str | Dedicated bridge name. | `"virbr-agent"` |
 | `libvirt_network_subnet` | str | Reviewed unused private IPv4 /28 subnet. | `""` |
@@ -32,6 +33,15 @@ Never attach a second guest or start an untrusted worker. The network
 and firewall must be tested on the actual host, including reload behavior.
 No package egress is provided. Other host policies may block controller
 SSH; do not weaken existing policy to make it work. A failed creation
-intentionally retains any installed guard, and a rerun refuses collisions.
+intentionally retains any installed guard, and an ordinary rerun refuses collisions.
+Explicit guard reuse is limited to a vacant network and bridge with no
+guest or subnet collision. The complete existing rules and chain order
+must match the expected policy before and after creating the network.
+When invoking the existing agent VM playbook, pass the role variable
+as a typed Boolean in the dedicated inventory, or as JSON extra vars
+(`-e '{"libvirt_network_reuse_guard_approved":true}'`).
+The reuse path does not write firewall rules. Use exclusive operator
+control and retain retirement evidence; this is not an atomic lifecycle
+or a guarantee against concurrent firewall changes.
 Cleanup requires a separately reviewed operator action after the guest is
 stopped. Do not flush firewall tables or remove an active guard.

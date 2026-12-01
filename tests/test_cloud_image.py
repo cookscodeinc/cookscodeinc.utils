@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from jinja2 import Environment, StrictUndefined
 
 ROLE = Path(__file__).resolve().parents[1] / "roles/cloud_image"
 TASKS = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())[2]["block"]
@@ -51,3 +52,25 @@ def test_signature_precedes_download_and_publication() -> None:
     publish = TASKS[4]["ansible.builtin.command"]["argv"]
     assert publish[:3] == ["/usr/bin/ln", "-T", "--"]
     assert "-f" not in publish
+
+
+@pytest.mark.parametrize(
+    ("version", "series"), [("22.04", "jammy"), ("24.04", "noble")]
+)
+def test_image_series_mapping(version: str, series: str) -> None:
+    values = yaml.safe_load((ROLE / "vars/main.yml").read_text())
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    assert defaults["cloud_image_ubuntu_version"] == "24.04"
+    context = dict(
+        values, cloud_image_ubuntu_version=version, cloud_image_release="20261109"
+    )
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    for key, expected in (
+        ("cloud_image_filename", f"ubuntu-{version}-server-cloudimg-amd64.img"),
+        ("cloud_image_directory", f"/var/lib/libvirt/images/ubuntu-{series}-20261109"),
+        (
+            "cloud_image_base_url",
+            f"https://cloud-images.ubuntu.com/releases/{series}/release-20261109",
+        ),
+    ):
+        assert env.from_string(values[key]).render(**context) == expected

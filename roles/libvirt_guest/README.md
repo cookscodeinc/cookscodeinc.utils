@@ -1,6 +1,6 @@
 # Libvirt guest utility role
 
-Preflight a new dedicated Ubuntu 24.04 amd64 cloud guest on a Debian-family
+Preflight a new dedicated Ubuntu 22.04 or 24.04 amd64 cloud guest on a Debian-family
 KVM host. Requires existing libvirt, QEMU, virt-install, cloud-init seed ISO
 support and a verified Ubuntu QCOW2 image. Package installation belongs
 in the package collection. This utility is intentionally creation-only:
@@ -24,6 +24,8 @@ inside the VM must be tested for idempotency separately.
 | `libvirt_guest_vcpus` | `2` | Virtual CPU count. |
 | `libvirt_guest_memory_mib` | `4096` | Memory allocation in MiB. |
 | `libvirt_guest_disk_gib` | `32` | Guest virtual disk size in GiB. |
+| `libvirt_guest_ubuntu_version` | `"24.04"` | Ubuntu LTS variant matching the verified image. |
+| `libvirt_guest_nested_virtualization` | `false` | Trusted nested hypervisor lab only. |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.
@@ -37,3 +39,15 @@ staging. Do not connect an agent or provider credentials before the
 network and containment tests pass. Preserve console recovery and
 use an approved snapshot/cleanup procedure. The role never starts a
 model, deploys Desktop Commander or grants the current agent libvirt access.
+
+## CPU and release policy
+
+Select the same Ubuntu version when preparing the source image and
+creating the guest. Ubuntu 24.04 remains the default. The CPU policy
+explicitly disables the host vendor's virtualization feature (AMD SVM
+or Intel VMX) for ordinary fixtures. Nested virtualization requires an
+explicit opt-in and an already enabled host KVM nesting parameter.
+The role does not modify host kernel modules. Verify the actual guest
+CPU features and KVM execution before using a nested lab. This policy
+is not a substitute for device and network isolation. Live CPU-policy
+acceptance on supported hosts remains required.

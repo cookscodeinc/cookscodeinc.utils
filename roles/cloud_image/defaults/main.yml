@@ -5,3 +5,4 @@ cloud_image_state: "present"
 cloud_image_debug: false
 cloud_image_release: ""
 cloud_image_sha256: ""
+cloud_image_ubuntu_version: "24.04"

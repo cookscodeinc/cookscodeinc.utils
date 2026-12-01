@@ -45,3 +45,12 @@ argument_specs:
         type: "int"
         default: 32
         description: "Guest virtual disk size in GiB."
+      libvirt_guest_ubuntu_version:
+        type: "str"
+        choices: ["22.04", "24.04"]
+        default: "24.04"
+        description: "Ubuntu LTS variant matching the verified source image."
+      libvirt_guest_nested_virtualization:
+        type: "bool"
+        default: false
+        description: "Expose hardware virtualization only for an explicitly selected trusted lab."

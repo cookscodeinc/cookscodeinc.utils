@@ -2,9 +2,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Protect the guest creation boundary and fixture identity."""
 
+import contextlib
+import io
 import json
+import subprocess
+import sys
 from pathlib import Path
+from unittest.mock import patch
 
+import pytest
 import yaml
 from jinja2 import Environment, StrictUndefined
 
@@ -50,3 +56,46 @@ def test_fixture_cloud_init_uses_key_only() -> None:
     assert rendered["users"][0]["name"] == "fixture-admin"
     assert "groups" not in rendered["users"][0]
     assert "primary_group" not in rendered["users"][0]
+
+
+@pytest.mark.parametrize(
+    ("vendor", "nested", "enabled", "expected"),
+    [
+        ("AMD", "false", "0", "host-passthrough,disable=svm"),
+        ("Intel", "false", "N", "host-passthrough,disable=vmx"),
+        ("AMD", "true", "1", "host-passthrough,require=svm"),
+        ("Intel", "true", "Y", "host-passthrough,require=vmx"),
+        ("AMD", "true", "0", None),
+        ("Intel", "true", "N", None),
+        ("Other", "false", "1", None),
+        ("AMD", "invalid", "1", None),
+    ],
+)
+def test_explicit_cpu_policy(
+    vendor: str, nested: str, enabled: str, expected: str | None
+) -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    task = next(t for t in tasks if t.get("register") == "libvirt_guest_cpu_policy")
+    source = task["ansible.builtin.command"]["argv"][2]
+    buffer = io.StringIO()
+    xml = f"<capabilities><host><cpu><vendor>{vendor}</vendor></cpu></host></capabilities>"
+    with (
+        patch.object(sys, "argv", ["policy", nested, "qemu:///system"]),
+        patch.object(subprocess, "check_output", return_value=xml),
+        patch.object(Path, "is_file", return_value=True),
+        patch.object(Path, "read_text", return_value=enabled),
+        contextlib.redirect_stdout(buffer),
+    ):
+        if expected is None:
+            with pytest.raises(SystemExit):
+                exec(compile(source, "cpu-policy", "exec"), {})
+        else:
+            exec(compile(source, "cpu-policy", "exec"), {})
+            assert buffer.getvalue().strip() == expected
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    assert defaults["libvirt_guest_nested_virtualization"] is False
+    assert defaults["libvirt_guest_ubuntu_version"] == "24.04"
+    argv = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())[-1][
+        "ansible.builtin.command"
+    ]["argv"]
+    assert argv[argv.index("--cpu") + 1] == "{{ libvirt_guest_cpu_policy.stdout }}"

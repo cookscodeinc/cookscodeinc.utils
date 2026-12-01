@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - Support a fixed unprivileged first-boot computation
+    and verify its run-specific serial result before graceful shutdown.

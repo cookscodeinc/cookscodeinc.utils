@@ -348,3 +348,40 @@ def test_boot_preflight_rejects_unsafe_storage(fixture: Path, mode: str) -> None
         else:
             with pytest.raises(ValueError):
                 MOD.boot_preflight(NAME, IDENTITY, HOST, sha, 16)
+
+
+def test_worker_console_requires_exact_current_result() -> None:
+    nonce = "a" * 64
+    evidence = MOD.ConsoleEvidence(NAME, nonce)
+    evidence.feed(b"Cloud-init v. 25.1 finished at Tue. Datasource DataSourceNoCloud\n")
+    evidence.feed(b"agent-fixture login:\n")
+    assert not evidence.ready
+    evidence.feed(
+        b"COOKSCODEINC_WORKER_PROBE_V1 " + b"b" * 64 + b" " + b"a" * 64 + b"\n"
+    )
+    assert not evidence.ready
+    digest = hashlib.sha256(("offline-worker-v1:" + nonce).encode()).hexdigest()
+    line = ("COOKSCODEINC_WORKER_PROBE_V1 " + nonce + " " + digest).encode()
+    evidence.feed(line + b"extra\n")
+    assert not evidence.ready
+    evidence.feed(line[:80])
+    assert not evidence.ready
+    evidence.feed(line[80:] + b"\r\n")
+    assert evidence.ready
+
+
+def test_worker_seed_is_bound_to_separate_approval(tmp_path: Path) -> None:
+    seed = tmp_path / "user-data.yml"
+    seed.write_text("#cloud-config\n")
+    MOD.verify_probe_seed(seed, "")
+    with pytest.raises(ValueError):
+        MOD.verify_probe_seed(seed, "a" * 64)
+    seed.write_text(
+        "#cloud-config\n# cookscodeinc-worker-probe: "
+        + "a" * 64
+        + "\npath: /usr/local/lib/cookscodeinc-worker-probe.py\n"
+    )
+    MOD.verify_probe_seed(seed, "a" * 64)
+    for nonce in ("", "b" * 64):
+        with pytest.raises(ValueError):
+            MOD.verify_probe_seed(seed, nonce)

@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - Add explicitly approved, bounded serial boot acceptance
+    and graceful shutdown for an identified disconnected disposable guest.

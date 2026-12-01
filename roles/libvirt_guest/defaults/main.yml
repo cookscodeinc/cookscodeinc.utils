@@ -19,3 +19,6 @@ libvirt_guest_state: "present"
 libvirt_guest_expected_uuid: ""
 libvirt_guest_expected_host_uuid: ""
 libvirt_guest_teardown_approved: false
+libvirt_guest_boot_approved: false
+libvirt_guest_boot_timeout: 300
+libvirt_guest_shutdown_timeout: 90

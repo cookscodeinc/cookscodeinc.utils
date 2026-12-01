@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +27,7 @@ def test_guest_creation_is_opt_in() -> None:
     assert main[1]["when"] == [
         "libvirt_guest_create_approved | bool",
         "not ansible_check_mode",
+        'libvirt_guest_state == "present"',
     ]
 
 
@@ -257,3 +259,89 @@ def test_networkless_definition_rejects_unreviewed_devices(
     assert original in DEFINITION_XML
     with pytest.raises(ValueError):
         module["validate"](DEFINITION_XML.replace(original, replacement), spec)
+
+
+@pytest.mark.parametrize(
+    "missing", ["cloud-localds", "virt-xml-validate", "xmllint", None]
+)
+def test_definition_tools_preflight(missing: str | None) -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    task = next(
+        t
+        for t in tasks
+        if t["name"] == "Check offline definition tooling before preparing storage"
+    )
+    assert tasks.index(task) < next(
+        i
+        for i, t in enumerate(tasks)
+        if t["name"] == "Require canonical source image path"
+    )
+    assert task["when"] == "libvirt_guest_define_only | bool"
+    assert task["changed_when"] is False and task["check_mode"] is False
+    source = task["ansible.builtin.command"]["argv"][2]
+    with (
+        patch.object(
+            shutil,
+            "which",
+            side_effect=lambda tool: None if tool == missing else "/usr/bin/" + tool,
+        ),
+        patch.object(Path, "is_file", return_value=True),
+        patch.object(subprocess, "run") as probe,
+    ):
+        if missing is None:
+            exec(compile(source, "definition-tools", "exec"), {})
+            probe.assert_called_once_with(["xmllint", "--version"], check=True)
+        else:
+            with pytest.raises(SystemExit, match=missing):
+                exec(compile(source, "definition-tools", "exec"), {})
+            probe.assert_not_called()
+
+
+def test_missing_definition_schema_rejected() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    task = next(
+        t
+        for t in tasks
+        if t["name"] == "Check offline definition tooling before preparing storage"
+    )
+    with (
+        patch.object(shutil, "which", return_value="/usr/bin/tool"),
+        patch.object(Path, "is_file", return_value=False),
+        patch.object(subprocess, "run") as probe,
+        pytest.raises(SystemExit, match="Missing Libvirt domain schema"),
+    ):
+        exec(
+            compile(
+                task["ansible.builtin.command"]["argv"][2], "definition-tools", "exec"
+            ),
+            {},
+        )
+    probe.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("audio", "allowed"),
+    [
+        ('<audio id="1" type="none"/>', True),
+        ('<audio id="1" type="file" path="/tmp/audio"/>', False),
+        ('<audio id="1" type="none"><input/></audio>', False),
+        ('<audio id="2" type="none"/>', False),
+        ('<audio id="1" type="none"/><audio id="1" type="none"/>', False),
+    ],
+)
+def test_only_disabled_audio_backend_accepted(audio: str, allowed: bool) -> None:
+    module = runpy.run_path(str(ROLE / "files/validate_networkless_domain.py"))
+    spec = module["Definition"](
+        "agent-inner-boot-test",
+        "/var/lib/libvirt/images/agent-inner-boot-test/disk.qcow2",
+        "/var/lib/libvirt/images/agent-inner-boot-test/seed.iso",
+        2,
+        2048,
+        "host-passthrough,disable=svm",
+    )
+    xml = DEFINITION_XML.replace("</devices>", audio + "</devices>")
+    if allowed:
+        assert module["validate"](xml, spec) == "8ce013ef-9220-47d2-9c9b-2a3268ed1188"
+    else:
+        with pytest.raises(ValueError, match="audio"):
+            module["validate"](xml, spec)

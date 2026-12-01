@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Identify the normal controller owner"
+  ansible.builtin.command:
+    argv: ["id", "-u"]
+  become: false
+  register: cloud_image_export_uid
+  changed_when: false
+
+- name: "Identify the normal controller group"
+  ansible.builtin.command:
+    argv: ["id", "-g"]
+  become: false
+  register: cloud_image_export_gid
+  changed_when: false
+
+- name: "Export signed image bytes and inspect the package baseline read-only"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/export_baseline.py') }}"
+      - "{{ cloud_image_verified_path }}"
+      - "{{ cloud_image_verified_sha256 }}"
+      - "{{ cloud_image_offline_workspace }}"
+      - "{{ cloud_image_export_uid.stdout }}"
+      - "{{ cloud_image_export_gid.stdout }}"
+  become: true
+  register: cloud_image_export_result
+  changed_when: (cloud_image_export_result.stdout | from_json).changed
+
+- name: "Expose the verified offline input paths and digests"
+  ansible.builtin.set_fact:
+    cloud_image_offline_export: "{{ cloud_image_export_result.stdout | from_json }}"

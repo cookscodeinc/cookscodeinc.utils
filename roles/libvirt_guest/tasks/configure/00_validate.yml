@@ -23,6 +23,29 @@
       - libvirt_guest_memory_mib | int >= 2048 and libvirt_guest_memory_mib | int <= 16384
       - libvirt_guest_disk_gib | int >= 16 and libvirt_guest_disk_gib | int <= 128
 
+- name: "Check offline definition tooling before preparing storage"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - |
+        import pathlib
+        import shutil
+        import subprocess
+        import sys
+        for tool in ("cloud-localds", "virt-xml-validate", "xmllint"):
+            if shutil.which(tool) is None:
+                sys.exit("Missing offline definition tool: " + tool
+                         + "; install the libvirt package role first")
+        schema = pathlib.Path("/usr/share/libvirt/schemas/domain.rng")
+        if not schema.is_file():
+            sys.exit("Missing Libvirt domain schema; install the libvirt package role first")
+        subprocess.run(["xmllint", "--version"], check=True)
+  changed_when: false
+  check_mode: false
+  become: true
+  when: libvirt_guest_define_only | bool
+
 - name: "Require canonical source image path"
   ansible.builtin.command:
     argv: ["realpath", "-e", "--", "{{ libvirt_guest_image_path }}"]

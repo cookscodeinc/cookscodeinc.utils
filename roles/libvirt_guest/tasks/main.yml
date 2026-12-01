@@ -3,9 +3,16 @@
 ---
 - name: "Validate dedicated guest provisioning inputs"
   ansible.builtin.include_tasks: "configure/00_validate.yml"
+  when: libvirt_guest_state == "present"
 
 - name: "Create the reviewed new guest"
   ansible.builtin.include_tasks: "state/install.yml"
   when:
     - libvirt_guest_create_approved | bool
     - not ansible_check_mode
+    - libvirt_guest_state == "present"
+
+
+- name: "Inspect or retire the identified disposable guest"
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: libvirt_guest_state in ["inspect", "teardown"]

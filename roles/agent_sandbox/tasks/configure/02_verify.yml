@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read effective primary and supplemental group identifiers"
+  ansible.builtin.command:
+    argv: ["id", "-G", "{{ agent_sandbox_name }}"]
+  register: agent_sandbox_groups
+  changed_when: false
+  become: true
+
+- name: "Require exactly one non-root group"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_groups.stdout.split() | length == 1
+      - agent_sandbox_groups.stdout | int > 0
+
+- name: "Inspect password status without returning password hashes"
+  ansible.builtin.command:
+    argv: ["/usr/bin/passwd", "-S", "{{ agent_sandbox_name }}"]
+  register: agent_sandbox_password_status
+  changed_when: false
+  become: true
+
+- name: "Verify the local password is locked"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_password_status.stdout.split()[1] == "L"
+
+- name: "Check effective sudo policy without executing a privileged command"
+  ansible.builtin.command:
+    argv: ["/usr/bin/sudo", "-n", "-l", "-U", "{{ agent_sandbox_name }}"]
+  environment:
+    LC_ALL: "C"
+  register: agent_sandbox_sudo
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: "Require explicit sudo denial"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_sudo.rc == 1
+      - >-
+        "not allowed to run sudo" in
+        (agent_sandbox_sudo.stdout ~ agent_sandbox_sudo.stderr)
+    fail_msg: "Effective sudo denial was not confirmed; inspect host policy before starting an agent."
+
+- name: "Inspect host access to protected directories as the agent"
+  ansible.builtin.command:
+    argv:
+      - "/usr/sbin/runuser"
+      - "-u"
+      - "{{ agent_sandbox_name }}"
+      - "--"
+      - "/usr/bin/test"
+      - "{{ agent_sandbox_probe.1 }}"
+      - "{{ agent_sandbox_probe.0 }}"
+  register: agent_sandbox_access
+  changed_when: false
+  failed_when: agent_sandbox_access.rc != 1
+  become: true
+  loop: "{{ agent_sandbox_protected_paths | product(['-r', '-w', '-x']) | list }}"
+  loop_control:
+    loop_var: agent_sandbox_probe
+    label: "{{ agent_sandbox_probe.0 }} {{ agent_sandbox_probe.1 }}"
+
+- name: "Report validated agent account boundaries"
+  ansible.builtin.debug:
+    msg: "Dedicated account has no supplemental groups, no sudo access and protected path access denied."
+  when: agent_sandbox_debug | bool

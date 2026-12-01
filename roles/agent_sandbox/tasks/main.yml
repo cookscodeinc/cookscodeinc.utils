@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Validate sandbox inputs"
+  ansible.builtin.include_tasks: "configure/00_validate.yml"
+
+- name: "Provision dedicated restricted account"
+  ansible.builtin.include_tasks: "state/install.yml"
+
+- name: "Verify effective host account boundaries"
+  ansible.builtin.include_tasks: "configure/02_verify.yml"
+  when: not ansible_check_mode

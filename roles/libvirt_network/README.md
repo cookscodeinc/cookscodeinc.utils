@@ -7,6 +7,13 @@ A dedicated firewall table permits controller-initiated IPv4 SSH and
 its replies only; unrelated interfaces retain their existing policy.
 No existing firewall table, UFW policy or network is replaced or flushed.
 
+## Network Design
+
+![Isolated Libvirt agent fixture network](docs/network-design.svg)
+
+See the [network architecture and acceptance guide](docs/network-design.md)
+for role boundaries, traffic policy, validation and failure recovery.
+
 ## Role Variables
 
 | Variable | Type | Description / Choices | Default |

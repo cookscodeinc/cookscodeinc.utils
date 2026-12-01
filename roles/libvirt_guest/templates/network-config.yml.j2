@@ -1,0 +1,11 @@
+version: 2
+ethernets:
+  fixture:
+    match:
+      macaddress: "{{ libvirt_network_verified.mac }}"
+    dhcp4: false
+    dhcp6: false
+    accept-ra: false
+    link-local: []
+    addresses:
+      - "{{ libvirt_network_verified.addresses.guest }}/{{ libvirt_network_verified.addresses.prefix }}"

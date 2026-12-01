@@ -1,0 +1,30 @@
+# Libvirt Network
+
+Prepare a temporary, single-guest test network on an Ubuntu host. Requires
+Libvirt and the nft command (provided by the system package manager).
+No persistent network, automatic startup, NAT, DHCP or DNS forwarding.
+A dedicated firewall table permits controller-initiated IPv4 SSH and
+its replies only; unrelated interfaces retain their existing policy.
+No existing firewall table, UFW policy or network is replaced or flushed.
+
+## Role Variables
+
+| Variable | Type | Description / Choices | Default |
+| :--- | :--- | :--- | :--- |
+| `libvirt_network_debug` | bool | Display non-sensitive network plan details. | `false` |
+| `libvirt_network_create_approved` | bool | Authorize temporary test network creation. | `false` |
+| `libvirt_network_name` | str | Dedicated test network name. | `"agent-sandbox"` |
+| `libvirt_network_bridge` | str | Dedicated bridge name. | `"virbr-agent"` |
+| `libvirt_network_subnet` | str | Reviewed unused private IPv4 /28 subnet. | `""` |
+| `libvirt_network_mac` | str | Dedicated guest network MAC address. | `"52:54:00:ac:00:02"` |
+
+Read-only preflight is the default. Creation requires explicit approval
+and a currently unused private /28, name, bridge, and MAC address.
+The network is transient; the guard is not persistent across reboot.
+Never attach a second guest or start an untrusted worker. The network
+and firewall must be tested on the actual host, including reload behavior.
+No package egress is provided. Other host policies may block controller
+SSH; do not weaken existing policy to make it work. A failed creation
+intentionally retains any installed guard, and a rerun refuses collisions.
+Cleanup requires a separately reviewed operator action after the guest is
+stopped. Do not flush firewall tables or remove an active guard.

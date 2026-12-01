@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Prepare a temporary isolated Libvirt test network."
+    options:
+      libvirt_network_debug:
+        type: "bool"
+        default: false
+        description: "Display non-sensitive network plan details."
+      libvirt_network_create_approved:
+        type: "bool"
+        default: false
+        description: "Authorize temporary test network creation."
+      libvirt_network_name:
+        type: "str"
+        default: "agent-sandbox"
+        description: "Dedicated test network name."
+      libvirt_network_bridge:
+        type: "str"
+        default: "virbr-agent"
+        description: "Dedicated bridge name."
+      libvirt_network_subnet:
+        type: "str"
+        default: ""
+        description: "Reviewed unused private IPv4 /28 subnet."
+      libvirt_network_mac:
+        type: "str"
+        default: "52:54:00:ac:00:02"
+        description: "Dedicated guest network MAC address."

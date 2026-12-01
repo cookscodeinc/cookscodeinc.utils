@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+libvirt_network_debug: false
+libvirt_network_create_approved: false
+libvirt_network_name: "agent-sandbox"
+libvirt_network_bridge: "virbr-agent"
+libvirt_network_subnet: ""
+libvirt_network_mac: "52:54:00:ac:00:02"

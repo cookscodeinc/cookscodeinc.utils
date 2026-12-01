@@ -1,0 +1,99 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require bounded fixture network settings"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["distribution"] == "Ubuntu"
+      - ansible_facts["distribution_version"] in ["22.04", "24.04"]
+      - libvirt_network_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - libvirt_network_bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
+      - libvirt_network_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
+      - libvirt_network_subnet is match("^[0-9.]+/28$")
+
+- name: "Check private subnet and all host network collisions"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - |
+        import ipaddress
+        import json
+        import subprocess
+        import sys
+        import xml.etree.ElementTree as ET
+        name, bridge, subnet, mac, table = sys.argv[1:]
+        def run(*args):
+            return subprocess.check_output(args, text=True)
+        def virsh(*args):
+            return run("virsh", "-c", "qemu:///system", *args)
+        net = ipaddress.IPv4Network(subnet, strict=True)
+        private = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+        if net.prefixlen != 28 or not any(net.subnet_of(ipaddress.IPv4Network(p)) for p in private):
+            sys.exit("Require a private IPv4 /28")
+        if any(link.get("ifname") == bridge for link in json.loads(run("ip", "-j", "link", "show"))):
+            sys.exit("Bridge already exists")
+        occupied = []
+        for route in json.loads(run("ip", "-j", "-4", "route", "show", "table", "all")):
+            dst = route.get("dst", "default")
+            if dst != "default":
+                other = ipaddress.IPv4Network(dst, strict=False)
+                if other.prefixlen:
+                    occupied.append(other)
+        for link in json.loads(run("ip", "-j", "-4", "address", "show")):
+            if link.get("ifname") == bridge:
+                sys.exit("Bridge already exists")
+            for address in link.get("addr_info", []):
+                if address.get("family") == "inet":
+                    occupied.append(ipaddress.IPv4Network(
+                        f"{address['local']}/{address['prefixlen']}", strict=False))
+        for entry in virsh("net-list", "--all", "--name").splitlines():
+            if not entry.strip():
+                continue
+            root = ET.fromstring(virsh("net-dumpxml", entry))
+            if entry == name or root.findtext("name") == name:
+                sys.exit("Network already exists")
+            if any(e.get("name") == bridge for e in root.findall("bridge")):
+                sys.exit("Bridge already reserved")
+            for e in root.findall("ip"):
+                if e.get("family", "ipv4") == "ipv4":
+                    mask = e.get("prefix") or e.get("netmask")
+                    if e.get("address") and mask:
+                        occupied.append(ipaddress.IPv4Network(
+                            f"{e.get('address')}/{mask}", strict=False))
+        for domain in virsh("list", "--all", "--name").splitlines():
+            if not domain.strip():
+                continue
+            root = ET.fromstring(virsh("dumpxml", domain))
+            for interface in root.findall("./devices/interface"):
+                source = interface.find("source")
+                address = interface.find("mac")
+                if source is not None and (source.get("network") == name or source.get("bridge") == bridge):
+                    sys.exit("Network already referenced by a guest")
+                if address is not None and address.get("address", "").lower() == mac:
+                    sys.exit("Guest MAC already in use")
+        if any(net.overlaps(other) for other in occupied):
+            sys.exit("Subnet collision")
+        tables = json.loads(run("nft", "-j", "list", "tables"))["nftables"]
+        if any(e.get("table", {}).get("name") == table for e in tables):
+            sys.exit("Firewall guard already exists; refuse to replace")
+        print(json.dumps({"host": str(net.network_address + 1),
+                          "guest": str(net.network_address + 2), "prefix": net.prefixlen}))
+      - "{{ libvirt_network_name }}"
+      - "{{ libvirt_network_bridge }}"
+      - "{{ libvirt_network_subnet }}"
+      - "{{ libvirt_network_mac }}"
+      - "{{ libvirt_network_guard_table }}"
+  register: libvirt_network_plan
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Record validated addresses"
+  ansible.builtin.set_fact:
+    libvirt_network_addresses: "{{ libvirt_network_plan.stdout | from_json }}"
+
+- name: "Display dedicated test network plan"
+  ansible.builtin.debug:
+    msg: "{{ libvirt_network_name }}: {{ libvirt_network_addresses }}"
+  when: libvirt_network_debug | bool

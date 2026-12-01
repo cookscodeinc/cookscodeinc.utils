@@ -3,17 +3,18 @@
 Preflight a new dedicated Ubuntu 22.04 or 24.04 amd64 cloud guest on a Debian-family
 KVM host. Requires existing libvirt, QEMU, virt-install, cloud-init seed ISO
 support and a verified Ubuntu QCOW2 image. Package installation belongs
-in the package collection. This utility is intentionally creation-only:
-existing names or destination directories fail closed, including after a
-partial failure. No existing guest, network or disk is reconfigured,
-removed or adopted. Use the default preflight mode first. Actual creation
-is not a convergent lifecycle operation; the guest provisioning playbook
-inside the VM must be tested for idempotency separately.
+in the package collection. Creation refuses name and storage collisions. The separate inspect and
+teardown actions support retirement of a stopped disposable fixture on
+an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 
 ## Role Variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
+| `libvirt_guest_state` | `"present"` | Present, inspect, or teardown. |
+| `libvirt_guest_expected_uuid` | `""` | Reviewed guest UUID for inspect/teardown. |
+| `libvirt_guest_expected_host_uuid` | `""` | Reviewed isolated lab product UUID. |
+| `libvirt_guest_teardown_approved` | `false` | Explicitly authorize scoped retirement. |
 | `libvirt_guest_debug` | `false` | Show non-sensitive plan details. |
 | `libvirt_guest_create_approved` | `false` | Explicitly authorize creating a new guest; false runs preflight only. |
 | `libvirt_guest_define_only` | `false` | Prepare and register a stopped networkless guest; incompatible with nested virtualization or a named network. |
@@ -84,9 +85,29 @@ virt-install in dry-run mode, checks identity and devices, validates the
 installed Libvirt schema, and registers the domain without starting it.
 It checks the actual inactive definition, stopped state and absence of
 autostart. The separate seed requires cloud-localds from cloud-image-utils.
+The definition preflight checks virt-xml-validate, its xmllint dependency
+(libxml2-utils), and the installed domain schema before preparing storage.
+Install these through the separate Libvirt package role, not this utility.
 
 A subsequent boot requires its own approval and fresh identity, device,
 network and resource validation. This mode does not establish full Linux
 boot, runtime isolation or safe worker execution. On failure, preserve
 the newly reserved fixture for review; do not automatically overwrite,
 start, delete or adopt it. Existing normal creation behavior is unchanged.
+
+
+## Disposable retirement
+
+Use the inspect state first with the reviewed guest and lab UUIDs. It
+reports the stopped fixture's device inventory without modifying it.
+Teardown additionally requires explicit approval and an exclusive KVM
+lab with no active internal networks, gateway routes, other domains,
+autostart or snapshots. Run only with exclusive management of that lab;
+do not run concurrent hypervisor or storage operations. The saved XML,
+registered UUID, disk paths, exact file set and root-owned regular file
+identities must match. The role undefines only that domain, then removes
+only its five known fixture files and directory. It never uses recursive
+deletion, removes shared source images, changes networks, or starts a VM.
+An already absent fixture is unchanged. Incomplete or foreign fixtures
+fail closed. Use a subsequent approved present run to rebuild. No live
+retirement has been established by the synthetic tests.

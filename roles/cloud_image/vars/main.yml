@@ -2,8 +2,14 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 cloud_image_root: "/var/lib/libvirt/images"
-cloud_image_filename: "ubuntu-24.04-server-cloudimg-amd64.img"
-cloud_image_directory: "{{ cloud_image_root }}/ubuntu-noble-{{ cloud_image_release }}"
+cloud_image_ubuntu_series:
+  "22.04": "jammy"
+  "24.04": "noble"
+cloud_image_filename: "ubuntu-{{ cloud_image_ubuntu_version }}-server-cloudimg-amd64.img"
+cloud_image_directory: >-
+  {{ cloud_image_root }}/ubuntu-{{ cloud_image_ubuntu_series[cloud_image_ubuntu_version] }}-{{ cloud_image_release }}
 cloud_image_file: "{{ cloud_image_directory }}/{{ cloud_image_filename }}"
 cloud_image_keyring: "/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
-cloud_image_base_url: "https://cloud-images.ubuntu.com/releases/noble/release-{{ cloud_image_release }}"
+cloud_image_base_url: >-
+  {{ "https://cloud-images.ubuntu.com/releases/" + cloud_image_ubuntu_series[cloud_image_ubuntu_version]
+     + "/release-" + cloud_image_release }}

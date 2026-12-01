@@ -96,15 +96,17 @@ def test_guest_static_network_has_no_routes_or_dns() -> None:
 
 
 @pytest.mark.parametrize(
-    ("output", "expected"),
+    ("version", "output", "expected"),
     [
-        ("ubuntu-lts-latest, ubuntu24.04, ubuntunoble\n", True),
-        ("ubuntu24.04\n", True),
-        ("ubuntu24.04-extra, ubuntu24.040", False),
-        ("ubuntu22.04", False),
+        ("24.04", "ubuntu-lts-latest, ubuntu24.04, ubuntunoble\n", True),
+        ("24.04", "ubuntu24.04\n", True),
+        ("24.04", "ubuntu24.04-extra, ubuntu24.040", False),
+        ("24.04", "ubuntu22.04", False),
+        ("22.04", "ubuntu22.04, ubuntujammy", True),
+        ("22.04", "ubuntu22.040", False),
     ],
 )
-def test_actual_os_alias_condition(output: str, expected: bool) -> None:
+def test_actual_os_alias_condition(version: str, output: str, expected: bool) -> None:
     tasks = yaml.safe_load((GUEST / "tasks/configure/00_validate.yml").read_text())
     task = next(
         a
@@ -115,7 +117,10 @@ def test_actual_os_alias_condition(output: str, expected: bool) -> None:
     expr = task["ansible.builtin.assert"]["that"][1]
     env = Environment(undefined=StrictUndefined, autoescape=False)
     assert (
-        env.compile_expression(expr)(libvirt_guest_osinfo={"stdout": output})
+        env.compile_expression(expr)(
+            libvirt_guest_osinfo={"stdout": output},
+            libvirt_guest_ubuntu_version=version,
+        )
         is expected
     )
 

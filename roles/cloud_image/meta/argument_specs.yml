@@ -17,8 +17,13 @@ argument_specs:
       cloud_image_release:
         type: "str"
         default: ""
-        description: "Explicit dated Canonical Ubuntu Noble release in YYYYMMDD form."
+        description: "Explicit dated Canonical Ubuntu release in YYYYMMDD form."
       cloud_image_sha256:
         type: "str"
         default: ""
         description: "Reviewed image SHA-256 digest, also required to match the signed release manifest."
+      cloud_image_ubuntu_version:
+        type: "str"
+        choices: ["22.04", "24.04"]
+        default: "24.04"
+        description: "Ubuntu amd64 LTS image version. Noble remains the default."

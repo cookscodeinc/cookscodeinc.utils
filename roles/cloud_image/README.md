@@ -1,6 +1,6 @@
 # Cloud Image
 
-Prepare a dated Ubuntu 24.04 amd64 cloud image from Canonical. Run
+Prepare a dated Ubuntu 22.04 or 24.04 amd64 cloud image from Canonical. Run
 `cookscodeinc.pkgs.libvirt` first for host package prerequisites. This
 utility verifies a detached signed SHA256SUMS with the installed Ubuntu
 cloud image keyring, requires the independently reviewed digest, verifies
@@ -14,9 +14,10 @@ the downloaded image, and refuses to overwrite conflicting images.
 | `cloud_image_debug` | bool | Display verified image path and digest. | `false` |
 | `cloud_image_release` | str | Dated release identifier (YYYYMMDD). | `""` |
 | `cloud_image_sha256` | str | Reviewed expected SHA-256. | `""` |
+| `cloud_image_ubuntu_version` | str | Ubuntu LTS: 22.04 or 24.04. | `"24.04"` |
 
 A root-owned source image is retained in
-`/var/lib/libvirt/images/ubuntu-noble-<release>/`. On success the role
+`/var/lib/libvirt/images/ubuntu-<series>-<release>/`. On success the role
 sets `cloud_image_verified_path` and `cloud_image_verified_sha256` for
 the caller. Check mode validates local inputs but does not download or
 verify the remote signature. Existing images are rechecked against the

@@ -105,7 +105,7 @@
       - >-
         "user-data" in libvirt_guest_cloud_init.stdout
       - >-
-        "ubuntu24.04" in libvirt_guest_osinfo.stdout.split()
+        "ubuntu24.04" in libvirt_guest_osinfo.stdout.replace(",", " ").split()
 
 - name: "List existing guests without changing their state"
   ansible.builtin.command:
@@ -145,6 +145,32 @@
       - libvirt_guest_network_xml.stdout is not search("<virtualport(?:[ />])")
       - libvirt_guest_network_xml.stdout is not search("<portgroup(?:[ />])")
     fail_msg: "Forwarded or externally attached network rejected."
+  when: libvirt_guest_network | length > 0
+
+- name: "Require same-run dedicated fixture network and static addressing support"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_verified is defined
+      - libvirt_network_verified.name == libvirt_guest_network
+      - libvirt_network_verified.xml == libvirt_guest_network_xml.stdout
+      - >-
+        "network-config" in libvirt_guest_cloud_init.stdout
+    fail_msg: "A named network must be freshly prepared by the dedicated network role in this play."
+  when: libvirt_guest_network | length > 0
+
+- name: "Recheck the dedicated firewall guard before guest creation"
+  ansible.builtin.command:
+    argv: ["nft", "-j", "list", "table", "inet", "cookscodeinc_agent_guard"]
+  register: libvirt_guest_guard_live
+  changed_when: false
+  check_mode: false
+  become: true
+  when: libvirt_guest_network | length > 0
+
+- name: "Reject a missing or modified fixture guard"
+  ansible.builtin.assert:
+    that:
+      - (libvirt_guest_guard_live.stdout | from_json) == libvirt_network_verified.guard
   when: libvirt_guest_network | length > 0
 
 - name: "Report reviewed creation plan"

@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Validate dedicated guest provisioning inputs"
+  ansible.builtin.include_tasks: "configure/00_validate.yml"
+
+- name: "Create the reviewed new guest"
+  ansible.builtin.include_tasks: "state/install.yml"
+  when:
+    - libvirt_guest_create_approved | bool
+    - not ansible_check_mode

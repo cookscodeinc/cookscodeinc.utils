@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+libvirt_guest_debug: false
+libvirt_guest_create_approved: false
+libvirt_guest_name: "agent-sandbox-test"
+libvirt_guest_image_path: ""
+libvirt_guest_image_sha256: ""
+libvirt_guest_ssh_public_key: ""
+libvirt_guest_network: ""
+libvirt_guest_vcpus: 2
+libvirt_guest_memory_mib: 4096
+libvirt_guest_disk_gib: 32

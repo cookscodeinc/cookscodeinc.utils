@@ -1,0 +1,187 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require a dedicated agent account on a supported host"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["os_family"] == "Debian"
+      - agent_sandbox_uid | int >= 0
+      - agent_sandbox_gid | int >= 0
+      - agent_sandbox_name is match("^(chat-gpt|ai-agent-[a-z0-9][a-z0-9-]{0,19})$")
+    fail_msg: "Only dedicated agent identities on Debian-family hosts are supported."
+
+- name: "Inspect account and group databases"
+  ansible.builtin.getent:
+    database: "{{ agent_sandbox_database }}"
+    key: "{{ agent_sandbox_name }}"
+    fail_key: false
+  loop: ["passwd", "group"]
+  loop_control:
+    loop_var: agent_sandbox_database
+    label: "{{ agent_sandbox_database }}"
+  become: true
+
+- name: "Reject conflicting existing account"
+  ansible.builtin.assert:
+    that:
+      - (getent_passwd[agent_sandbox_name][1] | int) > 0
+      - (getent_passwd[agent_sandbox_name][2] | int) > 0
+      - getent_passwd[agent_sandbox_name][4] == agent_sandbox_home
+      - >-
+        agent_sandbox_uid | int == 0
+        or getent_passwd[agent_sandbox_name][1] | int == agent_sandbox_uid | int
+      - getent_group[agent_sandbox_name] is not none
+      - getent_passwd[agent_sandbox_name][2] == getent_group[agent_sandbox_name][1]
+  when: getent_passwd[agent_sandbox_name] is not none
+
+- name: "Reject an existing group with an unexpected identifier"
+  ansible.builtin.assert:
+    that:
+      - getent_group[agent_sandbox_name][1] | int > 0
+      - >-
+        agent_sandbox_gid | int == 0
+        or getent_group[agent_sandbox_name][1] | int == agent_sandbox_gid | int
+  when: getent_group[agent_sandbox_name] is not none
+
+- name: "Inspect the parent home directory"
+  ansible.builtin.stat:
+    path: "/home"
+    follow: false
+  register: agent_sandbox_parent
+  become: true
+
+- name: "Require a root-owned non-writable parent home directory"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_parent.stat.isdir | default(false)
+      - not (agent_sandbox_parent.stat.islnk | default(false))
+      - agent_sandbox_parent.stat.uid == 0
+      - agent_sandbox_parent.stat.mode is match("^0[0-7][0145][0145]$")
+
+- name: "Inspect legacy managed sudo policy"
+  ansible.builtin.stat:
+    path: "{{ agent_sandbox_legacy_sudoers }}"
+    follow: false
+  register: agent_sandbox_sudoers_stat
+  become: true
+
+- name: "Reject unexpected legacy policy file types"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_sudoers_stat.stat.isreg
+      - not agent_sandbox_sudoers_stat.stat.islnk
+      - agent_sandbox_sudoers_stat.stat.uid == 0
+      - agent_sandbox_sudoers_stat.stat.size < 1024
+  when: agent_sandbox_sudoers_stat.stat.exists
+
+- name: "Read only the legacy managed sudo policy file"
+  ansible.builtin.slurp:
+    src: "{{ agent_sandbox_legacy_sudoers }}"
+  register: agent_sandbox_sudoers_contents
+  when: agent_sandbox_sudoers_stat.stat.exists
+  no_log: true
+  become: true
+
+- name: "Require the exact previously managed grant before removal"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (agent_sandbox_sudoers_contents.content | b64decode | trim)
+        == agent_sandbox_name + " ALL=(ALL) NOPASSWD:ALL"
+    fail_msg: "Unexpected sudo policy file; refusing to remove it."
+  when: agent_sandbox_sudoers_stat.stat.exists
+  no_log: true
+
+- name: "Inspect sandbox home before account changes"
+  ansible.builtin.stat:
+    path: "{{ agent_sandbox_home }}"
+    follow: false
+  register: agent_sandbox_home_before
+  become: true
+
+- name: "Reject conflicting home directory"
+  ansible.builtin.assert:
+    that:
+      - getent_passwd[agent_sandbox_name] is not none
+      - agent_sandbox_home_before.stat.isdir
+      - not agent_sandbox_home_before.stat.islnk
+      - agent_sandbox_home_before.stat.pw_name == agent_sandbox_name
+  when: agent_sandbox_home_before.stat.exists
+
+- name: "Validate protected path syntax"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_path is match("^/(home|storage|backups|srv|mnt|media)(/[^/]+)*$")
+      - "'..' not in agent_sandbox_path.split('/')"
+      - "'.' not in agent_sandbox_path.split('/')"
+      - agent_sandbox_path != "/home"
+      - agent_sandbox_path != agent_sandbox_home
+      - not agent_sandbox_path.startswith(agent_sandbox_home + "/")
+      - not agent_sandbox_home.startswith(agent_sandbox_path + "/")
+  loop: "{{ agent_sandbox_protected_paths }}"
+  loop_control:
+    loop_var: agent_sandbox_path
+    label: "{{ agent_sandbox_path }}"
+
+- name: "Resolve existing protected directories without following unexpected aliases"
+  ansible.builtin.command:
+    argv: ["realpath", "-e", "--", "{{ agent_sandbox_path }}"]
+  register: agent_sandbox_paths
+  changed_when: false
+  check_mode: false
+  become: true
+  loop: "{{ agent_sandbox_protected_paths }}"
+  loop_control:
+    loop_var: agent_sandbox_path
+    label: "{{ agent_sandbox_path }}"
+
+- name: "Reject aliases and noncanonical protected paths"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_resolved.stdout == agent_sandbox_resolved.agent_sandbox_path
+  loop: "{{ agent_sandbox_paths.results }}"
+  loop_control:
+    loop_var: agent_sandbox_resolved
+    label: "{{ agent_sandbox_resolved.agent_sandbox_path }}"
+
+- name: "Inspect protected directories"
+  ansible.builtin.stat:
+    path: "{{ agent_sandbox_path }}"
+    follow: false
+  register: agent_sandbox_path_stats
+  become: true
+  loop: "{{ agent_sandbox_protected_paths }}"
+  loop_control:
+    loop_var: agent_sandbox_path
+    label: "{{ agent_sandbox_path }}"
+
+- name: "Reject paths owned by the agent or paths that are not directories"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_path_stat.stat.isdir | default(false)
+      - not (agent_sandbox_path_stat.stat.islnk | default(false))
+      - agent_sandbox_path_stat.stat.pw_name | default("") != agent_sandbox_name
+  loop: "{{ agent_sandbox_path_stats.results }}"
+  loop_control:
+    loop_var: agent_sandbox_path_stat
+    label: "{{ agent_sandbox_path_stat.agent_sandbox_path }}"
+
+- name: "Require host security verification tools"
+  ansible.builtin.stat:
+    path: "{{ agent_sandbox_tool }}"
+  register: agent_sandbox_tools
+  become: true
+  loop: ["/usr/bin/sudo", "/usr/sbin/nologin", "/usr/sbin/runuser", "/usr/bin/setfacl", "/usr/bin/getfacl"]
+  loop_control:
+    loop_var: agent_sandbox_tool
+    label: "{{ agent_sandbox_tool }}"
+
+- name: "Require executable host security tools"
+  ansible.builtin.assert:
+    that:
+      - agent_sandbox_tool_status.stat.exists
+      - agent_sandbox_tool_status.stat.executable | default(false)
+  loop: "{{ agent_sandbox_tools.results }}"
+  loop_control:
+    loop_var: agent_sandbox_tool_status
+    label: "{{ agent_sandbox_tool_status.agent_sandbox_tool }}"

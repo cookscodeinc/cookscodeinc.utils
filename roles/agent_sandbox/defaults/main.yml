@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+agent_sandbox_debug: false
+agent_sandbox_name: "chat-gpt"
+agent_sandbox_uid: 0
+agent_sandbox_gid: 0
+agent_sandbox_protected_paths: []

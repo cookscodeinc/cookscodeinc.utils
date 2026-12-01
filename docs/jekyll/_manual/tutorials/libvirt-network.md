@@ -97,7 +97,13 @@ that observation does not substitute for active IPv6 tests.
 ## Failure recovery and retirement
 
 A failed creation intentionally retains the installed guard and rejects
-collisions on retry. Inspect the partial state before attempting
+collisions on ordinary retry. After verified retirement, an operator may
+explicitly approve reuse of an unchanged guard for the same vacant
+fixture network. The role checks all live and inactive guest references,
+subnet and bridge collisions, and exact rules and chain order; it does
+not modify the retained guard. It checks policy again before and after
+creating the transient network. Exclusive operator control remains
+required, and concurrent guard changes are not covered by this check. Inspect the partial state before attempting
 recovery. Do not adopt or delete an existing resource based solely on
 its name. Verify ownership, UUIDs and paths, then stop the exact guest
 before removing the exact owned network and firewall table. Preserve

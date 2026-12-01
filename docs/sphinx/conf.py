@@ -2,6 +2,7 @@
 
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 import yaml
@@ -22,12 +23,14 @@ sys.path.insert(0, str(source_dir))
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
-metadata = json.loads(json.loads(r'''"{\"author\": \"Jared W. Cook\", \"current_year\": \"2026\", \"project_name\": \"utils\", \"publication_year\": \"2025\", \"version\": \"1.0.0\"}"'''))  # fmt: skip
+metadata = json.loads("{\"author\": \"Jared W. Cook\", \"current_year\": \"2026\", \"project_name\": \"utils\", \"publication_year\": \"2025\"}")  # fmt: skip
 project = metadata["project_name"]
 author = metadata["author"]
-release = metadata["version"]
-copyright = (
-    f'{metadata["publication_year"]}-{metadata["current_year"]}, {author}'  # noqa: A001
+release = tomllib.loads(
+    (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text()
+)["project"]["version"]
+copyright = (  # noqa: A001
+    f'{metadata["publication_year"]}-{metadata["current_year"]}, {author}'
 )
 
 html_context = {"copyright": copyright}

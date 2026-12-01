@@ -7,6 +7,7 @@
       - ansible_facts["distribution"] == "Ubuntu"
       - ansible_facts["distribution_version"] in ["22.04", "24.04"]
       - cloud_image_state == "present"
+      - cloud_image_ubuntu_version in ["22.04", "24.04"]
       - cloud_image_release is match("^[0-9]{8}$")
       - cloud_image_sha256 is match("^[0-9a-f]{64}$")
 

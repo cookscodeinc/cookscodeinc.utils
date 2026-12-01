@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - Omit the invalid empty supplementary group list from fixture cloud-init user data.

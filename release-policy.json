@@ -5,6 +5,7 @@
     "collection": "utils"
   },
   "required_pr_checks": [
+    "changelog-fragments",
     "Code Tests",
     "Dependency Check",
     "Format Check",

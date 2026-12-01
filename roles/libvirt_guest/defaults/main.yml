@@ -14,3 +14,8 @@ libvirt_guest_memory_mib: 4096
 libvirt_guest_disk_gib: 32
 libvirt_guest_ubuntu_version: "24.04"
 libvirt_guest_nested_virtualization: false
+# Explicitly scoped lifecycle operations for a disposable, isolated lab.
+libvirt_guest_state: "present"
+libvirt_guest_expected_uuid: ""
+libvirt_guest_expected_host_uuid: ""
+libvirt_guest_teardown_approved: false

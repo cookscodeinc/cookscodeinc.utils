@@ -79,8 +79,21 @@ def validate(xml: str, spec: Definition) -> str:
         "memballoon",
         "rng",
         "video",
+        "audio",
     }
-    require(all(child.tag in allowed for child in devices), "Unexpected device")
+    unexpected = sorted({child.tag for child in devices if child.tag not in allowed})
+    require(not unexpected, "Unexpected device: " + ", ".join(unexpected))
+    audio = devices.findall("audio")
+    require(
+        len(audio) <= 1
+        and all(
+            item.attrib == {"id": "1", "type": "none"}
+            and not len(item)
+            and not (item.text or "").strip()
+            for item in audio
+        ),
+        "Unexpected audio backend",
+    )
     disks = devices.findall("disk")
     require(len(disks) == 2, "Unexpected disk count")
     expected = {"disk": (disk, "qcow2"), "cdrom": (seed, "raw")}

@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Check the networkless domain identity and devices"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/validate_networkless_domain.py') }}"
+      - "{{ libvirt_guest_name }}"
+      - "{{ libvirt_guest_disk }}"
+      - "{{ libvirt_guest_directory }}/seed.iso"
+      - "{{ libvirt_guest_vcpus | string }}"
+      - "{{ libvirt_guest_memory_mib | string }}"
+      - "{{ libvirt_guest_cpu_policy.stdout }}"
+    stdin: "{{ libvirt_guest_definition_xml }}"
+  register: libvirt_guest_checked_definition
+  changed_when: false
+  become: true

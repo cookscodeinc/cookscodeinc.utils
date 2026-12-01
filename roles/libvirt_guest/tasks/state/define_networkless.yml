@@ -1,0 +1,142 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Render the dedicated offline guest identity"
+  ansible.builtin.template:
+    src: "meta-data.yml.j2"
+    dest: "{{ libvirt_guest_directory }}/meta-data.yml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: "Create the standalone cloud initialization seed"
+  ansible.builtin.command:
+    argv:
+      - "cloud-localds"
+      - "{{ libvirt_guest_directory }}/seed.iso"
+      - "{{ libvirt_guest_directory }}/user-data.yml"
+      - "{{ libvirt_guest_directory }}/meta-data.yml"
+    creates: "{{ libvirt_guest_directory }}/seed.iso"
+  become: true
+
+- name: "Generate an inactive networkless domain definition"
+  ansible.builtin.command:
+    argv:
+      - "virt-install"
+      - "--connect"
+      - "{{ libvirt_guest_uri }}"
+      - "--name"
+      - "{{ libvirt_guest_name }}"
+      - "--virt-type"
+      - "kvm"
+      - "--memory"
+      - "{{ libvirt_guest_memory_mib | string }}"
+      - "--vcpus"
+      - "{{ libvirt_guest_vcpus | string }}"
+      - "--osinfo"
+      - "ubuntu{{ libvirt_guest_ubuntu_version }}"
+      - "--cpu"
+      - "{{ libvirt_guest_cpu_policy.stdout }}"
+      - "--import"
+      - "--disk"
+      - "path={{ libvirt_guest_disk }},format=qcow2,bus=virtio"
+      - "--disk"
+      - "path={{ libvirt_guest_directory }}/seed.iso,device=cdrom,format=raw,perms=ro"
+      - "--network"
+      - "none"
+      - "--graphics"
+      - "none"
+      - "--channel"
+      - "none"
+      - "--boot"
+      - "hd"
+      - "--noautoconsole"
+      - "--dry-run"
+      - "--print-xml"
+  register: libvirt_guest_definition
+  changed_when: false
+  become: true
+
+- name: "Check the generated inactive definition"
+  ansible.builtin.include_tasks: "validate_definition.yml"
+  vars:
+    libvirt_guest_definition_xml: "{{ libvirt_guest_definition.stdout }}"
+
+- name: "Record the reviewed domain identity"
+  ansible.builtin.set_fact:
+    libvirt_guest_reviewed_uuid: "{{ libvirt_guest_checked_definition.stdout | trim }}"
+
+- name: "Save the reviewed domain definition"
+  ansible.builtin.copy:
+    content: "{{ libvirt_guest_definition.stdout }}
+"
+    dest: "{{ libvirt_guest_directory }}/domain.xml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: "Validate the definition with the installed Libvirt schema"
+  ansible.builtin.command:
+    argv: ["virt-xml-validate", "{{ libvirt_guest_directory }}/domain.xml", "domain"]
+  changed_when: false
+  become: true
+
+- name: "Recheck that the intended guest name is vacant"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "list", "--all", "--name"]
+  register: libvirt_guest_definition_domains
+  changed_when: false
+  become: true
+
+- name: "Refuse to replace a concurrently created domain"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_name not in libvirt_guest_definition_domains.stdout_lines
+
+- name: "Register only the reviewed inactive domain"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "define", "--validate", "{{ libvirt_guest_directory }}/domain.xml"]
+  changed_when: true
+  become: true
+
+- name: "Inspect the actual inactive domain definition"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "dumpxml", "--inactive", "{{ libvirt_guest_name }}"]
+  register: libvirt_guest_inactive_definition
+  changed_when: false
+  become: true
+
+- name: "Check the registered inactive definition"
+  ansible.builtin.include_tasks: "validate_definition.yml"
+  vars:
+    libvirt_guest_definition_xml: "{{ libvirt_guest_inactive_definition.stdout }}"
+
+- name: "Check that the prepared domain is stopped"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "domstate", "{{ libvirt_guest_name }}"]
+  environment:
+    LC_ALL: "C"
+  register: libvirt_guest_definition_state
+  changed_when: false
+  become: true
+
+- name: "List domains configured to autostart"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "list", "--all", "--autostart", "--name"]
+  register: libvirt_guest_definition_autostart
+  changed_when: false
+  become: true
+
+- name: "Require a stopped guest without autostart"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_checked_definition.stdout | trim == libvirt_guest_reviewed_uuid
+      - libvirt_guest_definition_state.stdout | trim == "shut off"
+      - libvirt_guest_name not in libvirt_guest_definition_autostart.stdout_lines
+    fail_msg: "Unexpected domain state; preserve the fixture for operator inspection."
+
+- name: "Report the prepared guest definition"
+  ansible.builtin.debug:
+    msg: "Networkless domain defined and stopped. A separately approved boot and live acceptance test are required."

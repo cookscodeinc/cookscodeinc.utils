@@ -465,6 +465,108 @@ def stop_after_boot(identity: str, timeout: int) -> None:
     )
 
 
+class SeedIdentity(NamedTuple):
+    device: int
+    inode: int
+    mode: int
+    digest: str
+
+
+def seed_identity(fd: int) -> SeedIdentity:
+    info = os.fstat(fd)
+    require(
+        stat.S_ISREG(info.st_mode)
+        and info.st_nlink == 1
+        and stat.S_IMODE(info.st_mode) in (0o600, 0o644)
+        and 0 < info.st_size <= 16777216,
+        "Unsafe fixture seed",
+    )
+    os.lseek(fd, 0, os.SEEK_SET)
+    content = hashlib.sha256()
+    remaining = info.st_size
+    while remaining:
+        block = os.read(fd, min(1048576, remaining))
+        require(bool(block), "Incomplete fixture seed")
+        content.update(block)
+        remaining -= len(block)
+    require(not os.read(fd, 1), "Fixture seed grew during inspection")
+    after = os.fstat(fd)
+    require(
+        (
+            info.st_dev,
+            info.st_ino,
+            info.st_size,
+            info.st_mtime_ns,
+            info.st_ctime_ns,
+            info.st_mode,
+            info.st_uid,
+            info.st_gid,
+            info.st_nlink,
+        )
+        == (
+            after.st_dev,
+            after.st_ino,
+            after.st_size,
+            after.st_mtime_ns,
+            after.st_ctime_ns,
+            after.st_mode,
+            after.st_uid,
+            after.st_gid,
+            after.st_nlink,
+        ),
+        "Fixture seed changed during inspection",
+    )
+    return SeedIdentity(
+        info.st_dev, info.st_ino, stat.S_IMODE(info.st_mode), content.hexdigest()
+    )
+
+
+def restore_stopped_seed(directory: Path, fd: int, before: SeedIdentity) -> bool:
+    # Only the same read-only seed captured before this approved boot may
+    # be restored. Never adopt an existing foreign file or follow a link.
+    for path in (directory, *directory.parents):
+        info = path.lstat()
+        require(
+            stat.S_ISDIR(info.st_mode)
+            and info.st_uid == 0
+            and not info.st_mode & 0o022,
+            "Unsafe storage directory",
+        )
+    require(
+        {p.name for p in directory.iterdir()} == FILES,
+        "Unexpected or incomplete fixture file set",
+    )
+    identities = set()
+    for name in FILES:
+        info = (directory / name).lstat()
+        require(
+            stat.S_ISREG(info.st_mode)
+            and info.st_nlink == 1
+            and not info.st_mode & 0o022,
+            "Unsafe fixture file",
+        )
+        key = (info.st_dev, info.st_ino)
+        require(key not in identities, "Shared fixture file")
+        identities.add(key)
+        if name == "seed.iso":
+            require(key == (before.device, before.inode), "Fixture seed replaced")
+        else:
+            require(info.st_uid == 0, "Unsafe non-seed fixture ownership")
+    require(seed_identity(fd) == before, "Fixture seed identity or content changed")
+    info = os.fstat(fd)
+    changed = info.st_uid != 0 or info.st_gid != 0
+    if changed:
+        os.fchown(fd, 0, 0)
+    require(
+        os.fstat(fd).st_uid == 0
+        and os.fstat(fd).st_gid == 0
+        and seed_identity(fd) == before,
+        "Fixture seed ownership restoration failed",
+    )
+    check_directory(directory)
+    return changed
+
+
 class BootLimits(NamedTuple):
     size: int
     timeout: int
@@ -501,31 +603,43 @@ def boot_test(
         == reviewed,
         "Fixture changed before boot",
     )
-    ready = False
+    directory = ROOT / name
+    fd = os.open(directory / "seed.iso", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
-        ready = observe_console(identity, name, timeout, nonce)
+        before = seed_identity(fd)
+        info = os.fstat(fd)
+        require(
+            info.st_uid == 0 and info.st_gid == 0, "Require root-owned seed before boot"
+        )
+        ready = False
+        try:
+            ready = observe_console(identity, name, timeout, nonce)
+        finally:
+            stop_after_boot(identity, shutdown_timeout)
+        check_host(host)
+        require(
+            virsh("list", "--all", "--uuid").split() == [identity]
+            and virsh("domstate", identity) == "shut off"
+            and not virsh("list", "--all", "--autostart", "--uuid")
+            and hashlib.sha256(
+                virsh("dumpxml", "--inactive", identity).encode()
+            ).hexdigest()
+            == reviewed,
+            "Unexpected post-boot fixture state",
+        )
+        require(
+            virsh("domstate", identity, "--reason") == "shut off (shutdown)",
+            "Guest stopped without a verified normal shutdown reason",
+        )
+        restored = restore_stopped_seed(directory, fd, before)
+        require(ready, "Serial boot acceptance not established; fixture is stopped")
     finally:
-        stop_after_boot(identity, shutdown_timeout)
-    check_host(host)
-    require(
-        virsh("list", "--all", "--uuid").split() == [identity]
-        and virsh("domstate", identity) == "shut off"
-        and not virsh("list", "--all", "--autostart", "--uuid")
-        and hashlib.sha256(
-            virsh("dumpxml", "--inactive", identity).encode()
-        ).hexdigest()
-        == reviewed,
-        "Unexpected post-boot fixture state",
-    )
-    require(
-        virsh("domstate", identity, "--reason") == "shut off (shutdown)",
-        "Guest stopped without a verified normal shutdown reason",
-    )
-    require(ready, "Serial boot acceptance not established; fixture is stopped")
+        os.close(fd)
     return {
         "uuid": identity,
         "status": "stopped",
         "fixed_worker_probe_verified": bool(nonce),
+        "seed_ownership_restored": restored,
         "changed": True,
         "cloud_init_finished": True,
         "serial_login_seen": True,

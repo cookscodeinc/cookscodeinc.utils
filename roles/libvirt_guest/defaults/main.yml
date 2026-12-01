@@ -3,6 +3,7 @@
 ---
 libvirt_guest_debug: false
 libvirt_guest_create_approved: false
+libvirt_guest_define_only: false
 libvirt_guest_name: "agent-sandbox-test"
 libvirt_guest_image_path: ""
 libvirt_guest_image_sha256: ""

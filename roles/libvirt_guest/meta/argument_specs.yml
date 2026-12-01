@@ -13,6 +13,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Explicitly authorize creating a new guest; false runs preflight only."
+      libvirt_guest_define_only:
+        type: "bool"
+        default: false
+        description: "Prepare and define a networkless guest without starting it."
       libvirt_guest_name:
         type: "str"
         default: "agent-sandbox-test"

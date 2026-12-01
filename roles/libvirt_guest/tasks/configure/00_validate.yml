@@ -8,6 +8,10 @@
       - ansible_facts["architecture"] == "x86_64"
       - libvirt_guest_ubuntu_version in ["22.04", "24.04"]
       - libvirt_guest_nested_virtualization is boolean
+      - libvirt_guest_define_only is boolean
+      - >-
+        not libvirt_guest_define_only
+        or (libvirt_guest_network == "" and not libvirt_guest_nested_virtualization)
       - libvirt_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
       - libvirt_guest_image_path is match("^/var/lib/libvirt/images/[a-zA-Z0-9_./-]+$")
       - "'.' not in libvirt_guest_image_path.split('/')"

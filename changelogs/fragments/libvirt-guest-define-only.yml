@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - "Allow a reviewed networkless guest to be defined without starting it for separate boot acceptance."

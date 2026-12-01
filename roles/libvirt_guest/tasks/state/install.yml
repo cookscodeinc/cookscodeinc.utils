@@ -90,6 +90,10 @@
   become: true
   when: libvirt_guest_network | length > 0
 
+- name: "Define a networkless guest without starting it"
+  ansible.builtin.include_tasks: "define_networkless.yml"
+  when: libvirt_guest_define_only | bool
+
 - name: "Create guest without host mounts or forwarded devices"
   ansible.builtin.command:
     argv:
@@ -126,3 +130,4 @@
       - "0"
   changed_when: true
   become: true
+  when: not libvirt_guest_define_only | bool

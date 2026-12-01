@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    cloud_image - Export a signed Jammy image and its read-only package baseline
+    to an explicitly configured private local controller workspace.

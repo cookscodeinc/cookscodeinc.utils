@@ -36,6 +36,16 @@
     mode: "0600"
   become: true
 
+- name: "Render static fixture network configuration"
+  ansible.builtin.template:
+    src: "network-config.yml.j2"
+    dest: "{{ libvirt_guest_directory }}/network-config.yml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  when: libvirt_guest_network | length > 0
+
 - name: "Create guest without host mounts or forwarded devices"
   ansible.builtin.command:
     argv:
@@ -56,11 +66,15 @@
       - "--disk"
       - "path={{ libvirt_guest_disk }},format=qcow2,bus=virtio"
       - "--network"
-      - "{{ 'network=' + libvirt_guest_network + ',model=virtio' if libvirt_guest_network else 'none' }}"
+      - >-
+        {{ 'network=' + libvirt_guest_network + ',model=virtio,mac=' + libvirt_network_verified.mac
+           if libvirt_guest_network else 'none' }}
       - "--graphics"
       - "none"
       - "--cloud-init"
-      - "user-data={{ libvirt_guest_directory }}/user-data.yml"
+      - >-
+        {{ 'user-data=' + libvirt_guest_directory + '/user-data.yml'
+           + (',network-config=' + libvirt_guest_directory + '/network-config.yml' if libvirt_guest_network else '') }}
       - "--noautoconsole"
       - "--wait"
       - "0"

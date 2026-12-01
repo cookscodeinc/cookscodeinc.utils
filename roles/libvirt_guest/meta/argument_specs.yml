@@ -32,7 +32,7 @@ argument_specs:
       libvirt_guest_network:
         type: "str"
         default: ""
-        description: "Existing dedicated non-forwarding libvirt network; empty creates a guest without networking."
+        description: "Same-play dedicated test network; empty creates a guest without networking."
       libvirt_guest_vcpus:
         type: "int"
         default: 2

@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Provision a restricted local agent account."
+    options:
+      agent_sandbox_debug:
+        type: "bool"
+        default: false
+        description: "Show non-sensitive validation results."
+      agent_sandbox_name:
+        type: "str"
+        default: "chat-gpt"
+        description: "Dedicated account and matching private group name."
+      agent_sandbox_uid:
+        type: "int"
+        default: 0
+        description: "Expected existing or new account UID; zero means allocate or preserve."
+      agent_sandbox_gid:
+        type: "int"
+        default: 0
+        description: "Expected existing or new account GID; zero means allocate or preserve."
+      agent_sandbox_protected_paths:
+        type: "list"
+        elements: "path"
+        default: []
+        description: "Existing host directories to deny to the agent with a nonrecursive access ACL."

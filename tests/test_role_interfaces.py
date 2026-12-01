@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLES = ("iso_downloader",)
+ROLES = ("iso_downloader", "agent_sandbox")
 TYPES = {
     str: "str",
     bool: "bool",

@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+prerun: false
+ansible:
+  executor:
+    backend: "ansible-playbook"
+    args:
+      ansible_playbook:
+        - "--inventory=localhost,"
+  playbooks:
+    verify: "verify.yml"
+scenario:
+  test_sequence:
+    - "verify"
+verifier:
+  name: "ansible"

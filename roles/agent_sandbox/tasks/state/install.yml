@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Ensure dedicated private account group exists"
+  ansible.builtin.group:
+    name: "{{ agent_sandbox_name }}"
+    gid: "{{ agent_sandbox_gid if agent_sandbox_gid | int > 0 else omit }}"
+    state: "present"
+  become: true
+
+- name: "Ensure account has a locked password and no supplemental groups"
+  ansible.builtin.user:
+    name: "{{ agent_sandbox_name }}"
+    group: "{{ agent_sandbox_name }}"
+    uid: "{{ agent_sandbox_uid if agent_sandbox_uid | int > 0 else omit }}"
+    groups: ""
+    append: false
+    home: "{{ agent_sandbox_home }}"
+    create_home: true
+    shell: "{{ agent_sandbox_shell }}"
+    password_lock: true
+    state: "present"
+  become: true
+  when: not ansible_check_mode or getent_group[agent_sandbox_name] is not none
+
+- name: "Remove only the exact legacy administrator grant"
+  ansible.builtin.file:
+    path: "{{ agent_sandbox_legacy_sudoers }}"
+    state: "absent"
+  when: agent_sandbox_sudoers_stat.stat.exists
+  become: true
+
+- name: "Enforce private home permissions without recursively changing contents"
+  ansible.builtin.file:
+    path: "{{ agent_sandbox_home }}"
+    state: "directory"
+    owner: "{{ agent_sandbox_name }}"
+    group: "{{ agent_sandbox_name }}"
+    mode: "0700"
+    follow: false
+  become: true
+  when: not ansible_check_mode or agent_sandbox_home_before.stat.exists
+
+- name: "Deny direct access to explicitly protected host directories"
+  ansible.posix.acl:
+    path: "{{ agent_sandbox_path }}"
+    entity: "{{ agent_sandbox_name }}"
+    etype: "user"
+    permissions: "---"
+    state: "present"
+    recalculate_mask: "no_mask"
+    recursive: false
+    follow: false
+  become: true
+  loop: "{{ agent_sandbox_protected_paths }}"
+  loop_control:
+    loop_var: agent_sandbox_path
+    label: "{{ agent_sandbox_path }}"
+  when: not ansible_check_mode or getent_passwd[agent_sandbox_name] is not none

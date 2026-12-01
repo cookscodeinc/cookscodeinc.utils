@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+agent_sandbox_home: "/home/{{ agent_sandbox_name }}"
+agent_sandbox_shell: "/usr/sbin/nologin"
+agent_sandbox_legacy_sudoers: "/etc/sudoers.d/{{ agent_sandbox_name }}"

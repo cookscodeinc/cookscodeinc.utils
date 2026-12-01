@@ -8,7 +8,13 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLES = ("iso_downloader", "agent_sandbox", "libvirt_guest", "cloud_image")
+ROLES = (
+    "iso_downloader",
+    "agent_sandbox",
+    "libvirt_guest",
+    "cloud_image",
+    "libvirt_network",
+)
 TYPES = {
     str: "str",
     bool: "bool",

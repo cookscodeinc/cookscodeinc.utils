@@ -28,9 +28,10 @@ inside the VM must be tested for idempotency separately.
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.
 An empty network setting creates a guest without network connectivity.
-A named existing non-forwarding network must be independently reviewed
-for host service access and guest-to-guest reachability. Non-forwarding
-does not prove host isolation. No network is created or modified here.
+A named network must be created by the dedicated network role in the
+same play and its live firewall guard and network XML must match the
+recorded evidence. Static guest addressing has no default route or DNS.
+Non-forwarding does not prove isolation. No network is modified here.
 Package downloads require separately approved restricted access or offline
 staging. Do not connect an agent or provider credentials before the
 network and containment tests pass. Preserve console recovery and

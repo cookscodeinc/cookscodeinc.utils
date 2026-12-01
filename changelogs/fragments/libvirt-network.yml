@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - Prepare a temporary dedicated Libvirt test network with a scoped firewall guard.
+bugfixes:
+  - Accept comma-separated operating system aliases reported by virt-install.

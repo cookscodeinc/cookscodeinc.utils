@@ -1,0 +1,10 @@
+create table inet {{ libvirt_network_guard_table }}
+add chain inet {{ libvirt_network_guard_table }} input { type filter hook input priority -5; policy accept; }
+add chain inet {{ libvirt_network_guard_table }} output { type filter hook output priority -5; policy accept; }
+add chain inet {{ libvirt_network_guard_table }} forward { type filter hook forward priority -5; policy accept; }
+add rule inet {{ libvirt_network_guard_table }} input iifname "{{ libvirt_network_bridge }}" ip saddr {{ libvirt_network_addresses.guest }} ip daddr {{ libvirt_network_addresses.host }} tcp sport 22 ct state established ct direction reply accept
+add rule inet {{ libvirt_network_guard_table }} input iifname "{{ libvirt_network_bridge }}" drop
+add rule inet {{ libvirt_network_guard_table }} output oifname "{{ libvirt_network_bridge }}" ip saddr {{ libvirt_network_addresses.host }} ip daddr {{ libvirt_network_addresses.guest }} tcp dport 22 ct state { new, established } ct direction original accept
+add rule inet {{ libvirt_network_guard_table }} output oifname "{{ libvirt_network_bridge }}" drop
+add rule inet {{ libvirt_network_guard_table }} forward iifname "{{ libvirt_network_bridge }}" drop
+add rule inet {{ libvirt_network_guard_table }} forward oifname "{{ libvirt_network_bridge }}" drop

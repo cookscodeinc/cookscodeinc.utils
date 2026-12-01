@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Reserve temporary configuration directory"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "agent-network-"
+  register: libvirt_network_temp
+  become: true
+  changed_when: false
+
+- name: "Create dedicated test network with its guard installed first"
+  become: true
+  block:
+    - name: "Render scoped firewall guard"
+      ansible.builtin.template:
+        src: "guard.nft.j2"
+        dest: "{{ libvirt_network_temp.path }}/guard.nft"
+        mode: "0600"
+      changed_when: false
+
+    - name: "Validate firewall transaction"
+      ansible.builtin.command:
+        argv: ["nft", "--check", "--file", "{{ libvirt_network_temp.path }}/guard.nft"]
+      changed_when: false
+
+    - name: "Install only the new interface-scoped firewall table"
+      ansible.builtin.command:
+        argv: ["nft", "--file", "{{ libvirt_network_temp.path }}/guard.nft"]
+      changed_when: true
+
+    - name: "Render transient network with no forwarding or DNS service"
+      ansible.builtin.template:
+        src: "network.xml.j2"
+        dest: "{{ libvirt_network_temp.path }}/network.xml"
+        mode: "0600"
+      changed_when: false
+
+    - name: "Create temporary Libvirt network"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-create", "{{ libvirt_network_temp.path }}/network.xml"]
+      changed_when: true
+
+    - name: "Read live firewall guard"
+      ansible.builtin.command:
+        argv: ["nft", "-j", "list", "table", "inet", "{{ libvirt_network_guard_table }}"]
+      register: libvirt_network_guard_live
+      changed_when: false
+
+    - name: "Read live network configuration"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-dumpxml", "{{ libvirt_network_name }}"]
+      register: libvirt_network_xml_live
+      changed_when: false
+
+    - name: "Expose same-run fixture network evidence"
+      ansible.builtin.set_fact:
+        libvirt_network_verified:
+          name: "{{ libvirt_network_name }}"
+          bridge: "{{ libvirt_network_bridge }}"
+          mac: "{{ libvirt_network_mac }}"
+          addresses: "{{ libvirt_network_addresses }}"
+          guard: "{{ libvirt_network_guard_live.stdout | from_json }}"
+          xml: "{{ libvirt_network_xml_live.stdout }}"
+
+  always:
+    - name: "Remove temporary configuration files only"
+      ansible.builtin.file:
+        path: "{{ libvirt_network_temp.path }}"
+        state: "absent"
+      changed_when: false

@@ -51,3 +51,23 @@ The role does not modify host kernel modules. Verify the actual guest
 CPU features and KVM execution before using a nested lab. This policy
 is not a substitute for device and network isolation. Live CPU-policy
 acceptance on supported hosts remains required.
+
+## Prepared disk acceptance
+
+After copying and expanding the verified source image, the role checks
+the new disk before rendering the boot configuration or starting a guest.
+The destination must be a root-owned regular file, not a symbolic link,
+with one hard link and a distinct device or inode from the source.
+Group and other write permissions are rejected. The resulting QCOW2
+image must have the exact requested virtual capacity, no backing image,
+no external data file and no encryption. These are pre-start disk checks,
+not a complete storage isolation or lifecycle guarantee. On failure, the
+partially created directory is retained for operator inspection.
+
+For a networkless boot fixture, retain the default empty
+`libvirt_guest_network`. A dedicated public key is still required by the
+creation interface, but SSH cannot work without a virtual network device.
+Use reviewed console boot evidence rather than enabling a default network
+or weakening the password policy. Full Linux boot, clean shutdown and
+management-channel acceptance remain separate tests. No actual agent
+execution is authorized by these disk checks.

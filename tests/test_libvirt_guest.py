@@ -5,6 +5,7 @@
 import contextlib
 import io
 import json
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -145,3 +146,114 @@ def test_prepared_disk_checks_precede_boot() -> None:
         assert any(condition in check for check in image)
     assert "when" not in tasks[identity_idx]
     assert "when" not in tasks[guard_idx]
+
+
+def test_define_only_preserves_existing_start_contract() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    assert defaults["libvirt_guest_define_only"] is False
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    assert tasks[-2]["ansible.builtin.include_tasks"] == "define_networkless.yml"
+    assert tasks[-2]["when"] == "libvirt_guest_define_only | bool"
+    assert tasks[-1]["when"] == "not libvirt_guest_define_only | bool"
+    plan = yaml.safe_load((ROLE / "tasks/state/define_networkless.yml").read_text())
+    commands = [
+        task["ansible.builtin.command"]["argv"]
+        for task in plan
+        if "ansible.builtin.command" in task
+    ]
+    preview = next(command for command in commands if command[0] == "virt-install")
+    assert "--dry-run" in preview and "--print-xml" in preview
+    assert preview[preview.index("--network") + 1] == "none"
+    assert preview[preview.index("--channel") + 1] == "none"
+    assert "--cloud-init" not in preview
+    assert any(command[0] == "cloud-localds" for command in commands)
+    assert any("define" in command and "--validate" in command for command in commands)
+    assert all(
+        "start" not in command and "autostart" not in command for command in commands
+    )
+    checks = [
+        task
+        for task in plan
+        if task.get("ansible.builtin.include_tasks") == "validate_definition.yml"
+    ]
+    assert len(checks) == 2
+    assert any("libvirt_guest_reviewed_uuid" in str(task) for task in plan)
+
+
+DEFINITION_XML = """<domain type="kvm">
+  <name>agent-inner-boot-test</name>
+  <uuid>8ce013ef-9220-47d2-9c9b-2a3268ed1188</uuid>
+  <memory unit="KiB">2097152</memory>
+  <currentMemory unit="KiB">2097152</currentMemory>
+  <vcpu>2</vcpu>
+  <os><type arch="x86_64">hvm</type><boot dev="hd"/></os>
+  <cpu mode="host-passthrough"><feature name="svm" policy="disable"/></cpu>
+  <devices>
+    <emulator>/usr/bin/qemu-system-x86_64</emulator>
+    <disk type="file" device="disk">
+      <driver name="qemu" type="qcow2"/>
+      <source file="/var/lib/libvirt/images/agent-inner-boot-test/disk.qcow2"/>
+      <target dev="vda" bus="virtio"/><backingStore/>
+    </disk>
+    <disk type="file" device="cdrom">
+      <driver name="qemu" type="raw"/>
+      <source file="/var/lib/libvirt/images/agent-inner-boot-test/seed.iso"/>
+      <target dev="sda" bus="sata"/><readonly/>
+    </disk>
+    <serial type="pty"><target port="0"/></serial>
+    <console type="pty"><target type="serial" port="0"/></console>
+    <controller type="pci" index="0"/>
+    <rng model="virtio"><backend model="random">/dev/urandom</backend></rng>
+  </devices>
+</domain>"""
+
+
+@pytest.mark.parametrize(
+    ("original", "replacement"),
+    [
+        ("</devices>", '<interface type="user"/></devices>'),
+        ("</devices>", '<hostdev mode="subsystem"/></devices>'),
+        ("</devices>", '<filesystem type="mount"/></devices>'),
+        ("</devices>", '<channel type="unix"/></devices>'),
+        ("</devices>", '<vsock model="virtio"/></devices>'),
+        ("</devices>", '<graphics type="vnc"/></devices>'),
+        (
+            "<backingStore/>",
+            '<backingStore type="file"><source file="/tmp/other"/></backingStore>',
+        ),
+        ("/agent-inner-boot-test/disk.qcow2", "/other/disk.qcow2"),
+        ("<readonly/>", ""),
+        ('type="qcow2"', 'type="raw"'),
+        ('bus="virtio"', 'bus="sata"'),
+        ('policy="disable"', 'policy="require"'),
+        ("<vcpu>2", "<vcpu>8"),
+        ("2097152", "4194304"),
+        ("/dev/urandom", "/tmp/random"),
+        ('<console type="pty">', '<console type="tcp">'),
+        ('<boot dev="hd"/>', "<kernel>/tmp/kernel</kernel>"),
+        ("<name>agent-inner-boot-test", "<name>agent-other"),
+        (
+            "</domain>",
+            '<qemu:commandline xmlns:qemu="http://libvirt.org/schemas/domain/qemu/1.0"/></domain>',
+        ),
+    ],
+)
+def test_networkless_definition_rejects_unreviewed_devices(
+    original: str, replacement: str
+) -> None:
+    module = runpy.run_path(str(ROLE / "files/validate_networkless_domain.py"))
+    spec = module["Definition"](
+        "agent-inner-boot-test",
+        "/var/lib/libvirt/images/agent-inner-boot-test/disk.qcow2",
+        "/var/lib/libvirt/images/agent-inner-boot-test/seed.iso",
+        2,
+        2048,
+        "host-passthrough,disable=svm",
+    )
+    assert (
+        module["validate"](DEFINITION_XML, spec)
+        == "8ce013ef-9220-47d2-9c9b-2a3268ed1188"
+    )
+    assert original in DEFINITION_XML
+    with pytest.raises(ValueError):
+        module["validate"](DEFINITION_XML.replace(original, replacement), spec)

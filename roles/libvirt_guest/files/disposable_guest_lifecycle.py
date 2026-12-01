@@ -332,11 +332,43 @@ def boot_preflight(
     )
 
 
+def verify_probe_seed(path: Path, nonce: str) -> None:
+    with path.open("rb") as stream:
+        data = stream.read(65537)
+    require(len(data) <= 65536, "Unexpected seed source size")
+    markers = re.findall(rb"(?m)^# cookscodeinc-worker-probe: ([0-9a-f]{64})$", data)
+    require(
+        markers == ([nonce.encode("ascii")] if nonce else []),
+        "Prepared worker probe identity does not match approval",
+    )
+    require(
+        (b"cookscodeinc-worker-probe.py" in data) == bool(nonce),
+        "Unexpected worker seed content",
+    )
+
+
 class ConsoleEvidence:
     """Keep a bounded rolling buffer; never emit raw console text or send input."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, nonce: str = "") -> None:
         self.name = name
+        require(
+            nonce == "" or re.fullmatch(r"[0-9a-f]{64}", nonce) is not None,
+            "Invalid worker probe identity",
+        )
+        self.expected_probe = (
+            (
+                "COOKSCODEINC_WORKER_PROBE_V1 "
+                + nonce
+                + " "
+                + hashlib.sha256(
+                    ("offline-worker-v1:" + nonce).encode("ascii")
+                ).hexdigest()
+            ).encode("ascii")
+            if nonce
+            else b""
+        )
+        self.probe_seen = not nonce
         self.buffer = b""
         self.cloud_init = False
         self.login = False
@@ -344,6 +376,14 @@ class ConsoleEvidence:
     def feed(self, data: bytes) -> None:
         self.buffer = (self.buffer + data)[-65536:]
         normalized = self.buffer.replace(b"\r", b"")
+        if self.expected_probe:
+            self.probe_seen = (
+                self.probe_seen
+                or re.search(
+                    rb"(?:^|\n)" + re.escape(self.expected_probe) + rb"\n", normalized
+                )
+                is not None
+            )
         self.cloud_init = (
             self.cloud_init
             or re.search(
@@ -362,13 +402,13 @@ class ConsoleEvidence:
 
     @property
     def ready(self) -> bool:
-        return self.cloud_init and self.login
+        return self.cloud_init and self.login and self.probe_seen
 
 
-def observe_console(identity: str, name: str, timeout: int) -> bool:
+def observe_console(identity: str, name: str, timeout: int, nonce: str = "") -> bool:
     master, slave = pty.openpty()
     child = None
-    evidence = ConsoleEvidence(name)
+    evidence = ConsoleEvidence(name, nonce)
     try:
         child = subprocess.Popen(
             ["virsh", "-c", URI, "start", identity, "--console"],
@@ -429,17 +469,25 @@ class BootLimits(NamedTuple):
     size: int
     timeout: int
     shutdown_timeout: int
+    nonce: str = ""
 
 
 def boot_test(
     name: str, identity: str, host: str, reviewed: str, limits: BootLimits
 ) -> dict[str, object]:
-    size, timeout, shutdown_timeout = limits
+    size, timeout, shutdown_timeout, nonce = limits
+    require(
+        nonce == "" or re.fullmatch(r"[0-9a-f]{64}", nonce) is not None,
+        "Invalid worker probe identity",
+    )
     require(
         16 <= size <= 128 and 30 <= timeout <= 600 and 15 <= shutdown_timeout <= 180,
         "Invalid boot acceptance bounds",
     )
     boot_preflight(name, identity, host, reviewed, size)
+    # The prepared fixture's root-owned seed source must agree with the
+    # requested probe. Ordinary boot approval is not worker approval.
+    verify_probe_seed(ROOT / name / "user-data.yml", nonce)
     # Never start after a changed host, domain or disk preflight. Exclusive lab
     # management is required, as with the existing retirement operation.
     check_host(host)
@@ -455,7 +503,7 @@ def boot_test(
     )
     ready = False
     try:
-        ready = observe_console(identity, name, timeout)
+        ready = observe_console(identity, name, timeout, nonce)
     finally:
         stop_after_boot(identity, shutdown_timeout)
     check_host(host)
@@ -477,6 +525,7 @@ def boot_test(
     return {
         "uuid": identity,
         "status": "stopped",
+        "fixed_worker_probe_verified": bool(nonce),
         "changed": True,
         "cloud_init_finished": True,
         "serial_login_seen": True,
@@ -493,19 +542,34 @@ def main() -> None:
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--teardown", action="store_true")
     actions.add_argument("--boot", action="store_true")
+    actions.add_argument("--prepare-worker", action="store_true")
     parser.add_argument("--reviewed-definition-sha256", default="")
     parser.add_argument("--disk-gib", type=int, default=16)
     parser.add_argument("--boot-timeout", type=int, default=300)
     parser.add_argument("--shutdown-timeout", type=int, default=90)
+    parser.add_argument("--worker-probe-nonce", default="")
     args = parser.parse_args()
     try:
-        if args.boot:
+        if args.prepare_worker:
+            require(os.geteuid() == 0, "Require authorized privilege escalation")
+            check_host(args.host_uuid)
+            require(
+                not virsh("list", "--all", "--uuid"),
+                "Worker preparation requires an empty lab",
+            )
+            result = {"status": "empty", "changed": False}
+        elif args.boot:
             result = boot_test(
                 args.name,
                 args.uuid,
                 args.host_uuid,
                 args.reviewed_definition_sha256,
-                BootLimits(args.disk_gib, args.boot_timeout, args.shutdown_timeout),
+                BootLimits(
+                    args.disk_gib,
+                    args.boot_timeout,
+                    args.shutdown_timeout,
+                    args.worker_probe_nonce,
+                ),
             )
         else:
             result = lifecycle(args.name, args.uuid, args.host_uuid, args.teardown)

@@ -136,3 +136,27 @@ fails closed and may leave the isolated guest running; no forced stop is
 issued. These observations are a bounded boot acceptance test, not proof
 of complete guest isolation, successful login or safe worker execution.
 Live boot acceptance is not established by the synthetic tests.
+
+
+## Fixed offline worker probe
+
+A fresh disconnected, define-only fixture may opt into the fixed probe with
+`libvirt_guest_worker_probe_approved` set to `true` and a unique 64-character
+lowercase hexadecimal `libvirt_guest_worker_probe_nonce` (both disabled
+by default). Creation requires an empty lab; existing guests are not
+adopted or retired. The root-owned cloud-init seed installs the bundled
+read-only Python script and invokes it as the unprivileged nobody user.
+The script verifies the UID, GID, supplementary groups and loopback-only
+interface inventory, then computes a fixed digest of the nonce. It takes
+no caller-supplied program, file path, shell command or credentials.
+
+For the separate approved boot, pass the same nonce and approval in
+addition to the exact host and guest identities and ordinary boot
+approval. The controller checks the prepared seed source, requires the
+exact run-specific serial result, normal cloud-init completion and login
+marker, and verifies graceful shutdown using the existing boot boundary.
+The report distinguishes fixed probe verification from authorization of
+general worker execution. Missing or stale evidence fails closed.
+Never use an old run identity, rerun a failed fixture automatically,
+or treat this computation as proof of isolation against a malicious
+guest. No agent, provider or real project task is provisioned by it.

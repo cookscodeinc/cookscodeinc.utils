@@ -68,6 +68,23 @@ Publish jobs are serialized; finish one publication before promoting the
 next version because GitHub may replace an older queued job. Retry failures
 from Actions, and never reuse an already published version.
 
+## Verified collection candidates
+
+The Release Preparation workflow builds the exact main commit, validates the
+archive, installs it into a disposable collection path without dependencies,
+and preserves a manifest and SHA-256 checksums. It never publishes or changes
+the version. The candidate excludes ignored local data.
+
+From a clean checkout with development tools installed:
+
+```shell
+RELEASE_OUTPUT="$(mktemp -d)/candidate" make package-galaxy
+```
+
+Existing manual Galaxy build, publication and installation targets and the
+automatic publication guard remain unchanged. A candidate is not a published
+archive. The build dependencies are not locked.
+
 ## Molecule tests
 
 See [Molecule role testing](molecule.md) for read-only contract tests and opt-in runtime scenarios.

@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 560" width="960" height="560" role="img" aria-labelledby="title description">
+  <title id="title">Isolated Libvirt agent fixture network</title>
+  <desc id="description">The controller initiates IPv4 SSH to a single guest on a dedicated bridge. Established SSH replies return to the controller. Other host connections and forwarded traffic in both directions are denied. IPv6 active tests and restart persistence are pending.</desc>
+  <defs>
+    <marker id="allow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#237c51"/>
+    </marker>
+  </defs>
+  <rect width="960" height="560" rx="16" fill="#f8fafc"/>
+  <g font-family="system-ui, sans-serif" fill="#172b43">
+    <text x="32" y="42" font-size="25" font-weight="700">Isolated agent fixture network</text>
+    <text x="32" y="65" font-size="13" fill="#475569">Temporary Libvirt network | single guest | controller-initiated SSH only</text>
+    <rect x="32" y="87" width="896" height="360" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="7 5"/>
+    <text x="52" y="111" font-size="13" font-weight="700" fill="#475569">HYPERVISOR</text>
+    <rect x="58" y="130" width="220" height="105" rx="9" fill="#edf4fc" stroke="#7899bf"/>
+    <text x="74" y="154" font-size="16" font-weight="700">Trusted controller</text>
+    <text x="74" y="176" font-size="13">Host bridge: 192.168.253.1</text>
+    <text x="74" y="197" font-size="13">Pinned SSH host key</text>
+    <text x="74" y="218" font-size="13">Dedicated fixture identity</text>
+    <rect x="58" y="302" width="220" height="110" rx="9" fill="#fff5f4" stroke="#d5a39d"/>
+    <text x="74" y="326" font-size="16" font-weight="700">Other host services</text>
+    <text x="74" y="348" font-size="13">Host SSH and local services</text>
+    <text x="74" y="369" font-size="13">Other networks and guests</text>
+    <text x="74" y="391" font-size="13" fill="#a33d36" font-weight="600">No guest-initiated access</text>
+    <rect x="340" y="130" width="280" height="282" rx="10" fill="#f1f5f9" stroke="#94a3b8"/>
+    <text x="480" y="156" text-anchor="middle" font-size="16" font-weight="700">Scoped nftables guard</text>
+    <text x="480" y="176" text-anchor="middle" font-size="12">inet cookscodeinc_agent_guard</text>
+    <rect x="360" y="193" width="240" height="66" rx="6" fill="#e9f5ee" stroke="#8ab79c"/>
+    <text x="480" y="217" text-anchor="middle" font-size="13" font-weight="700" fill="#237c51">OUTPUT / INPUT</text>
+    <text x="480" y="237" text-anchor="middle" font-size="12">SSH initiation + tracked replies</text>
+    <rect x="360" y="274" width="240" height="52" rx="6" fill="#fff5f4" stroke="#d5a39d"/>
+    <text x="480" y="295" text-anchor="middle" font-size="13" font-weight="700" fill="#a33d36">INPUT / OUTPUT</text>
+    <text x="480" y="313" text-anchor="middle" font-size="12">Drop other bridge traffic</text>
+    <rect x="360" y="341" width="240" height="52" rx="6" fill="#fff5f4" stroke="#d5a39d"/>
+    <text x="480" y="362" text-anchor="middle" font-size="13" font-weight="700" fill="#a33d36">FORWARD</text>
+    <text x="480" y="380" text-anchor="middle" font-size="12">Drop both routed directions</text>
+    <rect x="682" y="130" width="220" height="126" rx="9" fill="#edf4fc" stroke="#7899bf"/>
+    <text x="698" y="155" font-size="16" font-weight="700">Dedicated bridge</text>
+    <text x="698" y="177" font-size="13">virbr-agent / agent-sandbox</text>
+    <text x="698" y="198" font-size="13">Example: 192.168.253.0/28</text>
+    <text x="698" y="219" font-size="13">No NAT, DHCP or DNS</text>
+    <text x="698" y="239" font-size="13">Transient; no autostart</text>
+    <rect x="682" y="302" width="220" height="110" rx="9" fill="#edf4fc" stroke="#7899bf"/>
+    <text x="698" y="326" font-size="16" font-weight="700">Disposable Ubuntu VM</text>
+    <text x="698" y="348" font-size="13">192.168.253.2/28</text>
+    <text x="698" y="369" font-size="13">One virtual network adapter</text>
+    <text x="698" y="390" font-size="13">No default route or DNS</text>
+    <g stroke="#237c51" stroke-width="2.5" fill="none" marker-start="url(#allow)" marker-end="url(#allow)">
+      <path d="M282 204 H356"/>
+      <path d="M604 204 H678"/>
+      <path d="M792 260 V298"/>
+    </g>
+    <g stroke="#a33d36" stroke-width="2.5" fill="none" stroke-dasharray="5 4">
+      <path d="M336 353 H282"/>
+      <path d="M480 416 V475"/>
+    </g>
+    <g stroke="#a33d36" stroke-width="3">
+      <path d="M304 345 L320 361 M320 345 L304 361"/>
+      <path d="M472 447 L488 463 M488 447 L472 463"/>
+    </g>
+    <rect x="315" y="478" width="330" height="40" rx="7" fill="#fff5f4" stroke="#d5a39d"/>
+    <text x="480" y="503" font-size="14" font-weight="700" text-anchor="middle" fill="#a33d36">LAN / internet / routed canary: denied</text>
+    <text x="32" y="543" font-size="12" fill="#475569">IPv4 live tests passed in both directions. Active IPv6 and restart persistence remain pending.</text>
+  </g>
+</svg>

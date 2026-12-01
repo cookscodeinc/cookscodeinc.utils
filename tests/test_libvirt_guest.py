@@ -46,3 +46,7 @@ def test_fixture_cloud_init_uses_key_only() -> None:
     assert rendered["users"][0]["lock_passwd"] is True
     assert rendered["users"][0]["ssh_authorized_keys"] == [key]
     assert "passwd" not in rendered["users"][0]
+    assert len(rendered["users"]) == 1
+    assert rendered["users"][0]["name"] == "fixture-admin"
+    assert "groups" not in rendered["users"][0]
+    assert "primary_group" not in rendered["users"][0]

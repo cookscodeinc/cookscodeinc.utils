@@ -20,6 +20,7 @@ GUEST = ROLES / "libvirt_guest"
 def test_network_creation_is_opt_in() -> None:
     defaults = yaml.safe_load((NETWORK / "defaults/main.yml").read_text())
     assert defaults["libvirt_network_create_approved"] is False
+    assert defaults["libvirt_network_reuse_guard_approved"] is False
     main = yaml.safe_load((NETWORK / "tasks/main.yml").read_text())
     assert main[1]["when"] == [
         "libvirt_network_create_approved | bool",
@@ -138,6 +139,12 @@ def test_actual_os_alias_condition(version: str, output: str, expected: bool) ->
         ("guest-network", False),
         ("guest-mac", False),
         ("guard", False),
+        ("reuse", True),
+        ("reuse-missing", False),
+        ("reuse-family", False),
+        ("reuse-bridge", False),
+        ("reuse-inactive", False),
+        ("reuse-inactive-mac", False),
         ("public", False),
     ],
 )
@@ -157,7 +164,9 @@ def test_actual_collision_preflight(
     virsh = ("virsh", "-c", "qemu:///system")
     responses = {
         ("ip", "-j", "link", "show"): json.dumps(
-            [{"ifname": "virbr-agent"}] if scenario == "bridge" else []
+            [{"ifname": "virbr-agent"}]
+            if scenario in ("bridge", "reuse-bridge")
+            else []
         ),
         ("ip", "-j", "-4", "route", "show", "table", "all"): json.dumps(
             [{"dst": "192.168.0.0/16"}] if scenario == "route" else []
@@ -182,6 +191,20 @@ def test_actual_collision_preflight(
         (*virsh, "list", "--all", "--name"): (
             "fixture\n" if scenario.startswith("guest-") else ""
         ),
+        (*virsh, "list", "--all", "--persistent", "--name"): (
+            "fixture\n" if scenario.startswith("reuse-inactive") else ""
+        ),
+        (*virsh, "dumpxml", "fixture", "--inactive"): (
+            '<domain><devices><interface><source network="'
+            + ("agent-sandbox" if scenario == "reuse-inactive" else "default")
+            + '"/><mac address="'
+            + (
+                "52:54:00:ac:00:02"
+                if scenario == "reuse-inactive-mac"
+                else "52:54:00:00:00:01"
+            )
+            + '"/></interface></devices></domain>'
+        ),
         (*virsh, "dumpxml", "fixture"): (
             f'<domain><devices><interface><source network="{network}"/>'
             f'<mac address="{mac}"/></interface></devices></domain>'
@@ -189,8 +212,25 @@ def test_actual_collision_preflight(
         ("nft", "-j", "list", "tables"): json.dumps(
             {
                 "nftables": (
-                    [{"table": {"name": "cookscodeinc_agent_guard"}}]
-                    if scenario == "guard"
+                    [
+                        {
+                            "table": {
+                                "name": "cookscodeinc_agent_guard",
+                                "family": (
+                                    "ip" if scenario == "reuse-family" else "inet"
+                                ),
+                            }
+                        }
+                    ]
+                    if scenario
+                    in (
+                        "guard",
+                        "reuse",
+                        "reuse-family",
+                        "reuse-bridge",
+                        "reuse-inactive",
+                        "reuse-inactive-mac",
+                    )
                     else []
                 )
             }
@@ -212,6 +252,7 @@ def test_actual_collision_preflight(
             subnet,
             "52:54:00:ac:00:02",
             "cookscodeinc_agent_guard",
+            "true" if scenario.startswith("reuse") else "false",
         ],
     )
     if expected:
@@ -219,3 +260,129 @@ def test_actual_collision_preflight(
     else:
         with pytest.raises(SystemExit):
             exec(compile(source, "network-fixture", "exec"), {})
+
+
+def test_reuse_never_writes_guard_and_rechecks_before_guest() -> None:
+    tasks = yaml.safe_load((NETWORK / "tasks/state/install.yml").read_text())[1][
+        "block"
+    ]
+    writes = [
+        t
+        for t in tasks
+        if t["name"]
+        in (
+            "Render scoped firewall guard",
+            "Validate firewall transaction",
+            "Install only the new interface-scoped firewall table",
+        )
+    ]
+    assert len(writes) == 3
+    assert all(t["when"] == "not libvirt_network_reuse_guard_approved" for t in writes)
+    names = [t["name"] for t in tasks]
+    assert names.index(
+        "Reverify retained guard immediately before network creation"
+    ) < names.index("Create temporary Libvirt network")
+    assert names.index("Reverify retained guard after network creation") > names.index(
+        "Create temporary Libvirt network"
+    )
+    guard_tasks = yaml.safe_load(
+        (NETWORK / "tasks/configure/01_verify_guard.yml").read_text()
+    )
+    assert guard_tasks[0]["ansible.builtin.command"]["argv"] == [
+        "nft",
+        "list",
+        "table",
+        "inet",
+        "{{ libvirt_network_guard_table }}",
+    ]
+    assert guard_tasks[0]["changed_when"] is False
+    assert len(guard_tasks) == 2
+
+
+def test_guard_listing_and_creation_policy_match() -> None:
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    values = {
+        "libvirt_network_guard_table": "cookscodeinc_agent_guard",
+        "libvirt_network_bridge": "virbr-agent",
+        "libvirt_network_addresses": {
+            "guest": "192.168.253.2",
+            "host": "192.168.253.1",
+        },
+    }
+    creation = env.from_string((NETWORK / "templates/guard.nft.j2").read_text()).render(
+        values
+    )
+    listing = env.from_string(
+        (NETWORK / "templates/guard-list.nft.j2").read_text()
+    ).render(values)
+    prefix = "add rule inet cookscodeinc_agent_guard "
+    expected: dict[str, list[str]] = {}
+    for line in creation.splitlines():
+        if line.startswith(prefix):
+            chain, rule = line[len(prefix) :].split(" ", 1)
+            expected.setdefault(chain, []).append(
+                rule.replace("{ new, established }", "{ established, new }")
+            )
+    actual: dict[str, list[str]] = {}
+    chain = ""
+    for raw_line in listing.splitlines():
+        line = raw_line.strip()
+        if line.startswith("chain "):
+            chain = line.split()[1]
+        elif line.startswith(("iifname ", "oifname ")):
+            actual.setdefault(chain, []).append(line)
+    assert actual == expected
+    assert listing.count("type filter hook") == 3
+    assert listing.count("priority filter - 5; policy accept;") == 3
+    assert listing.count("chain ") == 3
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["none", "whitespace", "extra", "drop", "priority", "state", "address", "order"],
+)
+def test_actual_guard_listing_comparison(change: str) -> None:
+    # Execute the same assertion expression in Jinja, with Ansible's equalto test.
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    values = {
+        "libvirt_network_guard_table": "cookscodeinc_agent_guard",
+        "libvirt_network_bridge": "virbr-agent",
+        "libvirt_network_addresses": {
+            "guest": "192.168.253.2",
+            "host": "192.168.253.1",
+        },
+    }
+    expected = env.from_string(
+        (NETWORK / "templates/guard-list.nft.j2").read_text()
+    ).render(values)
+    actual = expected
+    if change == "whitespace":
+        actual = (
+            "\n"
+            + "\n".join("   " + line.strip() for line in expected.splitlines())
+            + "\n"
+        )
+    elif change == "extra":
+        actual = actual.replace("chain forward {", "chain extra { }\nchain forward {")
+    elif change == "drop":
+        actual = actual.replace(
+            'iifname "virbr-agent" drop', 'iifname "virbr-agent" accept', 1
+        )
+    elif change == "priority":
+        actual = actual.replace("priority filter - 5", "priority filter + 5", 1)
+    elif change == "state":
+        actual = actual.replace("ct direction reply", "ct direction original")
+    elif change == "address":
+        actual = actual.replace("192.168.253.2", "192.168.253.3", 1)
+    elif change == "order":
+        lines = actual.splitlines()
+        lines[3], lines[4] = lines[4], lines[3]
+        actual = "\n".join(lines)
+    task = yaml.safe_load(
+        (NETWORK / "tasks/configure/01_verify_guard.yml").read_text()
+    )[1]
+    expr = task["ansible.builtin.assert"]["that"][0]
+    assert env.compile_expression(expr)(
+        libvirt_network_existing_guard={"stdout_lines": actual.splitlines()},
+        lookup=lambda *_: expected,
+    ) is (change in ("none", "whitespace"))

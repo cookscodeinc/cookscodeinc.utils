@@ -18,16 +18,23 @@
         dest: "{{ libvirt_network_temp.path }}/guard.nft"
         mode: "0600"
       changed_when: false
+      when: not libvirt_network_reuse_guard_approved
 
     - name: "Validate firewall transaction"
       ansible.builtin.command:
         argv: ["nft", "--check", "--file", "{{ libvirt_network_temp.path }}/guard.nft"]
       changed_when: false
+      when: not libvirt_network_reuse_guard_approved
 
     - name: "Install only the new interface-scoped firewall table"
       ansible.builtin.command:
         argv: ["nft", "--file", "{{ libvirt_network_temp.path }}/guard.nft"]
       changed_when: true
+      when: not libvirt_network_reuse_guard_approved
+
+    - name: "Reverify retained guard immediately before network creation"
+      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+      when: libvirt_network_reuse_guard_approved
 
     - name: "Render transient network with no forwarding or DNS service"
       ansible.builtin.template:
@@ -40,6 +47,10 @@
       ansible.builtin.command:
         argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-create", "{{ libvirt_network_temp.path }}/network.xml"]
       changed_when: true
+
+    - name: "Reverify retained guard after network creation"
+      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+      when: libvirt_network_reuse_guard_approved
 
     - name: "Read live firewall guard"
       ansible.builtin.command:

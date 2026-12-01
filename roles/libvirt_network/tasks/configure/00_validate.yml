@@ -10,6 +10,7 @@
       - libvirt_network_bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
       - libvirt_network_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
       - libvirt_network_subnet is match("^[0-9.]+/28$")
+      - libvirt_network_reuse_guard_approved is boolean
 
 - name: "Check private subnet and all host network collisions"
   ansible.builtin.command:
@@ -22,7 +23,9 @@
         import subprocess
         import sys
         import xml.etree.ElementTree as ET
-        name, bridge, subnet, mac, table = sys.argv[1:]
+        name, bridge, subnet, mac, table, reuse = sys.argv[1:]
+        if reuse not in ("true", "false"):
+            sys.exit("Invalid guard reuse approval")
         def run(*args):
             return subprocess.check_output(args, text=True)
         def virsh(*args):
@@ -75,7 +78,23 @@
         if any(net.overlaps(other) for other in occupied):
             sys.exit("Subnet collision")
         tables = json.loads(run("nft", "-j", "list", "tables"))["nftables"]
-        if any(e.get("table", {}).get("name") == table for e in tables):
+        matches = [e["table"] for e in tables if e.get("table", {}).get("name") == table]
+        if reuse == "true":
+            if len(matches) != 1 or matches[0].get("family") != "inet":
+                sys.exit("Exact existing inet guard required for approved reuse")
+            # Check inactive definitions as well as live ones before reusing a guard.
+            for domain in virsh("list", "--all", "--persistent", "--name").splitlines():
+                if not domain.strip():
+                    continue
+                root = ET.fromstring(virsh("dumpxml", domain, "--inactive"))
+                for interface in root.findall("./devices/interface"):
+                    source = interface.find("source")
+                    address = interface.find("mac")
+                    if source is not None and (source.get("network") == name or source.get("bridge") == bridge):
+                        sys.exit("Inactive guest references fixture network")
+                    if address is not None and address.get("address", "").lower() == mac:
+                        sys.exit("Inactive guest reserves fixture MAC")
+        elif matches:
             sys.exit("Firewall guard already exists; refuse to replace")
         print(json.dumps({"host": str(net.network_address + 1),
                           "guest": str(net.network_address + 2), "prefix": net.prefixlen}))
@@ -84,6 +103,7 @@
       - "{{ libvirt_network_subnet }}"
       - "{{ libvirt_network_mac }}"
       - "{{ libvirt_network_guard_table }}"
+      - "{{ libvirt_network_reuse_guard_approved | ternary('true', 'false') }}"
   register: libvirt_network_plan
   changed_when: false
   check_mode: false
@@ -92,6 +112,10 @@
 - name: "Record validated addresses"
   ansible.builtin.set_fact:
     libvirt_network_addresses: "{{ libvirt_network_plan.stdout | from_json }}"
+
+- name: "Verify existing guard without changing its rules"
+  ansible.builtin.include_tasks: "01_verify_guard.yml"
+  when: libvirt_network_reuse_guard_approved
 
 - name: "Display dedicated test network plan"
   ansible.builtin.debug:

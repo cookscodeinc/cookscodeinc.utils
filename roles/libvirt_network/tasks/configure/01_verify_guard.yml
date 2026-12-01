@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read the complete existing firewall guard"
+  ansible.builtin.command:
+    argv: ["nft", "list", "table", "inet", "{{ libvirt_network_guard_table }}"]
+  environment:
+    LC_ALL: "C"
+  register: libvirt_network_existing_guard
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Require exact reviewed guard rules and chain order"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (libvirt_network_existing_guard.stdout_lines | map("trim") | reject("equalto", "") | list)
+        == (lookup("ansible.builtin.template", "guard-list.nft.j2").splitlines()
+        | map("trim") | reject("equalto", "") | list)
+    fail_msg: "Existing guard differs from the reviewed policy; refusing network creation."

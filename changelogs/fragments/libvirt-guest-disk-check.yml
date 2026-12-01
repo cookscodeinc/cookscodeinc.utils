@@ -1,0 +1,3 @@
+---
+security_fixes:
+  - "Verify the independently prepared guest disk identity, format and capacity before starting a new guest."

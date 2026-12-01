@@ -16,4 +16,5 @@
     stdin: "{{ libvirt_guest_definition_xml }}"
   register: libvirt_guest_checked_definition
   changed_when: false
+  check_mode: false
   become: true

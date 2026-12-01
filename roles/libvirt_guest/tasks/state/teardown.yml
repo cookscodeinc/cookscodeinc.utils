@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicitly scoped disposable lifecycle inputs"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_network == ""
+      - not libvirt_guest_nested_virtualization | bool
+      - libvirt_guest_expected_uuid is match("^[0-9a-f-]{36}$")
+      - libvirt_guest_expected_host_uuid is match("^[0-9a-f-]{36}$")
+      - libvirt_guest_teardown_approved is boolean
+
+- name: "Inspect the stopped disposable fixture"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/disposable_guest_lifecycle.py') }}"
+      - "{{ libvirt_guest_name }}"
+      - "{{ libvirt_guest_expected_uuid }}"
+      - "{{ libvirt_guest_expected_host_uuid }}"
+  register: libvirt_guest_lifecycle_inspection
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Report the actual registered device inventory"
+  ansible.builtin.debug:
+    msg: "{{ libvirt_guest_lifecycle_inspection.stdout | from_json }}"
+
+- name: "Retire only the explicitly approved stopped fixture"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/disposable_guest_lifecycle.py') }}"
+      - "{{ libvirt_guest_name }}"
+      - "{{ libvirt_guest_expected_uuid }}"
+      - "{{ libvirt_guest_expected_host_uuid }}"
+      - "--teardown"
+  register: libvirt_guest_lifecycle_retirement
+  changed_when: (libvirt_guest_lifecycle_retirement.stdout | from_json).changed
+  become: true
+  when:
+    - libvirt_guest_state == "teardown"
+    - libvirt_guest_teardown_approved | bool
+    - not ansible_check_mode

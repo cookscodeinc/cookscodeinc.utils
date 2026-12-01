@@ -27,6 +27,7 @@ def test_guest_creation_is_opt_in() -> None:
     assert main[1]["when"] == [
         "libvirt_guest_create_approved | bool",
         "not ansible_check_mode",
+        'libvirt_guest_state == "present"',
     ]
 
 
@@ -316,3 +317,31 @@ def test_missing_definition_schema_rejected() -> None:
             {},
         )
     probe.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("audio", "allowed"),
+    [
+        ('<audio id="1" type="none"/>', True),
+        ('<audio id="1" type="file" path="/tmp/audio"/>', False),
+        ('<audio id="1" type="none"><input/></audio>', False),
+        ('<audio id="2" type="none"/>', False),
+        ('<audio id="1" type="none"/><audio id="1" type="none"/>', False),
+    ],
+)
+def test_only_disabled_audio_backend_accepted(audio: str, allowed: bool) -> None:
+    module = runpy.run_path(str(ROLE / "files/validate_networkless_domain.py"))
+    spec = module["Definition"](
+        "agent-inner-boot-test",
+        "/var/lib/libvirt/images/agent-inner-boot-test/disk.qcow2",
+        "/var/lib/libvirt/images/agent-inner-boot-test/seed.iso",
+        2,
+        2048,
+        "host-passthrough,disable=svm",
+    )
+    xml = DEFINITION_XML.replace("</devices>", audio + "</devices>")
+    if allowed:
+        assert module["validate"](xml, spec) == "8ce013ef-9220-47d2-9c9b-2a3268ed1188"
+    else:
+        with pytest.raises(ValueError, match="audio"):
+            module["validate"](xml, spec)

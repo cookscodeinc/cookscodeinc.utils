@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+libvirt_guest_uri: "qemu:///system"
+libvirt_guest_directory: "/var/lib/libvirt/images/{{ libvirt_guest_name }}"
+libvirt_guest_disk: "{{ libvirt_guest_directory }}/disk.qcow2"

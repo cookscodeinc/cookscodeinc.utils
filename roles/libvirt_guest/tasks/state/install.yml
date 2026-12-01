@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Reserve the dedicated guest directory"
+  ansible.builtin.command:
+    argv: ["mkdir", "--mode=0755", "--", "{{ libvirt_guest_directory }}"]
+  changed_when: true
+  become: true
+
+- name: "Create standalone guest disk from the verified image"
+  ansible.builtin.command:
+    argv:
+      - "qemu-img"
+      - "convert"
+      - "-f"
+      - "qcow2"
+      - "-O"
+      - "qcow2"
+      - "{{ libvirt_guest_image_path }}"
+      - "{{ libvirt_guest_disk }}"
+    creates: "{{ libvirt_guest_disk }}"
+  become: true
+
+- name: "Expand the guest disk to its reviewed limit"
+  ansible.builtin.command:
+    argv: ["qemu-img", "resize", "{{ libvirt_guest_disk }}", "{{ libvirt_guest_disk_gib }}G"]
+  changed_when: true
+  become: true
+
+- name: "Render dedicated guest cloud initialization"
+  ansible.builtin.template:
+    src: "user-data.yml.j2"
+    dest: "{{ libvirt_guest_directory }}/user-data.yml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: "Create guest without host mounts or forwarded devices"
+  ansible.builtin.command:
+    argv:
+      - "virt-install"
+      - "--connect"
+      - "{{ libvirt_guest_uri }}"
+      - "--name"
+      - "{{ libvirt_guest_name }}"
+      - "--virt-type"
+      - "kvm"
+      - "--memory"
+      - "{{ libvirt_guest_memory_mib | string }}"
+      - "--vcpus"
+      - "{{ libvirt_guest_vcpus | string }}"
+      - "--osinfo"
+      - "ubuntu24.04"
+      - "--import"
+      - "--disk"
+      - "path={{ libvirt_guest_disk }},format=qcow2,bus=virtio"
+      - "--network"
+      - "{{ 'network=' + libvirt_guest_network + ',model=virtio' if libvirt_guest_network else 'none' }}"
+      - "--graphics"
+      - "none"
+      - "--cloud-init"
+      - "user-data={{ libvirt_guest_directory }}/user-data.yml"
+      - "--noautoconsole"
+      - "--wait"
+      - "0"
+  changed_when: true
+  become: true

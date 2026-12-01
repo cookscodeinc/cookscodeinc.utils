@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+galaxy_info:
+  author: "Jared W. Cook"
+  company: "Cook's Code, Inc."
+  description: "Download and verify dated Ubuntu cloud images against a trusted distribution keyring."
+  license: "AGPL-3.0-or-later"
+  min_ansible_version: "2.19"
+  role_name: "cloud_image"
+  platforms:
+    - name: "Ubuntu"
+      versions: ["jammy", "noble"]
+  galaxy_tags: ["virtualization", "security", "system"]
+dependencies: []

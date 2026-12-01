@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+cloud_image_state: "present"
+cloud_image_debug: false
+cloud_image_release: ""
+cloud_image_sha256: ""

@@ -87,3 +87,11 @@ argument_specs:
         type: "int"
         default: 90
         description: "Maximum seconds to wait for graceful ACPI shutdown."
+      libvirt_guest_worker_probe_nonce:
+        type: "str"
+        default: ""
+        description: "Fresh 64-character lowercase hexadecimal identity for the fixed offline probe."
+      libvirt_guest_worker_probe_approved:
+        type: "bool"
+        default: false
+        description: "Explicitly authorize preparation or observation of the fixed worker fixture."

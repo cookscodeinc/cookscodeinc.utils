@@ -10,6 +10,11 @@
       - libvirt_guest_expected_host_uuid is match("^[0-9a-f-]{36}$")
       - libvirt_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
       - libvirt_guest_boot_approved is boolean
+      - libvirt_guest_worker_probe_approved is boolean
+      - >-
+        libvirt_guest_worker_probe_nonce == ""
+        or (libvirt_guest_worker_probe_nonce is match("^[0-9a-f]{64}$")
+        and libvirt_guest_worker_probe_approved)
       - libvirt_guest_boot_timeout | int >= 30 and libvirt_guest_boot_timeout | int <= 600
       - libvirt_guest_shutdown_timeout | int >= 15 and libvirt_guest_shutdown_timeout | int <= 180
       - libvirt_guest_disk_gib | int >= 16 and libvirt_guest_disk_gib | int <= 128
@@ -61,6 +66,7 @@
       - "{{ libvirt_guest_boot_timeout | string }}"
       - "--shutdown-timeout"
       - "{{ libvirt_guest_shutdown_timeout | string }}"
+      - "--worker-probe-nonce={{ libvirt_guest_worker_probe_nonce }}"
   register: libvirt_guest_boot_result
   changed_when: true
   become: true

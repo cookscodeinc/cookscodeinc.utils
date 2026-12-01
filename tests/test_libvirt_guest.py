@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Protect the guest creation boundary and fixture identity."""
 
+import base64
 import contextlib
+import hashlib
 import io
 import json
 import runpy
@@ -45,6 +47,9 @@ def test_guest_uses_explicit_network_and_no_host_devices() -> None:
 def test_fixture_cloud_init_uses_key_only() -> None:
     environment = Environment(undefined=StrictUndefined, autoescape=False)
     environment.filters["to_json"] = json.dumps
+    environment.filters["b64encode"] = lambda value: base64.b64encode(
+        value.encode()
+    ).decode()
     key = "ssh-ed25519 " + "A" * 68
     template = environment.from_string(
         (ROLE / "templates/user-data.yml.j2").read_text()
@@ -345,3 +350,78 @@ def test_only_disabled_audio_backend_accepted(audio: str, allowed: bool) -> None
     else:
         with pytest.raises(ValueError, match="audio"):
             module["validate"](xml, spec)
+
+
+def test_worker_seed_only_contains_fixed_unprivileged_probe() -> None:
+    environment = Environment(undefined=StrictUndefined, autoescape=False)
+    environment.filters["to_json"] = json.dumps
+    environment.filters["b64encode"] = lambda value: base64.b64encode(
+        value.encode()
+    ).decode()
+    source = (ROLE / "files/worker_probe.py").read_text()
+
+    def lookup(plugin: str, path: str) -> str:
+        assert plugin == "ansible.builtin.file"
+        assert Path(path) == ROLE / "files/worker_probe.py"
+        return source
+
+    template = environment.from_string(
+        (ROLE / "templates/user-data.yml.j2").read_text()
+    )
+    rendered = template.render(
+        libvirt_guest_ssh_public_key="ssh-ed25519 " + "A" * 68,
+        libvirt_guest_worker_probe_nonce="a" * 64,
+        role_path=str(ROLE),
+        lookup=lookup,
+    )
+    config = yaml.safe_load(rendered)
+    assert "# cookscodeinc-worker-probe: " + "a" * 64 in rendered
+    assert len(config["write_files"]) == 1
+    file = config["write_files"][0]
+    assert file["owner"] == "root:root"
+    assert file["permissions"] == "0444"
+    assert base64.b64decode(file["content"]).decode() == source
+    assert config["runcmd"] == [
+        [
+            "/usr/sbin/runuser",
+            "-u",
+            "nobody",
+            "--",
+            "/usr/bin/python3",
+            "-I",
+            "/usr/local/lib/cookscodeinc-worker-probe.py",
+            "a" * 64,
+        ]
+    ]
+    assert config["package_update"] is False
+    assert config["package_upgrade"] is False
+
+
+def test_fixed_worker_probe_computation() -> None:
+    module = runpy.run_path(str(ROLE / "files/worker_probe.py"))
+    probe = module["probe"]
+    nonce = "a" * 64
+    expected = (
+        "COOKSCODEINC_WORKER_PROBE_V1 "
+        + nonce
+        + " "
+        + hashlib.sha256(("offline-worker-v1:" + nonce).encode("ascii")).hexdigest()
+    )
+    with (
+        patch("os.getuid", return_value=65534),
+        patch("os.geteuid", return_value=65534),
+        patch("os.getgid", return_value=65534),
+        patch("os.getegid", return_value=65534),
+        patch("os.getgroups", return_value=[65534]),
+        patch("socket.if_nameindex", return_value=[(1, "lo")]),
+    ):
+        assert probe(nonce) == expected
+        with pytest.raises(ValueError):
+            probe("invalid")
+        with patch("os.geteuid", return_value=0), pytest.raises(ValueError):
+            probe(nonce)
+        with (
+            patch("socket.if_nameindex", return_value=[(1, "lo"), (2, "eth0")]),
+            pytest.raises(ValueError),
+        ):
+            probe(nonce)

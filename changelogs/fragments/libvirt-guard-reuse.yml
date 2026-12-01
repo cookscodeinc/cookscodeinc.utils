@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - Support explicit reuse of an unchanged guard for a vacant Libvirt fixture network.

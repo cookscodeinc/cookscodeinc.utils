@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise retirement only with fake virsh and temporary storage."""
 
+import hashlib
 import importlib.util
+import json
 import os
+import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -164,3 +167,184 @@ def test_no_personal_fixture_identity_in_public_defaults() -> None:
     assert defaults["libvirt_guest_expected_uuid"] == ""
     assert defaults["libvirt_guest_expected_host_uuid"] == ""
     assert defaults["libvirt_guest_teardown_approved"] is False
+
+
+def test_console_requires_both_evidence_markers() -> None:
+    evidence = MOD.ConsoleEvidence(NAME)
+    evidence.feed(b"Unrelated text\n")
+    evidence.feed(b"Cloud-init v. 25.1 finished at Tue. Datasource DataSource")
+    assert not evidence.ready
+    evidence.feed(b"NoCloud [seed=/dev/sda]\n")
+    assert not evidence.ready
+    evidence.feed(b"\r\nagent-other login:\r\n")
+    assert not evidence.ready
+    evidence.feed(b"\r\nagent-fixture log")
+    evidence.feed(b"in: ")
+    assert evidence.ready
+    evidence.feed(b"x" * 100000)
+    assert len(evidence.buffer) <= 65536
+    assert evidence.ready
+
+
+def boot_definition(directory: Path) -> str:
+    return definition(directory).replace(
+        "<devices>",
+        '<os><type>hvm</type><boot dev="hd"/></os><devices>'
+        '<emulator>/usr/bin/qemu-system-x86_64</emulator><console type="pty"/>',
+    )
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        '<interface type="network"/>',
+        '<filesystem type="mount"/>',
+        "<hostdev/>",
+        '<graphics type="vnc"/>',
+        '<console type="pty"><log file="/tmp/log"/></console>',
+        '<serial type="tcp"/>',
+    ],
+)
+def test_boot_rejects_extra_devices(fixture: Path, extra: str) -> None:
+    xml = boot_definition(fixture)
+    MOD.verify_boot_devices(xml)
+    with pytest.raises(ValueError):
+        MOD.verify_boot_devices(xml.replace("</devices>", extra + "</devices>"))
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "success",
+        "missing_console",
+        "console_error",
+        "shutdown_error",
+        "changed_xml",
+        "crash",
+    ],
+)
+def test_boot_sequence(fixture: Path, mode: str) -> None:
+
+    xml = boot_definition(fixture)
+    sha = hashlib.sha256(xml.encode()).hexdigest()
+    calls: list[str] = []
+
+    def fake(*args: str) -> str:
+        if args == ("list", "--all", "--uuid"):
+            return IDENTITY
+        if args == ("domstate", IDENTITY):
+            return "shut off"
+        if args == ("domstate", IDENTITY, "--reason"):
+            return "shut off (shutdown)" if mode != "crash" else "shut off (crashed)"
+        if args == ("list", "--all", "--autostart", "--uuid"):
+            return ""
+        if args == ("dumpxml", "--inactive", IDENTITY):
+            return xml + "changed" if mode == "changed_xml" else xml
+        raise AssertionError(args)
+
+    def observe(*args: Any) -> bool:
+        calls.append("observe")
+        if mode == "console_error":
+            raise OSError("console failed")
+        return mode != "missing_console"
+
+    def stop(*args: Any) -> None:
+        calls.append("shutdown")
+        if mode == "shutdown_error":
+            raise ValueError("shutdown timed out")
+
+    with (
+        patch.object(MOD, "boot_preflight") as preflight,
+        patch.object(MOD, "check_host"),
+        patch.object(MOD, "virsh", side_effect=fake),
+        patch.object(MOD, "observe_console", side_effect=observe),
+        patch.object(MOD, "stop_after_boot", side_effect=stop),
+    ):
+        limits = MOD.BootLimits(16, 300, 90)
+        if mode == "success":
+            report = MOD.boot_test(NAME, IDENTITY, HOST, sha, limits)
+            assert report["shutdown_verified"] is True
+            assert report["worker_authorized"] is False
+        else:
+            with pytest.raises((ValueError, OSError)):
+                MOD.boot_test(NAME, IDENTITY, HOST, sha, limits)
+        preflight.assert_called_once_with(NAME, IDENTITY, HOST, sha, 16)
+    assert calls == ([] if mode == "changed_xml" else ["observe", "shutdown"])
+
+
+def test_boot_action_is_opt_in() -> None:
+    defaults = yaml.safe_load((PATH.parents[1] / "defaults/main.yml").read_text())
+    assert defaults["libvirt_guest_boot_approved"] is False
+    tasks = yaml.safe_load((PATH.parents[1] / "tasks/state/boot.yml").read_text())
+    boot = next(
+        task for task in tasks if task.get("register") == "libvirt_guest_boot_result"
+    )
+    assert boot["when"] == [
+        "libvirt_guest_boot_approved | bool",
+        "not ansible_check_mode",
+    ]
+    assert "--boot" in boot["ansible.builtin.command"]["argv"]
+    assert "libvirt_guest_boot_xml.stdout | trim | hash('sha256')" in str(boot)
+
+
+def test_console_transport_uses_pty_and_no_login(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Exercise the real subprocess and PTY code without any hypervisor.
+    executable = tmp_path / "fake_virsh.py"
+    executable.write_text(
+        "import os, sys, time\n"
+        f"assert sys.argv[1:] == ['-c', 'qemu:///system', 'start', '{IDENTITY}', '--console']\n"
+        "assert os.isatty(0) and os.isatty(1)\n"
+        "print('Cloud-init v. 25.1 finished at Tue. Datasource DataSourceNoCloud [seed=/dev/sda]', flush=True)\n"
+        "print('agent-fixture login:', flush=True)\n"
+        "time.sleep(60)\n"
+    )
+    # The test sandbox mounts temporary storage noexec. Execute the fixture
+    # using the current interpreter and preserve the real PTY transport.
+    original = MOD.subprocess.Popen
+
+    def fake_command(args: list[str], **kwargs: Any) -> Any:
+        assert args[0] == "virsh"
+        return original([sys.executable, str(executable), *args[1:]], **kwargs)
+
+    monkeypatch.setattr(MOD.subprocess, "Popen", fake_command)
+    assert MOD.observe_console(IDENTITY, NAME, 5)
+
+
+@pytest.mark.parametrize(
+    "mode",
+    ["valid", "managed_save", "backing", "external_data", "wrong_size", "changed_xml"],
+)
+def test_boot_preflight_rejects_unsafe_storage(fixture: Path, mode: str) -> None:
+    xml = boot_definition(fixture)
+    sha = hashlib.sha256(xml.encode()).hexdigest()
+
+    def virsh(*args: str) -> str:
+        if args == ("dumpxml", "--inactive", IDENTITY):
+            return xml + "changed" if mode == "changed_xml" else xml
+        if args == ("dominfo", IDENTITY):
+            return "Managed save: yes" if mode == "managed_save" else "Managed save: no"
+        raise AssertionError(args)
+
+    def run(*args: str) -> str:
+        assert args[:5] == ("qemu-img", "info", "-f", "qcow2", "--output=json")
+        data: dict[str, Any] = {"format": "qcow2", "virtual-size": 16 * 1073741824}
+        if mode == "backing":
+            data["backing-filename"] = "/tmp/other"
+        if mode == "external_data":
+            data["format-specific"] = {"data": {"data-file": "/tmp/other"}}
+        if mode == "wrong_size":
+            data["virtual-size"] = 1
+        return json.dumps(data)
+
+    with (
+        patch.object(MOD, "lifecycle", return_value={"status": "stopped"}),
+        patch.object(MOD, "virsh", side_effect=virsh),
+        patch.object(MOD, "run", side_effect=run),
+    ):
+        if mode == "valid":
+            MOD.boot_preflight(NAME, IDENTITY, HOST, sha, 16)
+        else:
+            with pytest.raises(ValueError):
+                MOD.boot_preflight(NAME, IDENTITY, HOST, sha, 16)

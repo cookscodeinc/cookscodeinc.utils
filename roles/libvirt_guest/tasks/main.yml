@@ -16,3 +16,8 @@
 - name: "Inspect or retire the identified disposable guest"
   ansible.builtin.include_tasks: "state/teardown.yml"
   when: libvirt_guest_state in ["inspect", "teardown"]
+
+
+- name: "Validate and optionally boot-test the exact stopped guest"
+  ansible.builtin.include_tasks: "state/boot.yml"
+  when: libvirt_guest_state == "boot"

@@ -11,10 +11,13 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `libvirt_guest_state` | `"present"` | Present, inspect, or teardown. |
-| `libvirt_guest_expected_uuid` | `""` | Reviewed guest UUID for inspect/teardown. |
+| `libvirt_guest_state` | `"present"` | Present, inspect, teardown or boot. |
+| `libvirt_guest_expected_uuid` | `""` | Reviewed guest UUID for inspect, teardown or boot. |
 | `libvirt_guest_expected_host_uuid` | `""` | Reviewed isolated lab product UUID. |
 | `libvirt_guest_teardown_approved` | `false` | Explicitly authorize scoped retirement. |
+| `libvirt_guest_boot_approved` | `false` | Explicitly authorize a bounded disconnected boot and shutdown. |
+| `libvirt_guest_boot_timeout` | `300` | Serial observation timeout (30–600 seconds). |
+| `libvirt_guest_shutdown_timeout` | `90` | Graceful shutdown timeout (15–180 seconds). |
 | `libvirt_guest_debug` | `false` | Show non-sensitive plan details. |
 | `libvirt_guest_create_approved` | `false` | Explicitly authorize creating a new guest; false runs preflight only. |
 | `libvirt_guest_define_only` | `false` | Prepare and register a stopped networkless guest; incompatible with nested virtualization or a named network. |
@@ -111,3 +114,25 @@ deletion, removes shared source images, changes networks, or starts a VM.
 An already absent fixture is unchanged. Incomplete or foreign fixtures
 fail closed. Use a subsequent approved present run to rebuild. No live
 retirement has been established by the synthetic tests.
+
+
+## Bounded disconnected boot acceptance
+
+The boot state requires the reviewed existing domain UUID and isolated lab
+UUID, empty network, disabled nested virtualization and matching CPU,
+memory and disk configuration. It inspects the stopped domain, reuses the
+definition validator, checks standalone disk capacity and format, rejects
+managed save state and rechecks the exact inactive XML immediately before
+starting. Use exclusive management of the lab. The boot state does not
+start the guest without `libvirt_guest_boot_approved: true` and never starts
+in check mode. It does not recreate the disk, change the network or
+autostart policy, send serial input, log in, expose console contents or
+execute a worker. On approval, it observes cloud-init NoCloud completion
+and the expected hostname login prompt via the PTY console, then requests
+ACPI shutdown and verifies the stopped state, unchanged inactive
+definition and absence of active internal networks. Missing serial
+evidence fails acceptance even when shutdown succeeds. A shutdown timeout
+fails closed and may leave the isolated guest running; no forced stop is
+issued. These observations are a bounded boot acceptance test, not proof
+of complete guest isolation, successful login or safe worker execution.
+Live boot acceptance is not established by the synthetic tests.

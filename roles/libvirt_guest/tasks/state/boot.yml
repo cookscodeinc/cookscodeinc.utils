@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicitly approved bounded disconnected boot inputs"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_network == ""
+      - not libvirt_guest_nested_virtualization | bool
+      - libvirt_guest_expected_uuid is match("^[0-9a-f-]{36}$")
+      - libvirt_guest_expected_host_uuid is match("^[0-9a-f-]{36}$")
+      - libvirt_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - libvirt_guest_boot_approved is boolean
+      - libvirt_guest_boot_timeout | int >= 30 and libvirt_guest_boot_timeout | int <= 600
+      - libvirt_guest_shutdown_timeout | int >= 15 and libvirt_guest_shutdown_timeout | int <= 180
+      - libvirt_guest_disk_gib | int >= 16 and libvirt_guest_disk_gib | int <= 128
+
+- name: "Inspect the exact stopped fixture without retirement"
+  ansible.builtin.include_tasks: "teardown.yml"
+
+- name: "Require a registered stopped guest"
+  ansible.builtin.assert:
+    that:
+      - (libvirt_guest_lifecycle_inspection.stdout | from_json).status == "stopped"
+
+- name: "Resolve the same explicit disabled nested CPU policy as creation"
+  ansible.builtin.include_tasks: "configure/01_cpu_policy.yml"
+
+- name: "Read actual inactive domain XML"
+  ansible.builtin.command:
+    argv: ["virsh", "-r", "-c", "{{ libvirt_guest_uri }}", "dumpxml", "--inactive", "{{ libvirt_guest_expected_uuid }}"]
+  register: libvirt_guest_boot_xml
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Revalidate the exact registered definition before boot"
+  ansible.builtin.include_tasks: "validate_definition.yml"
+  vars:
+    libvirt_guest_definition_xml: "{{ libvirt_guest_boot_xml.stdout }}"
+
+- name: "Require the expected validated identity"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_checked_definition.stdout | trim == libvirt_guest_expected_uuid
+
+- name: "Observe bounded networkless boot and request graceful shutdown"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path + '/files/disposable_guest_lifecycle.py') }}"
+      - "{{ libvirt_guest_name }}"
+      - "{{ libvirt_guest_expected_uuid }}"
+      - "{{ libvirt_guest_expected_host_uuid }}"
+      - "--boot"
+      - "--reviewed-definition-sha256"
+      - "{{ libvirt_guest_boot_xml.stdout | trim | hash('sha256') }}"
+      - "--disk-gib"
+      - "{{ libvirt_guest_disk_gib | string }}"
+      - "--boot-timeout"
+      - "{{ libvirt_guest_boot_timeout | string }}"
+      - "--shutdown-timeout"
+      - "{{ libvirt_guest_shutdown_timeout | string }}"
+  register: libvirt_guest_boot_result
+  changed_when: true
+  become: true
+  when:
+    - libvirt_guest_boot_approved | bool
+    - not ansible_check_mode
+
+- name: "Report boot evidence without exposing console content"
+  ansible.builtin.debug:
+    msg: "{{ libvirt_guest_boot_result.stdout | from_json }}"
+  when:
+    - libvirt_guest_boot_approved | bool
+    - not ansible_check_mode

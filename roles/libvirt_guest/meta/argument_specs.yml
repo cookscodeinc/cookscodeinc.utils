@@ -60,18 +60,30 @@ argument_specs:
         description: "Expose hardware virtualization only for an explicitly selected trusted lab."
       libvirt_guest_state:
         type: "str"
-        choices: ["present", "inspect", "teardown"]
+        choices: ["present", "inspect", "teardown", "boot"]
         default: "present"
-        description: "Create, inspect or retire a stopped disposable guest."
+        description: "Create, inspect, retire or boot-test a stopped disposable guest."
       libvirt_guest_expected_uuid:
         type: "str"
         default: ""
-        description: "Explicit reviewed disposable domain UUID for inspect or teardown."
+        description: "Explicit reviewed disposable domain UUID for inspect, teardown or boot."
       libvirt_guest_expected_host_uuid:
         type: "str"
         default: ""
-        description: "Explicit reviewed isolated KVM lab product UUID for inspect or teardown."
+        description: "Explicit reviewed isolated KVM lab product UUID for inspect, teardown or boot."
       libvirt_guest_teardown_approved:
         type: "bool"
         default: false
         description: "Authorize removal of only the identified disposable domain and its dedicated files."
+      libvirt_guest_boot_approved:
+        type: "bool"
+        default: false
+        description: "Explicitly authorize a bounded disconnected boot and graceful shutdown."
+      libvirt_guest_boot_timeout:
+        type: "int"
+        default: 300
+        description: "Maximum seconds to observe boot completion on the serial console."
+      libvirt_guest_shutdown_timeout:
+        type: "int"
+        default: 90
+        description: "Maximum seconds to wait for graceful ACPI shutdown."

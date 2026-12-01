@@ -11,3 +11,5 @@ libvirt_guest_network: ""
 libvirt_guest_vcpus: 2
 libvirt_guest_memory_mib: 4096
 libvirt_guest_disk_gib: 32
+libvirt_guest_ubuntu_version: "24.04"
+libvirt_guest_nested_virtualization: false

@@ -6,6 +6,8 @@
     that:
       - ansible_facts["os_family"] == "Debian"
       - ansible_facts["architecture"] == "x86_64"
+      - libvirt_guest_ubuntu_version in ["22.04", "24.04"]
+      - libvirt_guest_nested_virtualization is boolean
       - libvirt_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
       - libvirt_guest_image_path is match("^/var/lib/libvirt/images/[a-zA-Z0-9_./-]+$")
       - "'.' not in libvirt_guest_image_path.split('/')"
@@ -105,7 +107,40 @@
       - >-
         "user-data" in libvirt_guest_cloud_init.stdout
       - >-
-        "ubuntu24.04" in libvirt_guest_osinfo.stdout.replace(",", " ").split()
+        ("ubuntu" + libvirt_guest_ubuntu_version) in libvirt_guest_osinfo.stdout.replace(",", " ").split()
+
+- name: "Resolve explicit host CPU virtualization policy"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - |
+        import pathlib
+        import subprocess
+        import sys
+        import xml.etree.ElementTree as ET
+        nested = sys.argv[1]
+        if nested not in ("true", "false"):
+            sys.exit("Invalid nested virtualization policy")
+        root = ET.fromstring(subprocess.check_output(
+            ["virsh", "-c", sys.argv[2], "capabilities"], text=True))
+        vendors = {"AMD": ("svm", "kvm_amd"), "Intel": ("vmx", "kvm_intel")}
+        vendor = root.findtext("./host/cpu/vendor")
+        if vendor not in vendors:
+            sys.exit("Unsupported host CPU vendor for explicit virtualization policy")
+        feature, module = vendors[vendor]
+        if nested == "true":
+            path = pathlib.Path("/sys/module") / module / "parameters/nested"
+            if not path.is_file() or path.read_text().strip().lower() not in ("1", "y"):
+                sys.exit("Host nested KVM is not enabled; no kernel changes made")
+        policy = "require" if nested == "true" else "disable"
+        print(f"host-passthrough,{policy}={feature}")
+      - "{{ libvirt_guest_nested_virtualization | bool | ternary('true', 'false') }}"
+      - "{{ libvirt_guest_uri }}"
+  register: libvirt_guest_cpu_policy
+  changed_when: false
+  check_mode: false
+  become: true
 
 - name: "List existing guests without changing their state"
   ansible.builtin.command:

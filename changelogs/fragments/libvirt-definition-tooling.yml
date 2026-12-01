@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    libvirt_guest - Check XML validation and offline seed tooling before preparing
+    a disconnected guest disk.

@@ -84,6 +84,9 @@ virt-install in dry-run mode, checks identity and devices, validates the
 installed Libvirt schema, and registers the domain without starting it.
 It checks the actual inactive definition, stopped state and absence of
 autostart. The separate seed requires cloud-localds from cloud-image-utils.
+The definition preflight checks virt-xml-validate, its xmllint dependency
+(libxml2-utils), and the installed domain schema before preparing storage.
+Install these through the separate Libvirt package role, not this utility.
 
 A subsequent boot requires its own approval and fresh identity, device,
 network and resource validation. This mode does not establish full Linux

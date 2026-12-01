@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -257,3 +258,61 @@ def test_networkless_definition_rejects_unreviewed_devices(
     assert original in DEFINITION_XML
     with pytest.raises(ValueError):
         module["validate"](DEFINITION_XML.replace(original, replacement), spec)
+
+
+@pytest.mark.parametrize(
+    "missing", ["cloud-localds", "virt-xml-validate", "xmllint", None]
+)
+def test_definition_tools_preflight(missing: str | None) -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    task = next(
+        t
+        for t in tasks
+        if t["name"] == "Check offline definition tooling before preparing storage"
+    )
+    assert tasks.index(task) < next(
+        i
+        for i, t in enumerate(tasks)
+        if t["name"] == "Require canonical source image path"
+    )
+    assert task["when"] == "libvirt_guest_define_only | bool"
+    assert task["changed_when"] is False and task["check_mode"] is False
+    source = task["ansible.builtin.command"]["argv"][2]
+    with (
+        patch.object(
+            shutil,
+            "which",
+            side_effect=lambda tool: None if tool == missing else "/usr/bin/" + tool,
+        ),
+        patch.object(Path, "is_file", return_value=True),
+        patch.object(subprocess, "run") as probe,
+    ):
+        if missing is None:
+            exec(compile(source, "definition-tools", "exec"), {})
+            probe.assert_called_once_with(["xmllint", "--version"], check=True)
+        else:
+            with pytest.raises(SystemExit, match=missing):
+                exec(compile(source, "definition-tools", "exec"), {})
+            probe.assert_not_called()
+
+
+def test_missing_definition_schema_rejected() -> None:
+    tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    task = next(
+        t
+        for t in tasks
+        if t["name"] == "Check offline definition tooling before preparing storage"
+    )
+    with (
+        patch.object(shutil, "which", return_value="/usr/bin/tool"),
+        patch.object(Path, "is_file", return_value=False),
+        patch.object(subprocess, "run") as probe,
+        pytest.raises(SystemExit, match="Missing Libvirt domain schema"),
+    ):
+        exec(
+            compile(
+                task["ansible.builtin.command"]["argv"][2], "definition-tools", "exec"
+            ),
+            {},
+        )
+    probe.assert_not_called()

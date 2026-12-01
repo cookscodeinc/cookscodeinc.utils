@@ -85,6 +85,22 @@ Existing manual Galaxy build, publication and installation targets and the
 automatic publication guard remain unchanged. A candidate is not a published
 archive. The build dependencies are not locked.
 
+## Review a proposed version
+
+On a clean numbered feature branch, provide the verified published source
+commit and version to export a reviewed version patch:
+
+```shell
+export RELEASE_BASELINE="<verified published commit>"
+export PUBLISHED_VERSION="<verified published version>"
+RELEASE_OUTPUT="$(mktemp -d)/prepared" make release-prepare
+```
+
+Only the exact version selectors are changed in the proposed patch. Sphinx
+reads the Python project version directly. Applying the patch and preparing
+release notes are separate reviewed steps. Existing manual publishing
+commands and immutable-version guards remain unchanged.
+
 ## Molecule tests
 
 See [Molecule role testing](molecule.md) for read-only contract tests and opt-in runtime scenarios.

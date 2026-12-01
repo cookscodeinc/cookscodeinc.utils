@@ -1,0 +1,6 @@
+<network>
+  <name>{{ libvirt_network_name }}</name>
+  <bridge name="{{ libvirt_network_bridge }}" stp="off" delay="0"/>
+  <dns enable="no"/>
+  <ip address="{{ libvirt_network_addresses.host }}" prefix="{{ libvirt_network_addresses.prefix }}"/>
+</network>

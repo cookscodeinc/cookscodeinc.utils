@@ -11,6 +11,15 @@
       - cloud_image_release is match("^[0-9]{8}$")
       - cloud_image_sha256 is match("^[0-9a-f]{64}$")
 
+- name: "Require an explicitly selected local image preparation controller"
+  ansible.builtin.assert:
+    that:
+      - ansible_connection | default("ssh") == "local"
+      - cloud_image_ubuntu_version == "22.04"
+      - cloud_image_offline_workspace is match("^/")
+    fail_msg: "Offline image export requires a trusted local Jammy image preparation controller."
+  when: cloud_image_export_offline | bool
+
 - name: "Verify canonical root-owned image storage and signing keyring"
   ansible.builtin.command:
     argv:

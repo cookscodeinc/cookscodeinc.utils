@@ -6,3 +6,5 @@ cloud_image_debug: false
 cloud_image_release: ""
 cloud_image_sha256: ""
 cloud_image_ubuntu_version: "24.04"
+cloud_image_export_offline: false
+cloud_image_offline_workspace: ""

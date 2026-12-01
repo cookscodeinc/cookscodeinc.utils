@@ -7,3 +7,10 @@
 - name: "Prepare and verify the selected cloud image"
   ansible.builtin.include_tasks: "state/install.yml"
   when: not ansible_check_mode
+
+
+- name: "Export the verified image and its offline package baseline"
+  ansible.builtin.include_tasks: "state/export_offline.yml"
+  when:
+    - cloud_image_export_offline | bool
+    - not ansible_check_mode

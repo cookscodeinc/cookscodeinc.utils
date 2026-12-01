@@ -1,0 +1,153 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicit bounded guest configuration"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["os_family"] == "Debian"
+      - ansible_facts["architecture"] == "x86_64"
+      - libvirt_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - libvirt_guest_image_path is match("^/var/lib/libvirt/images/[a-zA-Z0-9_./-]+$")
+      - "'.' not in libvirt_guest_image_path.split('/')"
+      - "'..' not in libvirt_guest_image_path.split('/')"
+      - libvirt_guest_image_sha256 is match("^[0-9a-f]{64}$")
+      - libvirt_guest_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
+      - libvirt_guest_network == "" or libvirt_guest_network is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - libvirt_guest_vcpus | int >= 1 and libvirt_guest_vcpus | int <= 8
+      - libvirt_guest_memory_mib | int >= 2048 and libvirt_guest_memory_mib | int <= 16384
+      - libvirt_guest_disk_gib | int >= 16 and libvirt_guest_disk_gib | int <= 128
+
+- name: "Require canonical source image path"
+  ansible.builtin.command:
+    argv: ["realpath", "-e", "--", "{{ libvirt_guest_image_path }}"]
+  register: libvirt_guest_realpath
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Require root-owned non-writable image directory ancestors"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - |
+        import pathlib
+        import stat
+        import sys
+        paths = set(pathlib.Path(sys.argv[1]).parents)
+        paths.add(pathlib.Path("/var/lib/libvirt/images"))
+        for path in paths:
+            info = path.lstat()
+            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != 0
+                    or info.st_mode & 0o022):
+                sys.exit("Unsafe image directory: " + str(path))
+      - "{{ libvirt_guest_image_path }}"
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Inspect source image and verify its digest"
+  ansible.builtin.stat:
+    path: "{{ libvirt_guest_image_path }}"
+    follow: false
+    get_checksum: true
+    checksum_algorithm: "sha256"
+  register: libvirt_guest_source
+  become: true
+
+- name: "Require an unchanged trusted image"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_realpath.stdout == libvirt_guest_image_path
+      - libvirt_guest_source.stat.isreg | default(false)
+      - libvirt_guest_source.stat.uid == 0
+      - libvirt_guest_source.stat.mode is match("^0[0-7][0145][0145]$")
+      - libvirt_guest_source.stat.checksum == libvirt_guest_image_sha256
+
+- name: "Inspect image format and backing chain"
+  ansible.builtin.command:
+    argv: ["qemu-img", "info", "-f", "qcow2", "--output=json", "{{ libvirt_guest_image_path }}"]
+  register: libvirt_guest_image_info
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Reject backing files and oversized source images"
+  ansible.builtin.assert:
+    that:
+      - (libvirt_guest_image_info.stdout | from_json).format == "qcow2"
+      - "'backing-filename' not in (libvirt_guest_image_info.stdout | from_json)"
+      - >-
+        "data-file" not in ((libvirt_guest_image_info.stdout | from_json)
+        .get("format-specific", {}).get("data", {}))
+      - not ((libvirt_guest_image_info.stdout | from_json).get("encrypted", false) | bool)
+      - >-
+        (libvirt_guest_image_info.stdout | from_json)["virtual-size"]
+        <= (libvirt_guest_disk_gib | int * 1073741824)
+
+- name: "Check cloud initialization support"
+  ansible.builtin.command:
+    argv: ["virt-install", "--cloud-init=?"]
+  register: libvirt_guest_cloud_init
+  changed_when: false
+  check_mode: false
+
+- name: "Check supported operating system variants"
+  ansible.builtin.command:
+    argv: ["virt-install", "--osinfo", "list"]
+  register: libvirt_guest_osinfo
+  changed_when: false
+  check_mode: false
+
+- name: "Require the reviewed cloud initialization and operating system options"
+  ansible.builtin.assert:
+    that:
+      - >-
+        "user-data" in libvirt_guest_cloud_init.stdout
+      - >-
+        "ubuntu24.04" in libvirt_guest_osinfo.stdout.split()
+
+- name: "List existing guests without changing their state"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "list", "--all", "--name"]
+  register: libvirt_guest_domains
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Inspect reserved destination directory"
+  ansible.builtin.stat:
+    path: "{{ libvirt_guest_directory }}"
+    follow: false
+  register: libvirt_guest_destination
+  become: true
+
+- name: "Reject collisions instead of taking over existing guests or disks"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_name not in libvirt_guest_domains.stdout_lines
+      - not libvirt_guest_destination.stat.exists
+    fail_msg: "Existing guest or destination; refusing to replace or adopt it."
+
+- name: "Inspect explicitly selected network"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "net-dumpxml", "{{ libvirt_guest_network }}"]
+  register: libvirt_guest_network_xml
+  changed_when: false
+  check_mode: false
+  become: true
+  when: libvirt_guest_network | length > 0
+
+- name: "Require a non-forwarding dedicated network"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_network_xml.stdout is not search("<forward(?:[ />])")
+      - libvirt_guest_network_xml.stdout is not search("<virtualport(?:[ />])")
+      - libvirt_guest_network_xml.stdout is not search("<portgroup(?:[ />])")
+    fail_msg: "Forwarded or externally attached network rejected."
+  when: libvirt_guest_network | length > 0
+
+- name: "Report reviewed creation plan"
+  ansible.builtin.debug:
+    msg: "New dedicated guest preflight passed; creation requires explicit approval."
+  when: libvirt_guest_debug | bool

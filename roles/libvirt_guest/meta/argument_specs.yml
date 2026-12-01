@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Preflight and create a dedicated libvirt cloud guest."
+    options:
+      libvirt_guest_debug:
+        type: "bool"
+        default: false
+        description: "Show non-sensitive plan details."
+      libvirt_guest_create_approved:
+        type: "bool"
+        default: false
+        description: "Explicitly authorize creating a new guest; false runs preflight only."
+      libvirt_guest_name:
+        type: "str"
+        default: "agent-sandbox-test"
+        description: "Unique guest name beginning with agent-."
+      libvirt_guest_image_path:
+        type: "str"
+        default: ""
+        description: "Existing root-owned verified standalone QCOW2 cloud image under /var/lib/libvirt/images."
+      libvirt_guest_image_sha256:
+        type: "str"
+        default: ""
+        description: "Expected SHA-256 digest from verified image provenance."
+      libvirt_guest_ssh_public_key:
+        type: "str"
+        default: ""
+        description: "Dedicated fixture Ed25519 public key, without a comment."
+      libvirt_guest_network:
+        type: "str"
+        default: ""
+        description: "Existing dedicated non-forwarding libvirt network; empty creates a guest without networking."
+      libvirt_guest_vcpus:
+        type: "int"
+        default: 2
+        description: "Virtual CPU count."
+      libvirt_guest_memory_mib:
+        type: "int"
+        default: 4096
+        description: "Memory allocation in MiB."
+      libvirt_guest_disk_gib:
+        type: "int"
+        default: 32
+        description: "Guest virtual disk size in GiB."

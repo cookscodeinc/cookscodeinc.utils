@@ -1,0 +1,38 @@
+# Libvirt guest utility role
+
+Preflight a new dedicated Ubuntu 24.04 amd64 cloud guest on a Debian-family
+KVM host. Requires existing libvirt, QEMU, virt-install, cloud-init seed ISO
+support and a verified Ubuntu QCOW2 image. Package installation belongs
+in the package collection. This utility is intentionally creation-only:
+existing names or destination directories fail closed, including after a
+partial failure. No existing guest, network or disk is reconfigured,
+removed or adopted. Use the default preflight mode first. Actual creation
+is not a convergent lifecycle operation; the guest provisioning playbook
+inside the VM must be tested for idempotency separately.
+
+## Role Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `libvirt_guest_debug` | `false` | Show non-sensitive plan details. |
+| `libvirt_guest_create_approved` | `false` | Explicitly authorize creating a new guest; false runs preflight only. |
+| `libvirt_guest_name` | `"agent-sandbox-test"` | Unique guest name beginning with agent-. |
+| `libvirt_guest_image_path` | `""` | Existing root-owned verified standalone QCOW2 cloud image under /var/lib/libvirt/images. |
+| `libvirt_guest_image_sha256` | `""` | Expected SHA-256 digest from verified image provenance. |
+| `libvirt_guest_ssh_public_key` | `""` | Dedicated fixture Ed25519 public key, without a comment. |
+| `libvirt_guest_network` | `""` | Existing dedicated non-forwarding libvirt network; empty creates a guest without networking. |
+| `libvirt_guest_vcpus` | `2` | Virtual CPU count. |
+| `libvirt_guest_memory_mib` | `4096` | Memory allocation in MiB. |
+| `libvirt_guest_disk_gib` | `32` | Guest virtual disk size in GiB. |
+
+Provide a dedicated fixture public key, never the private key. The guest
+administrator has passwordless sudo only inside the disposable guest.
+An empty network setting creates a guest without network connectivity.
+A named existing non-forwarding network must be independently reviewed
+for host service access and guest-to-guest reachability. Non-forwarding
+does not prove host isolation. No network is created or modified here.
+Package downloads require separately approved restricted access or offline
+staging. Do not connect an agent or provider credentials before the
+network and containment tests pass. Preserve console recovery and
+use an approved snapshot/cleanup procedure. The role never starts a
+model, deploys Desktop Commander or grants the current agent libvirt access.

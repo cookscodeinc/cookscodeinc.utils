@@ -1,0 +1,13 @@
+#cloud-config
+users:
+  - name: fixture-admin
+    groups: []
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - {{ libvirt_guest_ssh_public_key | to_json }}
+ssh_pwauth: false
+disable_root: true
+package_update: false
+package_upgrade: false

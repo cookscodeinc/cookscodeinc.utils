@@ -255,6 +255,11 @@ def test_boot_sequence(fixture: Path, mode: str) -> None:
 
     with (
         patch.object(MOD, "boot_preflight") as preflight,
+        patch.object(
+            MOD, "seed_identity", return_value=MOD.SeedIdentity(1, 2, 0o600, "digest")
+        ),
+        patch.object(MOD.os, "fstat", return_value=SimpleNamespace(st_uid=0, st_gid=0)),
+        patch.object(MOD, "restore_stopped_seed", return_value=True) as restore,
         patch.object(MOD, "check_host"),
         patch.object(MOD, "virsh", side_effect=fake),
         patch.object(MOD, "observe_console", side_effect=observe),
@@ -264,11 +269,16 @@ def test_boot_sequence(fixture: Path, mode: str) -> None:
         if mode == "success":
             report = MOD.boot_test(NAME, IDENTITY, HOST, sha, limits)
             assert report["shutdown_verified"] is True
+            assert report["seed_ownership_restored"] is True
             assert report["worker_authorized"] is False
         else:
             with pytest.raises((ValueError, OSError)):
                 MOD.boot_test(NAME, IDENTITY, HOST, sha, limits)
         preflight.assert_called_once_with(NAME, IDENTITY, HOST, sha, 16)
+        if mode in ("success", "missing_console"):
+            restore.assert_called_once()
+        else:
+            restore.assert_not_called()
     assert calls == ([] if mode == "changed_xml" else ["observe", "shutdown"])
 
 
@@ -385,3 +395,99 @@ def test_worker_seed_is_bound_to_separate_approval(tmp_path: Path) -> None:
     for nonce in ("", "b" * 64):
         with pytest.raises(ValueError):
             MOD.verify_probe_seed(seed, nonce)
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "unchanged",
+        "runtime_owner",
+        "content_changed",
+        "replaced",
+        "hardlink",
+        "writable",
+        "other_owner",
+        "extra_file",
+    ],
+)
+def test_seed_restoration_retains_strict_storage_boundary(
+    fixture: Path, mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed = fixture / "seed.iso"
+    seed.chmod(0o644)
+    fd = os.open(seed, os.O_RDONLY | os.O_NOFOLLOW)
+    real_lstat = Path.lstat
+    real_fstat = os.fstat
+    # Simulate only ownership changes. Real descriptors, link counts, modes,
+    # inode identities and content are used in every test.
+    seed_owner = [0, 0]
+    chowns: list[tuple[int, int, int]] = []
+
+    def owned(info: Any, uid: int, gid: int) -> Any:
+        result = {
+            name: getattr(info, name)
+            for name in (
+                "st_mode",
+                "st_dev",
+                "st_ino",
+                "st_nlink",
+                "st_size",
+                "st_mtime_ns",
+                "st_ctime_ns",
+            )
+        }
+        return SimpleNamespace(**result, st_uid=uid, st_gid=gid)
+
+    def fake_fstat(descriptor: int) -> Any:
+        return owned(real_fstat(descriptor), *seed_owner)
+
+    def fake_lstat(path: Path, *args: Any, **kwargs: Any) -> Any:
+        info = real_lstat(path, *args, **kwargs)
+        uid, gid = seed_owner if path == seed else (0, 0)
+        if mode == "other_owner" and path == fixture / "disk.qcow2":
+            uid = 65534
+        return SimpleNamespace(
+            st_mode=info.st_mode,
+            st_uid=uid,
+            st_gid=gid,
+            st_nlink=info.st_nlink,
+            st_dev=info.st_dev,
+            st_ino=info.st_ino,
+        )
+
+    def fake_chown(descriptor: int, uid: int, gid: int) -> None:
+        assert descriptor == fd
+        chowns.append((descriptor, uid, gid))
+        seed_owner[:] = [uid, gid]
+
+    try:
+        monkeypatch.setattr(MOD.os, "fstat", fake_fstat)
+        monkeypatch.setattr(Path, "lstat", fake_lstat)
+        monkeypatch.setattr(MOD.os, "fchown", fake_chown)
+        before = MOD.seed_identity(fd)
+        if mode != "unchanged":
+            seed_owner[:] = [65534, 65534]
+        if mode == "content_changed":
+            seed.write_text("changed content")
+        elif mode == "replaced":
+            seed.unlink()
+            seed.write_text("synthetic")
+        elif mode == "hardlink":
+            os.link(seed, fixture.parent / "linked-seed")
+        elif mode == "writable":
+            seed.chmod(0o666)
+        elif mode == "extra_file":
+            (fixture / "unrelated").write_text("preserve")
+
+        if mode in ("unchanged", "runtime_owner"):
+            assert MOD.restore_stopped_seed(fixture, fd, before) is (
+                mode == "runtime_owner"
+            )
+            assert chowns == ([(fd, 0, 0)] if mode == "runtime_owner" else [])
+            assert MOD.seed_identity(fd) == before
+        else:
+            with pytest.raises(ValueError):
+                MOD.restore_stopped_seed(fixture, fd, before)
+            assert not chowns
+    finally:
+        os.close(fd)

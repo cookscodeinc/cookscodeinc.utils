@@ -7,11 +7,14 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import runpy
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -358,12 +361,15 @@ def test_worker_seed_only_contains_fixed_unprivileged_probe() -> None:
     environment.filters["b64encode"] = lambda value: base64.b64encode(
         value.encode()
     ).decode()
-    source = (ROLE / "files/worker_probe.py").read_text()
+    sources = {
+        "worker_probe.py": (ROLE / "files/worker_probe.py").read_text(),
+        "worker_probe_report.py": (ROLE / "files/worker_probe_report.py").read_text(),
+    }
 
     def lookup(plugin: str, path: str) -> str:
         assert plugin == "ansible.builtin.file"
-        assert Path(path) == ROLE / "files/worker_probe.py"
-        return source
+        assert Path(path).parent == ROLE / "files"
+        return sources[Path(path).name]
 
     template = environment.from_string(
         (ROLE / "templates/user-data.yml.j2").read_text()
@@ -376,23 +382,38 @@ def test_worker_seed_only_contains_fixed_unprivileged_probe() -> None:
     )
     config = yaml.safe_load(rendered)
     assert "# cookscodeinc-worker-probe: " + "a" * 64 in rendered
-    assert len(config["write_files"]) == 1
-    file = config["write_files"][0]
-    assert file["owner"] == "root:root"
-    assert file["permissions"] == "0444"
-    assert base64.b64decode(file["content"]).decode() == source
+    assert len(config["write_files"]) == 2
+    for file, name, mode, path in zip(
+        config["write_files"],
+        sources,
+        ("0444", "0400"),
+        (
+            "/usr/local/lib/cookscodeinc-worker-probe.py",
+            "/usr/local/lib/cookscodeinc-worker-probe-report.py",
+        ),
+        strict=True,
+    ):
+        assert file["owner"] == "root:root"
+        assert file["permissions"] == mode
+        assert file["path"] == path
+        assert base64.b64decode(file["content"]).decode() == sources[name]
     assert config["runcmd"] == [
         [
-            "/usr/sbin/runuser",
-            "-u",
-            "nobody",
-            "--",
             "/usr/bin/python3",
             "-I",
-            "/usr/local/lib/cookscodeinc-worker-probe.py",
+            "/usr/local/lib/cookscodeinc-worker-probe-report.py",
             "a" * 64,
         ]
     ]
+    ordinary = yaml.safe_load(
+        template.render(
+            libvirt_guest_ssh_public_key="ssh-ed25519 " + "A" * 68,
+            libvirt_guest_worker_probe_nonce="",
+            role_path=str(ROLE),
+            lookup=lookup,
+        )
+    )
+    assert "write_files" not in ordinary and "runcmd" not in ordinary
     assert config["package_update"] is False
     assert config["package_upgrade"] is False
 
@@ -425,3 +446,93 @@ def test_fixed_worker_probe_computation() -> None:
             pytest.raises(ValueError),
         ):
             probe(nonce)
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "success",
+        "invalid_nonce",
+        "nonroot",
+        "wrong_result",
+        "worker_failed",
+        "not_character",
+        "not_terminal",
+        "short_write",
+    ],
+)
+def test_fixed_worker_reporter_is_bounded(
+    mode: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+
+    module = runpy.run_path(str(ROLE / "files/worker_probe_report.py"))
+    nonce = "a" * 64
+    line = (
+        "COOKSCODEINC_WORKER_PROBE_V1 "
+        + nonce
+        + " "
+        + hashlib.sha256(("offline-worker-v1:" + nonce).encode()).hexdigest()
+        + "\n"
+    ).encode()
+    with (
+        patch("os.geteuid", return_value=1000 if mode == "nonroot" else 0),
+        patch(
+            "subprocess.run",
+            return_value=SimpleNamespace(
+                stdout=b"unexpected\n" if mode == "wrong_result" else line,
+            ),
+            side_effect=(
+                subprocess.CalledProcessError(1, "worker")
+                if mode == "worker_failed"
+                else None
+            ),
+        ) as run,
+        patch("os.open", return_value=19) as open_device,
+        patch(
+            "os.fstat",
+            return_value=SimpleNamespace(
+                st_mode=stat.S_IFREG if mode == "not_character" else stat.S_IFCHR,
+            ),
+        ),
+        patch("os.isatty", return_value=mode != "not_terminal"),
+        patch(
+            "os.write", return_value=1 if mode == "short_write" else len(line) + 1
+        ) as write,
+        patch("os.close") as close,
+    ):
+        if mode == "success":
+            module["report"](nonce)
+            write.assert_called_once_with(19, b"\n" + line)
+            assert capsys.readouterr().out == line.decode()
+        else:
+            with pytest.raises((ValueError, subprocess.CalledProcessError)):
+                module["report"]("bad" if mode == "invalid_nonce" else nonce)
+        if mode in ("invalid_nonce", "nonroot"):
+            run.assert_not_called()
+        else:
+            run.assert_called_once_with(
+                [
+                    "/usr/sbin/runuser",
+                    "-u",
+                    "nobody",
+                    "--",
+                    "/usr/bin/python3",
+                    "-I",
+                    "/usr/local/lib/cookscodeinc-worker-probe.py",
+                    nonce,
+                ],
+                check=True,
+                stdout=subprocess.PIPE,
+                timeout=15,
+                env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C"},
+            )
+        if mode in ("success", "not_character", "not_terminal", "short_write"):
+            open_device.assert_called_once_with(
+                "/dev/ttyS0", os.O_WRONLY | os.O_NOCTTY | os.O_NOFOLLOW | os.O_NONBLOCK
+            )
+            close.assert_called_once_with(19)
+        else:
+            open_device.assert_not_called()
+            close.assert_not_called()
+        if mode not in ("success", "short_write"):
+            write.assert_not_called()

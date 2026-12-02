@@ -347,6 +347,23 @@ def verify_probe_seed(path: Path, nonce: str) -> None:
     )
 
 
+class ConsoleObservation(NamedTuple):
+    cloud_init_finished: bool
+    serial_login_seen: bool
+    probe_seen: bool
+
+    @property
+    def ready(self) -> bool:
+        return all(self)
+
+    def summary(self) -> str:
+        return (
+            f"cloud_init_finished={self.cloud_init_finished}, "
+            f"serial_login_seen={self.serial_login_seen}, "
+            f"probe_seen={self.probe_seen}"
+        )
+
+
 class ConsoleEvidence:
     """Keep a bounded rolling buffer; never emit raw console text or send input."""
 
@@ -405,7 +422,9 @@ class ConsoleEvidence:
         return self.cloud_init and self.login and self.probe_seen
 
 
-def observe_console(identity: str, name: str, timeout: int, nonce: str = "") -> bool:
+def observe_console(
+    identity: str, name: str, timeout: int, nonce: str = ""
+) -> ConsoleObservation:
     master, slave = pty.openpty()
     child = None
     evidence = ConsoleEvidence(name, nonce)
@@ -435,7 +454,9 @@ def observe_console(identity: str, name: str, timeout: int, nonce: str = "") -> 
                 evidence.feed(data)
             elif child.poll() is not None:
                 break
-        return evidence.ready
+        return ConsoleObservation(
+            evidence.cloud_init, evidence.login, evidence.probe_seen
+        )
     finally:
         if slave >= 0:
             os.close(slave)
@@ -611,9 +632,8 @@ def boot_test(
         require(
             info.st_uid == 0 and info.st_gid == 0, "Require root-owned seed before boot"
         )
-        ready = False
         try:
-            ready = observe_console(identity, name, timeout, nonce)
+            observation = observe_console(identity, name, timeout, nonce)
         finally:
             stop_after_boot(identity, shutdown_timeout)
         check_host(host)
@@ -632,7 +652,11 @@ def boot_test(
             "Guest stopped without a verified normal shutdown reason",
         )
         restored = restore_stopped_seed(directory, fd, before)
-        require(ready, "Serial boot acceptance not established; fixture is stopped")
+        require(
+            observation.ready,
+            "Serial boot acceptance not established; fixture is stopped; "
+            + observation.summary(),
+        )
     finally:
         os.close(fd)
     return {

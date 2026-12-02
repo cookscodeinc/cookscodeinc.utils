@@ -18,7 +18,12 @@ write_files:
     permissions: "0444"
     encoding: "b64"
     content: {{ lookup("ansible.builtin.file", role_path + "/files/worker_probe.py") | b64encode | to_json }}
+  - path: /usr/local/lib/cookscodeinc-worker-probe-report.py
+    owner: "root:root"
+    permissions: "0400"
+    encoding: "b64"
+    content: {{ lookup("ansible.builtin.file", role_path + "/files/worker_probe_report.py") | b64encode | to_json }}
 runcmd:
-  - ["/usr/sbin/runuser", "-u", "nobody", "--", "/usr/bin/python3", "-I",
-     "/usr/local/lib/cookscodeinc-worker-probe.py", {{ libvirt_guest_worker_probe_nonce | to_json }}]
+  - ["/usr/bin/python3", "-I", "/usr/local/lib/cookscodeinc-worker-probe-report.py",
+     {{ libvirt_guest_worker_probe_nonce | to_json }}]
 {% endif %}

@@ -152,10 +152,16 @@ A fresh disconnected, define-only fixture may opt into the fixed probe with
 lowercase hexadecimal `libvirt_guest_worker_probe_nonce` (both disabled
 by default). Creation requires an empty lab; existing guests are not
 adopted or retired. The root-owned cloud-init seed installs the bundled
-read-only Python script and invokes it as the unprivileged nobody user.
-The script verifies the UID, GID, supplementary groups and loopback-only
+read-only Python worker and a fixed root-only reporter. The reporter runs
+the worker as the unprivileged nobody user without granting serial-device
+access. The worker verifies the UID, GID, supplementary groups and loopback-only
 interface inventory, then computes a fixed digest of the nonce. It takes
 no caller-supplied program, file path, shell command or credentials.
+The reporter checks successful exit and the exact result before emitting
+the line to cloud-init output and the fixed guest serial device. It opens
+only that terminal, without following links, and fails on a partial write.
+It never runs caller-provided code or modifies the serial device's access
+permissions.
 
 For the separate approved boot, pass the same nonce and approval in
 addition to the exact host and guest identities and ordinary boot
@@ -163,7 +169,9 @@ approval. The controller checks the prepared seed source, requires the
 exact run-specific serial result, normal cloud-init completion and login
 marker, and verifies graceful shutdown using the existing boot boundary.
 The report distinguishes fixed probe verification from authorization of
-general worker execution. Missing or stale evidence fails closed.
+general worker execution. Missing or stale evidence fails closed. A stopped-fixture timeout now
+reports individual cloud-init, login and probe evidence flags, without
+exposing raw console content.
 Never use an old run identity, rerun a failed fixture automatically,
 or treat this computation as proof of isolation against a malicious
 guest. No agent, provider or real project task is provisioned by it.

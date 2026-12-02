@@ -242,11 +242,11 @@ def test_boot_sequence(fixture: Path, mode: str) -> None:
             return xml + "changed" if mode == "changed_xml" else xml
         raise AssertionError(args)
 
-    def observe(*args: Any) -> bool:
+    def observe(*args: Any) -> Any:
         calls.append("observe")
         if mode == "console_error":
             raise OSError("console failed")
-        return mode != "missing_console"
+        return MOD.ConsoleObservation(True, mode != "missing_console", True)
 
     def stop(*args: Any) -> None:
         calls.append("shutdown")
@@ -272,8 +272,13 @@ def test_boot_sequence(fixture: Path, mode: str) -> None:
             assert report["seed_ownership_restored"] is True
             assert report["worker_authorized"] is False
         else:
-            with pytest.raises((ValueError, OSError)):
+            with pytest.raises((ValueError, OSError)) as error:
                 MOD.boot_test(NAME, IDENTITY, HOST, sha, limits)
+            if mode == "missing_console":
+                assert (
+                    "cloud_init_finished=True, serial_login_seen=False, probe_seen=True"
+                    in str(error.value)
+                )
         preflight.assert_called_once_with(NAME, IDENTITY, HOST, sha, 16)
         if mode in ("success", "missing_console"):
             restore.assert_called_once()
@@ -319,7 +324,7 @@ def test_console_transport_uses_pty_and_no_login(
         return original([sys.executable, str(executable), *args[1:]], **kwargs)
 
     monkeypatch.setattr(MOD.subprocess, "Popen", fake_command)
-    assert MOD.observe_console(IDENTITY, NAME, 5)
+    assert MOD.observe_console(IDENTITY, NAME, 5).ready
 
 
 @pytest.mark.parametrize(

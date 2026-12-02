@@ -36,3 +36,7 @@ argument_specs:
         default: true
         description: "Control tracking boolean flag forcing layer registry synchronization lookup sweeps
           to pull images down to local nodes during initialization cycles."
+      container_engine_podman_compose_executable:
+        type: "path"
+        default: "/usr/bin/podman-compose"
+        description: "Absolute path to the installed Podman Compose provider."

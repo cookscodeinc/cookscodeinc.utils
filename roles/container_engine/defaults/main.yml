@@ -17,3 +17,6 @@ container_engine_trigger_condition: true
 
 # Control handling choices during container update checks
 container_engine_pull_images: true
+
+# Absolute path to the installed Podman Compose provider on the target.
+container_engine_podman_compose_executable: "/usr/bin/podman-compose"

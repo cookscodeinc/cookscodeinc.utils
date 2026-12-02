@@ -4,7 +4,7 @@
 galaxy_info:
   author: "Jared W. Cook"
   description: >-
-    A generic utility role to safely add cross-platform repositories.
+    Manage application Compose stacks with Docker or Podman.
   company: "Cook's Code, Inc."
   license: "AGPL-3.0-or-later"
   min_ansible_version: ">=2.10"
@@ -38,4 +38,3 @@ dependencies: []
 collections:
   - community.general
   - community.docker
-  - containers.podman

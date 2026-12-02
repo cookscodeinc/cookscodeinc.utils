@@ -54,7 +54,7 @@
         import shutil
         import subprocess
         import sys
-        for tool in ("cloud-localds", "virt-xml-validate", "xmllint"):
+        for tool in ("cloud-localds", "virt-xml-validate", "xmllint", "isoinfo", "xorriso"):
             if shutil.which(tool) is None:
                 sys.exit("Missing offline definition tool: " + tool
                          + "; install the libvirt package role first")

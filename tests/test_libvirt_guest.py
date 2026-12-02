@@ -270,7 +270,8 @@ def test_networkless_definition_rejects_unreviewed_devices(
 
 
 @pytest.mark.parametrize(
-    "missing", ["cloud-localds", "virt-xml-validate", "xmllint", None]
+    "missing",
+    ["cloud-localds", "virt-xml-validate", "xmllint", "isoinfo", "xorriso", None],
 )
 def test_definition_tools_preflight(missing: str | None) -> None:
     tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())

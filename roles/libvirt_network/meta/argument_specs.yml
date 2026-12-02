@@ -33,3 +33,8 @@ argument_specs:
         type: "bool"
         default: false
         description: "Explicitly reuse an unchanged guard for a vacant fixture network."
+      libvirt_network_guard_scope:
+        type: "str"
+        default: "legacy"
+        description: "Use the legacy guard or a separate deterministic bridge-specific guard."
+        choices: ["legacy", "bridge"]

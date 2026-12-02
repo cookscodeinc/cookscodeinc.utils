@@ -14,14 +14,24 @@ This role abstracts container composition mechanics away from application roles.
 | **container_engine_platform_type** | str | The targeted underlying context engine preference tool metric selecting active processing daemon runtime environment layers downstream. <br> Choices: `docker`, `podman` | `"docker"` |
 | **container_engine_desired_state** | str | Deployment lifecycles baseline profile enforcement parameter managing creation hooks, container stack removal, or complete data purge actions. <br> Choices: `present`, `absent`, `teardown` | `"present"` |
 | **container_engine_trigger_condition** | bool | Metric gate tracking validation conditional criteria evaluated explicitly before triggering engine execution modifications on systems. | `true` |
+| `container_engine_podman_compose_executable` | path | Absolute path to the installed Podman Compose provider. | `/usr/bin/podman-compose` |
 | **container_engine_pull_images** | bool | Control tracking boolean flag forcing layer registry synchronization lookup sweeps to pull images down to local nodes during initialization cycles. | `true` |
 
 ## Requirements
 
-The following collections must be available in the execution environment to leverage their respective module runtimes:
+Docker uses the `community.docker` collection. Podman uses the installed
+`podman-compose` executable on the target host; no Podman Ansible collection
+is required by this role. Install the Compose provider using the target OS
+package manager before selecting Podman. The explicit executable prevents
+Podman from silently selecting another Compose provider.
 
-* `community.docker`
-* `containers.podman`
+For Podman, `present` runs an explicit pull only when requested, then starts
+the stack in detached mode. Without the explicit pull, the provider may
+still fetch missing images according to the Compose file and its policies.
+`absent` and `teardown` both stop the project without requesting image or
+volume removal. Missing Compose files make removal a no-op. Check mode
+never invokes mutating Compose commands. Commands are reported as changed
+when executed; Podman runtime idempotence is not inferred from text output.
 
 ## Usage Examples
 

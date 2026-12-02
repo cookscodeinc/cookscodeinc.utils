@@ -181,3 +181,12 @@ exposing raw console content.
 Never use an old run identity, rerun a failed fixture automatically,
 or treat this computation as proof of isolation against a malicious
 guest. No agent, provider or real project task is provisioned by it.
+
+## Network guard compatibility
+
+For a freshly prepared named network, the guest role validates the companion
+network role's same-run guard identity, using the legacy table by default
+or the exact deterministic bridge-specific table. It rejects other table
+names and verifies the live rules against the returned guard evidence.
+The network role's bridge scope is opt-in and does not change the permitted
+SSH-only policy or authorize untrusted workloads.

@@ -22,7 +22,11 @@ and registration are separate operations, gated on security acceptance.
 
 The diagram uses an example private subnet. Select an unused /28 and
 unique name, bridge and MAC through the role variables, not by reusing
-the example unconditionally.
+the example unconditionally. For a separate fixture, the opt-in bridge
+scope derives a distinct guard table from that bridge; the legacy table
+and existing network remain unchanged. The drawing illustrates the legacy
+scope. The role verifies the new table's exact policy before returning
+same-run evidence to the guest role.
 
 ## Security policy
 

@@ -1,10 +1,76 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Synchronize state requirements via Podman Compose
-  containers.podman.podman_compose:
-    project_src: "{{ container_engine_project_src }}"
-    state: "{{ 'absent' if (container_engine_desired_state
-              in ['absent', 'teardown']) else 'present' }}"
-    pull: "{{ true if (container_engine_desired_state == 'present'
-              and container_engine_pull_images | bool) else omit }}"
+- name: "Check for a Podman Compose project file"
+  ansible.builtin.stat:
+    path: "{{ container_engine_file.compose }}"
+  register: container_engine_podman_project
+
+- name: "Require a regular project file when deploying Podman"
+  ansible.builtin.assert:
+    that:
+      - container_engine_podman_project.stat.exists
+      - container_engine_podman_project.stat.isreg
+    fail_msg: "The Podman Compose project requires an existing compose.yml file."
+  when: container_engine_desired_state == "present"
+
+- name: "Manage the existing Podman Compose project"
+  when:
+    - container_engine_podman_project.stat.exists
+    - not ansible_check_mode
+  block:
+    - name: "Require an absolute Podman Compose executable path"
+      ansible.builtin.assert:
+        that:
+          - container_engine_podman_compose_executable is match("^/[^\n]+$")
+          - container_engine_podman_project.stat.isreg
+
+    - name: "Inspect the installed Podman Compose provider"
+      ansible.builtin.stat:
+        path: "{{ container_engine_podman_compose_executable }}"
+        follow: true
+      register: container_engine_podman_provider
+
+    - name: "Require the installed executable"
+      ansible.builtin.assert:
+        that:
+          - container_engine_podman_provider.stat.exists
+          - container_engine_podman_provider.stat.isreg
+          - container_engine_podman_provider.stat.executable
+        fail_msg: "Install the Podman Compose provider using the target OS package manager."
+
+    - name: "Pull Podman Compose images when explicitly requested"
+      ansible.builtin.command:
+        argv:
+          - "{{ container_engine_podman_compose_executable }}"
+          - "-f"
+          - "{{ container_engine_file.compose }}"
+          - "pull"
+        chdir: "{{ container_engine_directory.src }}"
+      changed_when: true
+      when:
+        - container_engine_desired_state == "present"
+        - container_engine_pull_images | bool
+
+    - name: "Start the Podman Compose project"
+      ansible.builtin.command:
+        argv:
+          - "{{ container_engine_podman_compose_executable }}"
+          - "-f"
+          - "{{ container_engine_file.compose }}"
+          - "up"
+          - "-d"
+        chdir: "{{ container_engine_directory.src }}"
+      changed_when: true
+      when: container_engine_desired_state == "present"
+
+    - name: "Stop the Podman Compose project without removing persistent data"
+      ansible.builtin.command:
+        argv:
+          - "{{ container_engine_podman_compose_executable }}"
+          - "-f"
+          - "{{ container_engine_file.compose }}"
+          - "down"
+        chdir: "{{ container_engine_directory.src }}"
+      changed_when: true
+      when: container_engine_desired_state in ["absent", "teardown"]

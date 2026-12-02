@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - "Validate release source archive links consistently and reject unsafe paths."

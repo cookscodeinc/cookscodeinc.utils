@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    libvirt_guest - Report the exact unprivileged worker result directly to
+    the guest serial device and expose bounded console evidence diagnostics.

@@ -123,7 +123,13 @@ UUID, empty network, disabled nested virtualization and matching CPU,
 memory and disk configuration. It inspects the stopped domain, reuses the
 definition validator, checks standalone disk capacity and format, rejects
 managed save state and rechecks the exact inactive XML immediately before
-starting. Use exclusive management of the lab. The boot state does not
+starting. Before launch it compares both Rock Ridge and Joliet views of the
+read-only NoCloud seed to the root-owned user-data and meta-data. The
+archive must contain only the expected regular files and cidata volume.
+ISO inspection uses a sealed bounded memory copy and an unprivileged
+child, with the existing Pkgs Libvirt tooling (isoinfo and xorriso).
+A mismatch stops before guest start. This verifies correspondence, not
+independent approval of arbitrary cloud-init source. Use exclusive management of the lab. The boot state does not
 start the guest without `libvirt_guest_boot_approved: true` and never starts
 in check mode. It does not recreate the disk, change the network or
 autostart policy, send serial input, log in, expose console contents or

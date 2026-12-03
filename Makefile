@@ -454,7 +454,7 @@ galaxy-import: ## Validate the local collection archive.
 # --------------------------------------------------
 galaxy-publish: ## Upload the collection to Ansible Galaxy.
 	$(AT)echo "Running 🚢 Publishing collection to Ansible Galaxy..."
-	$(AT)test -f "$(GALAXY_ARTIFACT)" && $(ANSIBLE_GALAXY) collection publish "$(GALAXY_ARTIFACT)"
+	$(AT)test -f "$(GALAXY_ARTIFACT)" && $(if $(strip $(GALAXY_PUBLISH_COMMAND)),$(ACTIVATE) && $(GALAXY_PUBLISH_COMMAND),$(ANSIBLE_GALAXY) collection publish) "$(GALAXY_ARTIFACT)"
 	$(AT)echo "✅ Publishing complete!"
 
 git-push: ## Distributed version control system for tracking changes in source code.
@@ -765,6 +765,10 @@ clean-tests:
 
 clean: clean-tests
 
+
+# Manual publication uses the normal Ansible environment. An operator may
+# select a private publishing adapter without committing workstation settings.
+GALAXY_PUBLISH_COMMAND ?=
 
 # Independent package preparation; existing manual Galaxy commands remain intact.
 .PHONY: package-galaxy release-plan release-prepare

@@ -1,0 +1,3 @@
+---
+minor_changes:
+  - "Pin publication and mirror dependencies with verified wheel hashes."

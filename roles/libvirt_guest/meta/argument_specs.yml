@@ -58,6 +58,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Expose hardware virtualization only for an explicitly selected trusted lab."
+      libvirt_guest_stop_on_reboot:
+        type: "bool"
+        default: false
+        description: "For ordinary connected creation, stop on guest reboot instead of restarting."
       libvirt_guest_state:
         type: "str"
         choices: ["present", "inspect", "teardown", "boot"]

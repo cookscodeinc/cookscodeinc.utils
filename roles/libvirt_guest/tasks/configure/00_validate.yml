@@ -9,6 +9,11 @@
       - libvirt_guest_ubuntu_version in ["22.04", "24.04"]
       - libvirt_guest_nested_virtualization is boolean
       - libvirt_guest_define_only is boolean
+      - libvirt_guest_stop_on_reboot is boolean
+      - >-
+        not libvirt_guest_stop_on_reboot
+        or (libvirt_guest_network | length > 0 and not libvirt_guest_define_only
+        and not libvirt_guest_nested_virtualization)
       - libvirt_guest_worker_probe_approved is boolean
       - >-
         libvirt_guest_worker_probe_nonce == ""

@@ -11,6 +11,11 @@
       - libvirt_network_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
       - libvirt_network_subnet is match("^[0-9.]+/28$")
       - libvirt_network_reuse_guard_approved is boolean
+      - libvirt_network_guard_scope in ["legacy", "bridge"]
+      - >-
+        libvirt_network_guard_table ==
+        ("cookscodeinc_agent_guard_" ~ (libvirt_network_bridge | replace("-", "_"))
+        if libvirt_network_guard_scope == "bridge" else "cookscodeinc_agent_guard")
 
 - name: "Check private subnet and all host network collisions"
   ansible.builtin.command:

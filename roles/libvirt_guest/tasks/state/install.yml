@@ -96,7 +96,11 @@
 
 - name: "Create guest without host mounts or forwarded devices"
   ansible.builtin.command:
-    argv:
+    argv: >-
+      {{ libvirt_guest_create_argv + (['--events', 'on_reboot=destroy']
+         if libvirt_guest_stop_on_reboot else []) }}
+  vars:
+    libvirt_guest_create_argv:
       - "virt-install"
       - "--connect"
       - "{{ libvirt_guest_uri }}"

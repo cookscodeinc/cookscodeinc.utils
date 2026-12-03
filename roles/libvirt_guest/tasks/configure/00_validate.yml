@@ -9,6 +9,11 @@
       - libvirt_guest_ubuntu_version in ["22.04", "24.04"]
       - libvirt_guest_nested_virtualization is boolean
       - libvirt_guest_define_only is boolean
+      - libvirt_guest_stop_on_reboot is boolean
+      - >-
+        not libvirt_guest_stop_on_reboot
+        or (libvirt_guest_network | length > 0 and not libvirt_guest_define_only
+        and not libvirt_guest_nested_virtualization)
       - libvirt_guest_worker_probe_approved is boolean
       - >-
         libvirt_guest_worker_probe_nonce == ""
@@ -54,7 +59,7 @@
         import shutil
         import subprocess
         import sys
-        for tool in ("cloud-localds", "virt-xml-validate", "xmllint"):
+        for tool in ("cloud-localds", "virt-xml-validate", "xmllint", "isoinfo", "xorriso"):
             if shutil.which(tool) is None:
                 sys.exit("Missing offline definition tool: " + tool
                          + "; install the libvirt package role first")
@@ -212,9 +217,26 @@
     fail_msg: "A named network must be freshly prepared by the dedicated network role in this play."
   when: libvirt_guest_network | length > 0
 
+- name: "Require the legacy or exact bridge-specific guard identity"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_verified.bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
+      - >-
+        libvirt_network_verified.guard_table | default("cookscodeinc_agent_guard") in
+        ["cookscodeinc_agent_guard",
+        "cookscodeinc_agent_guard_" ~ (libvirt_network_verified.bridge | replace("-", "_"))]
+    fail_msg: "Unexpected fixture guard identity."
+  when: libvirt_guest_network | length > 0
+
 - name: "Recheck the dedicated firewall guard before guest creation"
   ansible.builtin.command:
-    argv: ["nft", "-j", "list", "table", "inet", "cookscodeinc_agent_guard"]
+    argv:
+      - "nft"
+      - "-j"
+      - "list"
+      - "table"
+      - "inet"
+      - "{{ libvirt_network_verified.guard_table | default('cookscodeinc_agent_guard') }}"
   register: libvirt_guest_guard_live
   changed_when: false
   check_mode: false

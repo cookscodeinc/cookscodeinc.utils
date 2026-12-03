@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise retirement only with fake virsh and temporary storage."""
 
+import fcntl
 import hashlib
 import importlib.util
 import json
@@ -220,6 +221,7 @@ def test_boot_rejects_extra_devices(fixture: Path, extra: str) -> None:
         "console_error",
         "shutdown_error",
         "changed_xml",
+        "invalid_seed",
         "crash",
     ],
 )
@@ -260,11 +262,14 @@ def test_boot_sequence(fixture: Path, mode: str) -> None:
         ),
         patch.object(MOD.os, "fstat", return_value=SimpleNamespace(st_uid=0, st_gid=0)),
         patch.object(MOD, "restore_stopped_seed", return_value=True) as restore,
+        patch.object(MOD, "verify_seed_archive") as seed_verify,
         patch.object(MOD, "check_host"),
         patch.object(MOD, "virsh", side_effect=fake),
         patch.object(MOD, "observe_console", side_effect=observe),
         patch.object(MOD, "stop_after_boot", side_effect=stop),
     ):
+        if mode == "invalid_seed":
+            seed_verify.side_effect = ValueError("Seed content mismatch")
         limits = MOD.BootLimits(16, 300, 90)
         if mode == "success":
             report = MOD.boot_test(NAME, IDENTITY, HOST, sha, limits)
@@ -284,7 +289,9 @@ def test_boot_sequence(fixture: Path, mode: str) -> None:
             restore.assert_called_once()
         else:
             restore.assert_not_called()
-    assert calls == ([] if mode == "changed_xml" else ["observe", "shutdown"])
+    assert calls == (
+        [] if mode in {"changed_xml", "invalid_seed"} else ["observe", "shutdown"]
+    )
 
 
 def test_boot_action_is_opt_in() -> None:
@@ -496,3 +503,106 @@ def test_seed_restoration_retains_strict_storage_boundary(
             assert not chowns
     finally:
         os.close(fd)
+
+
+def test_sealed_seed_copy(tmp_path: Path) -> None:
+    source = tmp_path / "seed.iso"
+    source.write_bytes(b"reviewed archive bytes")
+    source.chmod(0o600)
+    fd = os.open(source, os.O_RDONLY)
+    try:
+        before = MOD.seed_identity(fd)
+        copied = MOD.sealed_seed_copy(fd, before)
+        try:
+            assert os.pread(copied, 1024, 0) == source.read_bytes()
+            assert fcntl.fcntl(copied, fcntl.F_GET_SEALS) == (
+                fcntl.F_SEAL_WRITE
+                | fcntl.F_SEAL_GROW
+                | fcntl.F_SEAL_SHRINK
+                | fcntl.F_SEAL_SEAL
+            )
+            with pytest.raises(OSError):
+                os.pwrite(copied, b"changed", 0)
+            with pytest.raises(OSError):
+                os.ftruncate(copied, 1)
+        finally:
+            os.close(copied)
+        source.write_bytes(b"changed archive bytes")
+        with pytest.raises(ValueError, match="Seed changed"):
+            MOD.sealed_seed_copy(fd, before)
+    finally:
+        os.close(fd)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    ["none", "extra_path", "duplicate_path", "wrong_content", "link", "wrong_volume"],
+)
+def test_seed_archive_views(failure: str) -> None:
+    fd = 42
+    user = b"#cloud-config\n"
+    meta = b"instance-id: fixture\n"
+
+    def output(argv: list[str], descriptor: int, limit: int) -> bytes:
+        assert descriptor == fd
+        assert f"/proc/self/fd/{fd}" in argv
+        if "-f" == argv[-1]:
+            return {
+                "extra_path": b"/user-data\n/meta-data\n/vendor-data\n",
+                "duplicate_path": b"/user-data\n/user-data\n/meta-data\n",
+            }.get(failure, b"/user-data\n/meta-data\n")
+        if "-x" in argv:
+            value = user if argv[-1] == "/user-data" else meta
+            assert limit == len(value)
+            return b"wrong" if failure == "wrong_content" else value
+        if "-type" in argv:
+            return (
+                b"'/meta-data'\n"
+                if failure == "link"
+                else b"'/user-data'\n'/meta-data'\n"
+            )
+        if "-find" in argv:
+            assert "-no_rc" in argv
+            return b"'/'\n'/user-data'\n'/meta-data'\n"
+        assert argv[-1] == "-d"
+        return b"Volume id: " + (
+            b"wrong\n" if failure == "wrong_volume" else b"cidata\n"
+        )
+
+    with patch.object(MOD, "seed_tool_output", side_effect=output) as probe:
+        if failure == "none":
+            MOD.verify_seed_views(fd, user, meta)
+            assert probe.call_count == 9
+        else:
+            with pytest.raises(ValueError):
+                MOD.verify_seed_views(fd, user, meta)
+
+
+def test_seed_inspector_requires_privilege_boundary() -> None:
+    with (
+        patch.object(MOD.os, "geteuid", return_value=65534),
+        patch.object(MOD.subprocess, "Popen") as process,
+    ):
+        with pytest.raises(ValueError, match="Require authorized seed preflight"):
+            MOD.seed_tool_output(["/usr/bin/isoinfo"], 42, 128)
+        process.assert_not_called()
+
+
+def test_seed_inspector_drops_identity_and_environment() -> None:
+    with (
+        patch.object(MOD.os, "geteuid", return_value=0),
+        patch.object(MOD.subprocess, "Popen") as process,
+        patch.object(MOD.select, "select", return_value=([1], [], [])),
+        patch.object(MOD.os, "read", side_effect=[b"cidata", b""]),
+    ):
+        child = process.return_value.__enter__.return_value
+        child.wait.return_value = 0
+        child.poll.return_value = 0
+        assert MOD.seed_tool_output(["/usr/bin/isoinfo"], 42, 128) == b"cidata"
+        kwargs = process.call_args.kwargs
+        assert kwargs["user"] == kwargs["group"] == 65534
+        assert kwargs["extra_groups"] == []
+        assert kwargs["pass_fds"] == (42,)
+        assert kwargs["env"] == {"PATH": "/usr/bin:/bin", "LC_ALL": "C"}
+        assert kwargs["cwd"] == "/"
+        assert kwargs["stderr"] == MOD.subprocess.DEVNULL

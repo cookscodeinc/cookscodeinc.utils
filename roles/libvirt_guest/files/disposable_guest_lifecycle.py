@@ -4,6 +4,7 @@
 
 import argparse
 import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -335,6 +336,10 @@ def boot_preflight(
 def verify_probe_seed(path: Path, nonce: str) -> None:
     with path.open("rb") as stream:
         data = stream.read(65537)
+    verify_probe_bytes(data, nonce)
+
+
+def verify_probe_bytes(data: bytes, nonce: str) -> None:
     require(len(data) <= 65536, "Unexpected seed source size")
     markers = re.findall(rb"(?m)^# cookscodeinc-worker-probe: ([0-9a-f]{64})$", data)
     require(
@@ -588,6 +593,201 @@ def restore_stopped_seed(directory: Path, fd: int, before: SeedIdentity) -> bool
     return changed
 
 
+def read_seed_source(path: Path) -> bytes:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        before = os.fstat(stream.fileno())
+        require(
+            stat.S_ISREG(before.st_mode)
+            and before.st_uid == 0
+            and before.st_gid == 0
+            and before.st_nlink == 1
+            and stat.S_IMODE(before.st_mode) == 0o600
+            and 0 < before.st_size <= 65536,
+            "Unsafe seed source",
+        )
+        data = stream.read(65537)
+        after = os.fstat(stream.fileno())
+        require(
+            (
+                before.st_dev,
+                before.st_ino,
+                before.st_size,
+                before.st_mtime_ns,
+                before.st_ctime_ns,
+            )
+            == (
+                after.st_dev,
+                after.st_ino,
+                after.st_size,
+                after.st_mtime_ns,
+                after.st_ctime_ns,
+            )
+            and len(data) == before.st_size,
+            "Seed source changed",
+        )
+        return data
+
+
+def sealed_seed_copy(fd: int, expected: SeedIdentity) -> int:
+    # External ISO parsers receive only a bounded immutable copy, never
+    # the root-owned file or access to the guest storage directory.
+    copy_fd = os.memfd_create("reviewed-seed", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+    try:
+        info = os.fstat(fd)
+        require(0 < info.st_size <= 16777216, "Unsafe seed size")
+        offset = 0
+        digest = hashlib.sha256()
+        while offset < info.st_size:
+            block = os.pread(fd, min(65536, info.st_size - offset), offset)
+            require(bool(block), "Truncated seed")
+            require(os.write(copy_fd, block) == len(block), "Incomplete seed copy")
+            digest.update(block)
+            offset += len(block)
+        require(
+            not os.pread(fd, 1, offset)
+            and digest.hexdigest() == expected.digest
+            and seed_identity(fd) == expected,
+            "Seed changed before inspection",
+        )
+        os.fchmod(copy_fd, 0o444)
+        seals = (
+            fcntl.F_SEAL_WRITE
+            | fcntl.F_SEAL_GROW
+            | fcntl.F_SEAL_SHRINK
+            | fcntl.F_SEAL_SEAL
+        )
+        fcntl.fcntl(copy_fd, fcntl.F_ADD_SEALS, seals)
+        require(
+            fcntl.fcntl(copy_fd, fcntl.F_GET_SEALS) == seals, "Seed copy not sealed"
+        )
+        return copy_fd
+    except BaseException:
+        os.close(copy_fd)
+        raise
+
+
+def seed_tool_output(argv: list[str], fd: int, limit: int) -> bytes:
+    # Fixed local tools; neither the ISO nor its source supplies arguments.
+    # Drop privileges before parsing any ISO content. No inherited environment.
+    require(os.geteuid() == 0, "Require authorized seed preflight")
+    deadline = time.monotonic() + 15
+    with subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        pass_fds=(fd,),
+        user=65534,
+        group=65534,
+        extra_groups=[],
+        cwd="/",
+        env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
+    ) as child:
+        assert child.stdout is not None
+        buf = bytearray()
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                require(remaining > 0, "Seed inspection timed out")
+                require(
+                    bool(select.select([child.stdout], [], [], remaining)[0]),
+                    "Seed inspection timed out",
+                )
+                block = os.read(child.stdout.fileno(), min(8192, limit + 1 - len(buf)))
+                if not block:
+                    break
+                buf.extend(block)
+                require(len(buf) <= limit, "Seed inspection output exceeds limit")
+            require(
+                child.wait(timeout=max(0.01, deadline - time.monotonic())) == 0,
+                "Seed inspection failed",
+            )
+            return bytes(buf)
+        except subprocess.TimeoutExpired:
+            raise ValueError("Seed inspection timed out") from None
+        finally:
+            if child.poll() is None:
+                child.kill()
+            child.wait()
+
+
+def exact_seed_paths(raw: bytes, expected: set[bytes]) -> None:
+    rows = raw.splitlines()
+    require(
+        len(rows) == len(expected) and set(rows) == expected, "Unexpected seed paths"
+    )
+
+
+def verify_seed_views(fd: int, user_data: bytes, meta_data: bytes) -> None:
+    source = f"/proc/self/fd/{fd}"
+    for view in ("-R", "-J"):
+        args = ["/usr/bin/isoinfo", view, "-i", source]
+        exact_seed_paths(
+            seed_tool_output([*args, "-f"], fd, 4096), {b"/user-data", b"/meta-data"}
+        )
+        for name, data in (("/user-data", user_data), ("/meta-data", meta_data)):
+            require(
+                seed_tool_output([*args, "-x", name], fd, len(data)) == data,
+                "Seed content mismatch",
+            )
+    args = [
+        "/usr/bin/xorriso",
+        "-no_rc",
+        "-abort_on",
+        "FAILURE",
+        "-return_with",
+        "SORRY",
+        "32",
+        "-indev",
+        source,
+        "-find",
+        "/",
+    ]
+    paths = {b"'/user-data'", b"'/meta-data'"}
+    exact_seed_paths(
+        seed_tool_output([*args, "-exec", "echo", "--"], fd, 4096), paths | {b"'/'"}
+    )
+    exact_seed_paths(
+        seed_tool_output([*args, "-type", "f", "-exec", "echo", "--"], fd, 4096), paths
+    )
+    volume = seed_tool_output(["/usr/bin/isoinfo", "-i", source, "-d"], fd, 8192)
+    labels = [
+        line.split(b":", 1)[1].strip()
+        for line in volume.splitlines()
+        if line.startswith(b"Volume id:")
+    ]
+    require(
+        len(labels) == 1 and labels[0].lower() == b"cidata", "Unexpected seed volume"
+    )
+
+
+def verify_seed_archive(
+    directory: Path, fd: int, before: SeedIdentity, nonce: str
+) -> None:
+    user_data = read_seed_source(directory / "user-data.yml")
+    meta_data = read_seed_source(directory / "meta-data.yml")
+    verify_probe_bytes(user_data, nonce)
+    copy_fd = sealed_seed_copy(fd, before)
+    try:
+        verify_seed_views(copy_fd, user_data, meta_data)
+    finally:
+        os.close(copy_fd)
+    info = (directory / "seed.iso").lstat()
+    require(
+        (info.st_dev, info.st_ino) == (before.device, before.inode)
+        and info.st_uid == 0
+        and info.st_gid == 0
+        and seed_identity(fd) == before,
+        "Seed changed before boot",
+    )
+    require(
+        read_seed_source(directory / "user-data.yml") == user_data
+        and read_seed_source(directory / "meta-data.yml") == meta_data,
+        "Seed source changed before boot",
+    )
+
+
 class BootLimits(NamedTuple):
     size: int
     timeout: int
@@ -631,6 +831,18 @@ def boot_test(
         info = os.fstat(fd)
         require(
             info.st_uid == 0 and info.st_gid == 0, "Require root-owned seed before boot"
+        )
+        verify_seed_archive(directory, fd, before, nonce)
+        check_host(host)
+        require(
+            virsh("list", "--all", "--uuid").split() == [identity]
+            and virsh("domstate", identity) == "shut off"
+            and not virsh("list", "--all", "--autostart", "--uuid")
+            and hashlib.sha256(
+                virsh("dumpxml", "--inactive", identity).encode()
+            ).hexdigest()
+            == reviewed,
+            "Fixture changed before boot",
         )
         try:
             observation = observe_console(identity, name, timeout, nonce)

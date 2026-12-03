@@ -30,6 +30,7 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_memory_mib` | `4096` | Memory allocation in MiB. |
 | `libvirt_guest_disk_gib` | `32` | Guest virtual disk size in GiB. |
 | `libvirt_guest_ubuntu_version` | `"24.04"` | Ubuntu LTS variant matching the verified image. |
+| `libvirt_guest_stop_on_reboot` | `false` | Stop an ordinary connected guest on reboot; no automatic restart. |
 | `libvirt_guest_nested_virtualization` | `false` | Trusted nested hypervisor lab only. |
 
 Provide a dedicated fixture public key, never the private key. The guest
@@ -123,7 +124,13 @@ UUID, empty network, disabled nested virtualization and matching CPU,
 memory and disk configuration. It inspects the stopped domain, reuses the
 definition validator, checks standalone disk capacity and format, rejects
 managed save state and rechecks the exact inactive XML immediately before
-starting. Use exclusive management of the lab. The boot state does not
+starting. Before launch it compares both Rock Ridge and Joliet views of the
+read-only NoCloud seed to the root-owned user-data and meta-data. The
+archive must contain only the expected regular files and cidata volume.
+ISO inspection uses a sealed bounded memory copy and an unprivileged
+child, with the existing Pkgs Libvirt tooling (isoinfo and xorriso).
+A mismatch stops before guest start. This verifies correspondence, not
+independent approval of arbitrary cloud-init source. Use exclusive management of the lab. The boot state does not
 start the guest without `libvirt_guest_boot_approved: true` and never starts
 in check mode. It does not recreate the disk, change the network or
 autostart policy, send serial input, log in, expose console contents or
@@ -175,3 +182,24 @@ exposing raw console content.
 Never use an old run identity, rerun a failed fixture automatically,
 or treat this computation as proof of isolation against a malicious
 guest. No agent, provider or real project task is provisioned by it.
+
+## Network guard compatibility
+
+For a freshly prepared named network, the guest role validates the companion
+network role's same-run guard identity, using the legacy table by default
+or the exact deterministic bridge-specific table. It rejects other table
+names and verifies the live rules against the returned guard evidence.
+The network role's bridge scope is opt-in and does not change the permitted
+SSH-only policy or authorize untrusted workloads.
+
+
+## Connected guest reboot policy
+
+For an ordinary connected fixture, set `libvirt_guest_stop_on_reboot: true`
+to request Libvirt's stop-on-reboot lifecycle action at creation. The
+default retains automatic guest reboot behavior. This opt-in is not
+available for the nested lab or the separate networkless definition path.
+The Libvirt action named `destroy` stops the virtual machine; it does not
+delete its disk. This variable does not alter existing guest definitions.
+It is not a substitute for independently verified firewall lifetime,
+disabled autostart, guarded start, or host restart containment.

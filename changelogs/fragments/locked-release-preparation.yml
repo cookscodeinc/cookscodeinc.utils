@@ -1,0 +1,2 @@
+minor_changes:
+  - "Pin collection release preparation tools and verify dependency wheel hashes."

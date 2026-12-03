@@ -2,4 +2,6 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 libvirt_network_uri: "qemu:///system"
-libvirt_network_guard_table: "cookscodeinc_agent_guard"
+libvirt_network_guard_table: >-
+  {{ "cookscodeinc_agent_guard_" ~ (libvirt_network_bridge | replace("-", "_"))
+  if libvirt_network_guard_scope == "bridge" else "cookscodeinc_agent_guard" }}

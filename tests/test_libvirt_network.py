@@ -21,6 +21,7 @@ def test_network_creation_is_opt_in() -> None:
     defaults = yaml.safe_load((NETWORK / "defaults/main.yml").read_text())
     assert defaults["libvirt_network_create_approved"] is False
     assert defaults["libvirt_network_reuse_guard_approved"] is False
+    assert defaults["libvirt_network_guard_scope"] == "legacy"
     main = yaml.safe_load((NETWORK / "tasks/main.yml").read_text())
     assert main[1]["when"] == [
         "libvirt_network_create_approved | bool",
@@ -139,6 +140,8 @@ def test_actual_os_alias_condition(version: str, output: str, expected: bool) ->
         ("guest-network", False),
         ("guest-mac", False),
         ("guard", False),
+        ("bridge-scope-existing-legacy", True),
+        ("bridge-scope-collision", False),
         ("reuse", True),
         ("reuse-missing", False),
         ("reuse-family", False),
@@ -215,7 +218,11 @@ def test_actual_collision_preflight(
                     [
                         {
                             "table": {
-                                "name": "cookscodeinc_agent_guard",
+                                "name": (
+                                    "cookscodeinc_agent_guard_virbr_agent"
+                                    if scenario == "bridge-scope-collision"
+                                    else "cookscodeinc_agent_guard"
+                                ),
                                 "family": (
                                     "ip" if scenario == "reuse-family" else "inet"
                                 ),
@@ -225,6 +232,8 @@ def test_actual_collision_preflight(
                     if scenario
                     in (
                         "guard",
+                        "bridge-scope-existing-legacy",
+                        "bridge-scope-collision",
                         "reuse",
                         "reuse-family",
                         "reuse-bridge",
@@ -251,7 +260,11 @@ def test_actual_collision_preflight(
             "virbr-agent",
             subnet,
             "52:54:00:ac:00:02",
-            "cookscodeinc_agent_guard",
+            (
+                "cookscodeinc_agent_guard_virbr_agent"
+                if scenario.startswith("bridge-scope")
+                else "cookscodeinc_agent_guard"
+            ),
             "true" if scenario.startswith("reuse") else "false",
         ],
     )
@@ -386,3 +399,90 @@ def test_actual_guard_listing_comparison(change: str) -> None:
         libvirt_network_existing_guard={"stdout_lines": actual.splitlines()},
         lookup=lambda *_: expected,
     ) is (change in ("none", "whitespace"))
+
+
+@pytest.mark.parametrize(
+    ("scope", "bridge", "expected"),
+    [
+        ("legacy", "virbr-agent", "cookscodeinc_agent_guard"),
+        ("bridge", "virbr-kube", "cookscodeinc_agent_guard_virbr_kube"),
+        ("bridge", "virbr-agent", "cookscodeinc_agent_guard_virbr_agent"),
+    ],
+)
+def test_guard_scope_identity(scope: str, bridge: str, expected: str) -> None:
+    values = yaml.safe_load((NETWORK / "vars/main.yml").read_text())
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    result = (
+        env.from_string(values["libvirt_network_guard_table"])
+        .render(
+            libvirt_network_guard_scope=scope,
+            libvirt_network_bridge=bridge,
+        )
+        .strip()
+    )
+    assert result == expected
+    creation = env.from_string((NETWORK / "templates/guard.nft.j2").read_text()).render(
+        libvirt_network_guard_table=result,
+        libvirt_network_bridge=bridge,
+        libvirt_network_addresses={"guest": "192.168.253.18", "host": "192.168.253.17"},
+    )
+    assert creation.splitlines()[0] == f"create table inet {expected}"
+    assert "flush" not in creation
+    assert f'forward iifname "{bridge}" drop' in creation
+    assert f'forward oifname "{bridge}" drop' in creation
+
+
+@pytest.mark.parametrize(
+    ("table", "expected"),
+    [
+        (None, True),
+        ("cookscodeinc_agent_guard", True),
+        ("cookscodeinc_agent_guard_virbr_kube", True),
+        ("cookscodeinc_agent_guard_virbr_agent", False),
+        ("unrelated", False),
+        ("cookscodeinc_agent_guard; flush ruleset", False),
+    ],
+)
+def test_guest_checks_exact_guard_identity(table: str | None, expected: bool) -> None:
+    tasks = yaml.safe_load((GUEST / "tasks/configure/00_validate.yml").read_text())
+    index = next(
+        i
+        for i, t in enumerate(tasks)
+        if t["name"] == "Require the legacy or exact bridge-specific guard identity"
+    )
+    task = tasks[index]
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    evidence = {"bridge": "virbr-kube"}
+    if table is not None:
+        evidence["guard_table"] = table
+    result = env.compile_expression(task["ansible.builtin.assert"]["that"][1])(
+        libvirt_network_verified=evidence
+    )
+    assert result is expected
+    assert tasks[index + 1]["ansible.builtin.command"]["argv"][-1] == (
+        "{{ libvirt_network_verified.guard_table | default('cookscodeinc_agent_guard') }}"
+    )
+
+
+def test_scoped_guard_verified_before_evidence() -> None:
+    tasks = yaml.safe_load((NETWORK / "tasks/state/install.yml").read_text())[1][
+        "block"
+    ]
+    index = next(
+        i
+        for i, t in enumerate(tasks)
+        if t["name"] == "Verify the exact new bridge-specific guard after creation"
+    )
+    assert tasks[index]["when"] == [
+        'libvirt_network_guard_scope == "bridge"',
+        "not libvirt_network_reuse_guard_approved",
+    ]
+    evidence = next(
+        i
+        for i, t in enumerate(tasks)
+        if t["name"] == "Expose same-run fixture network evidence"
+    )
+    assert index < evidence
+    assert tasks[evidence]["ansible.builtin.set_fact"]["libvirt_network_verified"][
+        "guard_table"
+    ] == ("{{ libvirt_network_guard_table }}")

@@ -20,6 +20,7 @@ from unittest.mock import patch
 import pytest
 import yaml
 from jinja2 import Environment, StrictUndefined
+from jinja2.nativetypes import NativeEnvironment
 
 ROLE = Path(__file__).resolve().parents[1] / "roles/libvirt_guest"
 
@@ -38,7 +39,7 @@ def test_guest_creation_is_opt_in() -> None:
 
 def test_guest_uses_explicit_network_and_no_host_devices() -> None:
     tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
-    argv = tasks[-1]["ansible.builtin.command"]["argv"]
+    argv = tasks[-1]["vars"]["libvirt_guest_create_argv"]
     assert argv[0] == "virt-install"
     assert "--cloud-init" in argv
     assert "--network" in argv
@@ -106,9 +107,9 @@ def test_explicit_cpu_policy(
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
     assert defaults["libvirt_guest_nested_virtualization"] is False
     assert defaults["libvirt_guest_ubuntu_version"] == "24.04"
-    argv = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())[-1][
-        "ansible.builtin.command"
-    ]["argv"]
+    argv = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())[-1]["vars"][
+        "libvirt_guest_create_argv"
+    ]
     assert argv[argv.index("--cpu") + 1] == "{{ libvirt_guest_cpu_policy.stdout }}"
 
 
@@ -270,7 +271,8 @@ def test_networkless_definition_rejects_unreviewed_devices(
 
 
 @pytest.mark.parametrize(
-    "missing", ["cloud-localds", "virt-xml-validate", "xmllint", None]
+    "missing",
+    ["cloud-localds", "virt-xml-validate", "xmllint", "isoinfo", "xorriso", None],
 )
 def test_definition_tools_preflight(missing: str | None) -> None:
     tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
@@ -536,3 +538,30 @@ def test_fixed_worker_reporter_is_bounded(
             close.assert_not_called()
         if mode not in ("success", "short_write"):
             write.assert_not_called()
+
+
+def test_connected_reboot_policy_is_explicit_and_opt_in() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())
+    option = specs["argument_specs"]["main"]["options"]["libvirt_guest_stop_on_reboot"]
+    assert defaults["libvirt_guest_stop_on_reboot"] is option["default"] is False
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    argv = tasks[-1]["vars"]["libvirt_guest_create_argv"]
+    expression = tasks[-1]["ansible.builtin.command"]["argv"]
+    template = NativeEnvironment(undefined=StrictUndefined).from_string(expression)
+    for stop, suffix in ((False, []), (True, ["--events", "on_reboot=destroy"])):
+        assert (
+            template.render(
+                libvirt_guest_create_argv=argv, libvirt_guest_stop_on_reboot=stop
+            )
+            == argv + suffix
+        )
+    validate = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    conditions = validate[0]["ansible.builtin.assert"]["that"]
+    assert "libvirt_guest_stop_on_reboot is boolean" in conditions
+    assert any(
+        "not libvirt_guest_stop_on_reboot" in condition
+        and "not libvirt_guest_nested_virtualization" in condition
+        and "not libvirt_guest_define_only" in condition
+        for condition in conditions
+    )

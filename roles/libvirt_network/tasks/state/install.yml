@@ -52,6 +52,12 @@
       ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
       when: libvirt_network_reuse_guard_approved
 
+    - name: "Verify the exact new bridge-specific guard after creation"
+      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+      when:
+        - libvirt_network_guard_scope == "bridge"
+        - not libvirt_network_reuse_guard_approved
+
     - name: "Read live firewall guard"
       ansible.builtin.command:
         argv: ["nft", "-j", "list", "table", "inet", "{{ libvirt_network_guard_table }}"]
@@ -71,6 +77,7 @@
           bridge: "{{ libvirt_network_bridge }}"
           mac: "{{ libvirt_network_mac }}"
           addresses: "{{ libvirt_network_addresses }}"
+          guard_table: "{{ libvirt_network_guard_table }}"
           guard: "{{ libvirt_network_guard_live.stdout | from_json }}"
           xml: "{{ libvirt_network_xml_live.stdout }}"
 

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Stop only the exact private socket and then its associated service"
+  ansible.builtin.systemd_service:
+    name: "{{ libvirt_ssh_transport_name }}.{{ item }}"
+    state: stopped
+  loop: ["socket", "service"]
+  become: true
+
+- name: "Read transport units after stop"
+  ansible.builtin.command:
+    argv: ["systemctl", "show", "--property=ActiveState", "--value", "{{ libvirt_ssh_transport_name }}.{{ item }}"]
+  loop: ["socket", "service"]
+  register: libvirt_ssh_transport_stop_state
+  changed_when: false
+
+- name: "Require the socket and service to be inactive"
+  ansible.builtin.assert:
+    that:
+      - item.stdout == "inactive"
+  loop: "{{ libvirt_ssh_transport_stop_state.results }}"

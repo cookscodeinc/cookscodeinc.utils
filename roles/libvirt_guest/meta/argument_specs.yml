@@ -64,9 +64,9 @@ argument_specs:
         description: "For ordinary connected creation, stop on guest reboot instead of restarting."
       libvirt_guest_state:
         type: "str"
-        choices: ["present", "inspect", "teardown", "boot"]
+        choices: ["present", "inspect", "teardown", "boot", "started", "stopped", "restarted"]
         default: "present"
-        description: "Create, inspect, retire or boot-test a stopped disposable guest."
+        description: "Create, inspect, retire, boot-test or manage the connected fixture."
       libvirt_guest_expected_uuid:
         type: "str"
         default: ""
@@ -99,3 +99,12 @@ argument_specs:
         type: "bool"
         default: false
         description: "Explicitly authorize preparation or observation of the fixed worker fixture."
+
+      libvirt_guest_connected_lifecycle_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval for an existing connected guest transition."
+      libvirt_guest_connected_transport_unit:
+        type: "str"
+        default: ""
+        description: "Existing restricted transport unit basename, without socket or service suffix."

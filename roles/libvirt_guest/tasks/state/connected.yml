@@ -1,0 +1,129 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require exact connected lifecycle scope and explicit approval"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_connected_lifecycle_approved is sameas true
+      - libvirt_guest_network == libvirt_network_name
+      - libvirt_guest_connected_transport_unit is match("^[a-z][a-z0-9-]{1,62}$")
+      - libvirt_guest_shutdown_timeout | int >= 15
+      - libvirt_guest_shutdown_timeout | int <= 180
+
+- name: "Require the enclosing root-held lock before connected lifecycle work"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/../libvirt_network/files/lifecycle_lock.py') }}"
+  changed_when: false
+  become: true
+  when: not ansible_check_mode
+
+- name: "Inspect the exact connected guest, stopped definition and disk"
+  ansible.builtin.include_tasks: "connected_probe.yml"
+
+- name: "Remember the registered guest and enrolled disk identities"
+  ansible.builtin.set_fact:
+    libvirt_guest_connected_before: "{{ libvirt_guest_connected_observed }}"
+
+- name: "Check network containment before a connected transition"
+  ansible.builtin.include_tasks: "connected_network.yml"
+  when: not ansible_check_mode
+
+- name: "Apply approved connected lifecycle transition"
+  when: not ansible_check_mode
+  block:
+    - name: "Read transport unit state before shutting down"
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - show
+          - --property=LoadState
+          - --property=ActiveState
+          - "{{ libvirt_guest_connected_transport_unit }}.{{ item }}"
+      loop: ["socket", "service"]
+      register: libvirt_guest_connected_transport_readback
+      changed_when: false
+      when: libvirt_guest_state in ["stopped", "restarted"] and libvirt_guest_connected_before.state == "running"
+
+    - name: "Require the enrolled socket and service to be stopped before shutdown"
+      ansible.builtin.assert:
+        that:
+          - "'LoadState=loaded' in item.stdout_lines"
+          - "'ActiveState=inactive' in item.stdout_lines"
+      loop: "{{ libvirt_guest_connected_transport_readback.results | default([]) }}"
+      when: not (item.skipped | default(false))
+
+    - name: "Request a bounded graceful shutdown of the exact guest"
+      ansible.builtin.command:
+        argv:
+          - "virsh"
+          - "-c"
+          - "{{ libvirt_guest_uri }}"
+          - "shutdown"
+          - "{{ libvirt_guest_expected_uuid }}"
+          - "--mode"
+          - "acpi"
+      changed_when: true
+      become: true
+      when: libvirt_guest_state in ["stopped", "restarted"] and libvirt_guest_connected_before.state == "running"
+
+    - name: "Wait for verified normal shutdown with no forced stop"
+      ansible.builtin.command:
+        argv:
+          - "virsh"
+          - "-r"
+          - "-c"
+          - "{{ libvirt_guest_uri }}"
+          - "domstate"
+          - "{{ libvirt_guest_expected_uuid }}"
+          - "--reason"
+      environment:
+        LC_ALL: C
+      register: libvirt_guest_connected_shutdown
+      changed_when: false
+      until: libvirt_guest_connected_shutdown.stdout | trim == "shut off (shutdown)"
+      retries: "{{ (libvirt_guest_shutdown_timeout | int) // 3 }}"
+      delay: 3
+      become: true
+      when: libvirt_guest_state in ["stopped", "restarted"] and libvirt_guest_connected_before.state == "running"
+
+    - name: "Verify exact stopped guest, disk and containment immediately before start"
+      when:
+        - libvirt_guest_state in ["started", "restarted"]
+        - libvirt_guest_connected_before.state == "shut off" or libvirt_guest_state == "restarted"
+      block:
+        - name: "Recheck the same guest, definition and disk"
+          ansible.builtin.include_tasks: "connected_probe.yml"
+
+        - name: "Require exact stopped guest and unchanged disk and definition"
+          ansible.builtin.assert:
+            that:
+              - libvirt_guest_connected_observed.state == "shut off"
+              - libvirt_guest_connected_observed.disk_id == libvirt_guest_connected_before.disk_id
+              - libvirt_guest_connected_observed.definition_sha256 == libvirt_guest_connected_before.definition_sha256
+
+        - name: "Recheck the exact network and guard before start"
+          ansible.builtin.include_tasks: "connected_network.yml"
+
+        - name: "Start only the existing exact approved guest"
+          ansible.builtin.command:
+            argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "start", "{{ libvirt_guest_expected_uuid }}"]
+          changed_when: true
+          become: true
+
+    - name: "Read back resulting domain and disk"
+      ansible.builtin.include_tasks: "connected_probe.yml"
+
+    - name: "Require requested state with the original enrolled disk and definition"
+      ansible.builtin.assert:
+        that:
+          - libvirt_guest_connected_observed.disk_id == libvirt_guest_connected_before.disk_id
+          - libvirt_guest_connected_observed.definition_sha256 == libvirt_guest_connected_before.definition_sha256
+          - libvirt_guest_connected_observed.state == ("shut off" if libvirt_guest_state == "stopped" else "running")
+
+    - name: "Verify the guard and attachment after the transition"
+      ansible.builtin.include_tasks: "connected_network.yml"

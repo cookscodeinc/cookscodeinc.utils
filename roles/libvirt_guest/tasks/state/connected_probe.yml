@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read the enrolled guest, saved definition and disk metadata"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/connected_lifecycle_probe.py') }}"
+      - "{{ libvirt_guest_name }}"
+      - "{{ libvirt_guest_expected_uuid }}"
+      - "{{ libvirt_guest_expected_host_uuid }}"
+      - "{{ libvirt_guest_network }}"
+      - "{{ libvirt_guest_disk_gib | string }}"
+  register: libvirt_guest_connected_probe
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Record bounded connected guest evidence"
+  ansible.builtin.set_fact:
+    libvirt_guest_connected_observed: "{{ libvirt_guest_connected_probe.stdout | from_json }}"

@@ -26,6 +26,7 @@ def test_network_creation_is_opt_in() -> None:
     assert main[1]["when"] == [
         "libvirt_network_create_approved | bool",
         "not ansible_check_mode",
+        'libvirt_network_state == "present"',
     ]
 
 

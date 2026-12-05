@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Reserve private recovery configuration directory"
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: agent-network-recovery-
+  register: libvirt_network_recovery_temp
+  become: true
+  changed_when: false
+
+- name: "Restore network with verified guard first"
+  become: true
+  block:
+    - name: "Render missing guard"
+      ansible.builtin.template:
+        src: guard.nft.j2
+        dest: "{{ libvirt_network_recovery_temp.path }}/guard.nft"
+        mode: "0600"
+      when: not libvirt_network_lifecycle.guard
+
+    - name: "Validate guard transaction"
+      ansible.builtin.command:
+        argv: ["nft", "--check", "--file", "{{ libvirt_network_recovery_temp.path }}/guard.nft"]
+      changed_when: false
+      when: not libvirt_network_lifecycle.guard
+
+    - name: "Install missing guard without replacing existing policy"
+      ansible.builtin.command:
+        argv: ["nft", "--file", "{{ libvirt_network_recovery_temp.path }}/guard.nft"]
+      changed_when: true
+      when: not libvirt_network_lifecycle.guard
+
+    - name: "Verify exact guard before restoring network"
+      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+
+    - name: "Render original network identity"
+      ansible.builtin.template:
+        src: network.xml.j2
+        dest: "{{ libvirt_network_recovery_temp.path }}/network.xml"
+        mode: "0600"
+      when: not libvirt_network_lifecycle.present
+
+    - name: "Restore transient network"
+      ansible.builtin.command:
+        argv:
+          - virsh
+          - -c
+          - "{{ libvirt_network_uri }}"
+          - net-create
+          - "{{ libvirt_network_recovery_temp.path }}/network.xml"
+      changed_when: true
+      when: not libvirt_network_lifecycle.present
+
+    - name: "Disable IPv6 on restored dedicated bridge"
+      ansible.builtin.command:
+        argv: ["sysctl", "-w", "net.ipv6.conf.{{ libvirt_network_bridge }}.disable_ipv6=1"]
+      changed_when: true
+      when: not libvirt_network_lifecycle.ipv6_disabled
+
+    - name: "Verify exact guard after restoration"
+      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+
+  always:
+    - name: "Remove only recovery configuration directory"
+      ansible.builtin.file:
+        path: "{{ libvirt_network_recovery_temp.path }}"
+        state: absent
+      changed_when: false

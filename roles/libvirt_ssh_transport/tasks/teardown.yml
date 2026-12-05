@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Refuse partial unit retirement or an orphaned private socket"
+  ansible.builtin.assert:
+    that:
+      - >-
+        libvirt_ssh_transport_installed_unit.results[0].stat.exists ==
+        libvirt_ssh_transport_installed_unit.results[1].stat.exists
+      - >-
+        libvirt_ssh_transport_installed_unit.results[0].stat.exists or
+        not libvirt_ssh_transport_socket_record.stat.exists
+
+- name: "Retire the deployed unit pair without changing guest or firewall"
+  when: libvirt_ssh_transport_installed_unit.results[0].stat.exists
+  block:
+    - name: "Disable and stop just the verified enrolled transport"
+      ansible.builtin.include_tasks: "stop.yml"
+
+    - name: "Recheck root-owned transport assets before removing only the unit files"
+      ansible.builtin.include_tasks: "preflight.yml"
+
+    - name: "Require the private socket to have been removed automatically on stop"
+      ansible.builtin.assert:
+        that:
+          - not libvirt_ssh_transport_socket_record.stat.exists
+
+    - name: "Remove only the explicitly retired exact unit pair"
+      ansible.builtin.file:
+        path: "/etc/systemd/system/{{ libvirt_ssh_transport_name }}.{{ item }}"
+        state: absent
+      loop: ["socket", "service"]
+      become: true
+
+    - name: "Reload systemd without modifying unrelated transport or boot policy"
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      become: true

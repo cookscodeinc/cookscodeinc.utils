@@ -11,7 +11,9 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `libvirt_guest_state` | `"present"` | Present, inspect, teardown or boot. |
+| `libvirt_guest_state` | `"present"` | Present, inspect, teardown or boot, started, stopped, restarted. |
+| `libvirt_guest_connected_lifecycle_approved` | bool | Explicit scope for connected start, stop or restart under the approved host transaction. | `false` |
+| `libvirt_guest_connected_transport_unit` | str | Existing restricted unit basename for socket and service shutdown checks. | `""` |
 | `libvirt_guest_expected_uuid` | `""` | Reviewed guest UUID for inspect, teardown or boot. |
 | `libvirt_guest_expected_host_uuid` | `""` | Reviewed isolated lab product UUID. |
 | `libvirt_guest_teardown_approved` | `false` | Explicitly authorize scoped retirement. |
@@ -203,3 +205,13 @@ The Libvirt action named `destroy` stops the virtual machine; it does not
 delete its disk. This variable does not alter existing guest definitions.
 It is not a substitute for independently verified firewall lifetime,
 disabled autostart, guarded start, or host restart containment.
+
+## Connected lifecycle
+
+Connected start, stop, and restart operate only on the existing enrolled guest.
+They require the enclosing host lock, exact Libvirt host, domain and transient
+network, and the original enrolled disk. Shutdown requires both the restricted
+transport socket and service to be inactive and uses only bounded graceful ACPI
+shutdown. This does not redefine the guest, regenerate SSH identity, recreate
+disks, or force stop. The existing bounded disconnected boot is unchanged.
+Validate the complete site transaction on a disposable fixture before recovery.

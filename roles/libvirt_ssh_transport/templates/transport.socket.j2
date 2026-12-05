@@ -1,0 +1,11 @@
+[Unit]
+Description=Private disposable Ansible test VM SSH transport
+[Socket]
+ListenStream={{ libvirt_ssh_transport_socket_path }}
+SocketUser=root
+SocketGroup={{ libvirt_ssh_transport_controller_user }}
+SocketMode=0660
+RemoveOnStop=true
+Backlog=16
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Inspect the exact enrolled network prior to preparing the private socket"
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.libvirt_network
+    tasks_from: state/probe.yml
+
+- name: "Require verified scope and running enrolled guest before installing unit files"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_lifecycle.present
+      - libvirt_network_lifecycle.running
+      - libvirt_network_lifecycle.guard
+      - libvirt_network_lifecycle.ipv6_disabled
+      - libvirt_network_lifecycle.addresses.guest == libvirt_ssh_transport_guest_address
+
+- name: "Prepare only missing static unit files"
+  when: libvirt_ssh_transport_installed_unit.results | selectattr("stat.exists", "equalto", false) | list | length > 0
+  become: true
+  block:
+    - name: "Reserve private unit validation directory"
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: cookscodeinc-libvirt-transport-
+      register: libvirt_ssh_transport_unit_stage
+      changed_when: false
+
+    - name: "Render both units for exact verification before installation"
+      ansible.builtin.template:
+        src: "transport.{{ item }}.j2"
+        dest: "{{ libvirt_ssh_transport_unit_stage.path }}/{{ libvirt_ssh_transport_name }}.{{ item }}"
+        mode: "0600"
+      loop: ["socket", "service"]
+
+    - name: "Validate syntax and ordering of the rendered systemd pair"
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/systemd-analyze
+          - verify
+          - "{{ libvirt_ssh_transport_unit_stage.path }}/{{ libvirt_ssh_transport_name }}.socket"
+          - "{{ libvirt_ssh_transport_unit_stage.path }}/{{ libvirt_ssh_transport_name }}.service"
+      changed_when: false
+
+    - name: "Install only a missing verified unit without replacing any existing unit"
+      ansible.builtin.template:
+        src: "transport.{{ item.item.suffix }}.j2"
+        dest: "/etc/systemd/system/{{ libvirt_ssh_transport_name }}.{{ item.item.suffix }}"
+        owner: root
+        group: root
+        mode: "0644"
+        force: false
+      loop: "{{ libvirt_ssh_transport_installed_unit.results }}"
+      loop_control:
+        label: "{{ item.item.suffix }}"
+      when: not item.stat.exists
+
+    - name: "Reload systemd without starting or enabling either unit"
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+  always:
+    - name: "Remove only the temporary render directory"
+      ansible.builtin.file:
+        path: "{{ libvirt_ssh_transport_unit_stage.path }}"
+        state: absent
+      when: libvirt_ssh_transport_unit_stage.path is defined
+      changed_when: false
+
+- name: "Require the complete installed unit pair without activation"
+  ansible.builtin.include_tasks: "preflight.yml"
+  vars:
+    libvirt_ssh_transport_verify_installed: true

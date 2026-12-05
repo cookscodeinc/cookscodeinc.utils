@@ -1,0 +1,22 @@
+[Unit]
+Description=SSH transport restricted to the verified disposable VM
+Requires={{ libvirt_ssh_transport_name }}.socket
+After={{ libvirt_ssh_transport_name }}.socket
+[Service]
+ExecStart=/lib/systemd/systemd-socket-proxyd {{ libvirt_ssh_transport_guest_address }}:22
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=
+IPAddressDeny=any
+IPAddressAllow={{ libvirt_ssh_transport_guest_address }}/32
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+TasksMax=32
+MemoryMax=64M

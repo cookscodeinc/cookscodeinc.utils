@@ -38,3 +38,36 @@ argument_specs:
         default: "legacy"
         description: "Use the legacy guard or a separate deterministic bridge-specific guard."
         choices: ["legacy", "bridge"]
+      libvirt_network_state:
+        type: "str"
+        default: "present"
+        description: "Network lifecycle operation."
+        choices: ["present", "inspect", "started", "stopped", "recover", "teardown"]
+      libvirt_network_expected_uuid:
+        type: "str"
+        default: ""
+        description: "Exact existing network UUID."
+      libvirt_network_expected_host_uuid:
+        type: "str"
+        default: ""
+        description: "Exact Libvirt host UUID."
+      libvirt_network_expected_guest_uuid:
+        type: "str"
+        default: ""
+        description: "Exact authorized guest UUID."
+      libvirt_network_recover_approved:
+        type: "bool"
+        default: false
+        description: "Explicit authorization for recover."
+      libvirt_network_start_approved:
+        type: "bool"
+        default: false
+        description: "Explicit authorization for start."
+      libvirt_network_stop_approved:
+        type: "bool"
+        default: false
+        description: "Explicit authorization for stop."
+      libvirt_network_teardown_approved:
+        type: "bool"
+        default: false
+        description: "Explicit authorization for teardown."

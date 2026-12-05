@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Probe exact existing fixture identity"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/lifecycle_probe.py') }}"
+      - "{{ libvirt_network_name }}"
+      - "{{ libvirt_network_bridge }}"
+      - "{{ libvirt_network_subnet }}"
+      - "{{ libvirt_network_mac }}"
+      - "{{ libvirt_network_expected_uuid }}"
+      - "{{ libvirt_network_expected_host_uuid }}"
+      - "{{ libvirt_network_expected_guest_uuid }}"
+      - "{{ libvirt_network_guard_table }}"
+  register: libvirt_network_lifecycle_probe
+  changed_when: false
+  check_mode: false
+  become: true
+  environment:
+    LC_ALL: C
+
+- name: "Record lifecycle evidence"
+  ansible.builtin.set_fact:
+    libvirt_network_lifecycle: "{{ libvirt_network_lifecycle_probe.stdout | from_json }}"
+    libvirt_network_addresses: "{{ (libvirt_network_lifecycle_probe.stdout | from_json).addresses }}"
+
+- name: "Verify retained guard"
+  ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+  when: libvirt_network_lifecycle.guard

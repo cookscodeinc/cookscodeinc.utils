@@ -9,3 +9,11 @@ libvirt_network_subnet: ""
 libvirt_network_mac: "52:54:00:ac:00:02"
 libvirt_network_reuse_guard_approved: false
 libvirt_network_guard_scope: "legacy"
+libvirt_network_state: "present"
+libvirt_network_expected_uuid: ""
+libvirt_network_expected_host_uuid: ""
+libvirt_network_expected_guest_uuid: ""
+libvirt_network_recover_approved: false
+libvirt_network_start_approved: false
+libvirt_network_stop_approved: false
+libvirt_network_teardown_approved: false

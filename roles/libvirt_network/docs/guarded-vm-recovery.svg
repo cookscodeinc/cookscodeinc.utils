@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="500" viewBox="0 0 960 500" role="img" aria-labelledby="title description">
+  <title id="title">Guarded VM recovery sequence</title>
+  <desc id="description">The owner takes two locks, verifies enrolled identities, restores the firewall first, recreates the original network, starts the existing guest, and proves restricted SSH. Failure stops the transport and retains the guest disk and firewall.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#374151"/></marker></defs>
+  <rect width="960" height="500" rx="20" fill="#f8fafc"/>
+  <g font-family="system-ui,sans-serif" fill="#111827">
+    <text x="42" y="52" font-size="28" font-weight="700">Guarded VM recovery</text>
+    <text x="42" y="79" font-size="16">One Ansible transaction, with the existing guest and disk preserved</text>
+    <g fill="#dbeafe" stroke="#2563eb" stroke-width="1.5">
+      <rect x="42" y="120" width="255" height="80" rx="10"/>
+      <rect x="352" y="120" width="255" height="80" rx="10"/>
+      <rect x="662" y="120" width="255" height="80" rx="10"/>
+    </g>
+    <g fill="#dcfce7" stroke="#15803d" stroke-width="1.5">
+      <rect x="42" y="251" width="255" height="80" rx="10"/>
+      <rect x="352" y="251" width="255" height="80" rx="10"/>
+      <rect x="662" y="251" width="255" height="80" rx="10"/>
+    </g>
+    <g fill="none" stroke="#374151" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M 300 160 H 347"/>
+      <path d="M 610 160 H 657"/>
+      <path d="M 789 204 V 227 H 170 V 246"/>
+      <path d="M 300 290 H 347"/>
+      <path d="M 610 290 H 657"/>
+    </g>
+    <g font-size="18" font-weight="650">
+      <text x="58" y="151">1  Reserve the fixture</text>
+      <text x="368" y="151">2  Verify identity</text>
+      <text x="678" y="151">3  Restore containment</text>
+      <text x="58" y="283">4  Boot existing guest</text>
+      <text x="368" y="283">5  Prove enrolled SSH</text>
+      <text x="678" y="283">6  Verify and release</text>
+    </g>
+    <g font-size="14" fill="#374151">
+      <text x="58" y="175">Shared reservation and host lock</text>
+      <text x="368" y="175">Host, guest, disk and unit hashes</text>
+      <text x="678" y="175">Guard first, then original network</text>
+      <text x="58" y="307">Exact UUID; no guest recreation</text>
+      <text x="368" y="307">Fixed TCP 22 and pinned identity</text>
+      <text x="678" y="307">Recheck guard; record result</text>
+    </g>
+    <rect x="42" y="389" width="875" height="62" rx="9" fill="#fee2e2" stroke="#b91c1c" stroke-width="1.5"/>
+    <text x="60" y="415" font-size="16" font-weight="700" fill="#991b1b">If a gate fails</text>
+    <text x="60" y="437" font-size="15">Stop verified transport; retain the firewall, domain and disk. No forced shutdown or blind retry.</text>
+  </g>
+</svg>

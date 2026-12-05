@@ -1,0 +1,114 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read the current Libvirt host identity"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - -c
+      - |
+        import subprocess
+        import xml.etree.ElementTree as ET
+        data = subprocess.check_output(["virsh", "-r", "-c", "qemu:///system", "capabilities"], timeout=15)
+        print(ET.fromstring(data).findtext("host/uuid"))
+  changed_when: false
+  check_mode: false
+  become: true
+  register: libvirt_ssh_transport_host_probe
+
+- name: "Require the actual enrolled Libvirt host"
+  ansible.builtin.assert:
+    that:
+      - libvirt_ssh_transport_host_probe.stdout == libvirt_ssh_transport_expected_host_uuid
+
+- name: "Read the enrolled controller user and primary group"
+  ansible.builtin.command:
+    argv: ["id", "{{ item }}", "{{ libvirt_ssh_transport_controller_user }}"]
+  loop: ["-u", "-g"]
+  register: libvirt_ssh_transport_controller_identity
+  changed_when: false
+  check_mode: false
+
+- name: "Require the enrolled controller numerical identity"
+  ansible.builtin.assert:
+    that:
+      - libvirt_ssh_transport_controller_identity.results[0].stdout == (libvirt_ssh_transport_controller_uid | string)
+      - libvirt_ssh_transport_controller_identity.results[1].stdout == (libvirt_ssh_transport_controller_gid | string)
+
+- name: "Inspect installed unit ownership and bytes"
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ libvirt_ssh_transport_name }}.{{ item.suffix }}"
+    follow: false
+    checksum_algorithm: sha256
+  loop:
+    - {suffix: socket, sha256: "{{ libvirt_ssh_transport_socket_sha256 }}"}
+    - {suffix: service, sha256: "{{ libvirt_ssh_transport_service_sha256 }}"}
+  register: libvirt_ssh_transport_installed_unit
+  become: true
+
+- name: "Require exact original root-owned unit files"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (not item.stat.exists and libvirt_ssh_transport_state in ["present", "teardown"]
+        and not (libvirt_ssh_transport_verify_installed | default(false)))
+        or (item.stat.isreg | default(false) and item.stat.uid == 0 and item.stat.gid == 0
+        and item.stat.mode == "0644" and item.stat.checksum == item.item.sha256)
+  loop: "{{ libvirt_ssh_transport_installed_unit.results }}"
+  loop_control:
+    label: "{{ item.item.suffix }}"
+
+- name: "Read effective unit paths, overrides and enablement"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - --all
+      - --property=LoadState
+      - --property=FragmentPath
+      - --property=DropInPaths
+      - --property=UnitFileState
+      - "{{ libvirt_ssh_transport_name }}.{{ item }}"
+  loop: ["socket", "service"]
+  register: libvirt_ssh_transport_effective_unit
+  failed_when: >-
+    libvirt_ssh_transport_effective_unit.rc != 0 and
+    "LoadState=not-found" not in libvirt_ssh_transport_effective_unit.stdout_lines
+  changed_when: false
+  check_mode: false
+
+- name: "Reject altered effective units or unexpected socket boot policy"
+  ansible.builtin.assert:
+    that:
+      - >-
+        ((not libvirt_ssh_transport_installed_unit.results[unit_index].stat.exists)
+        and libvirt_ssh_transport_state in ["present", "teardown"]
+        and ('LoadState=not-found' in item.stdout_lines)
+        and ('FragmentPath=' in item.stdout_lines) and ('DropInPaths=' in item.stdout_lines))
+        or ((libvirt_ssh_transport_installed_unit.results[unit_index].stat.exists)
+        and ('FragmentPath=/etc/systemd/system/' ~ libvirt_ssh_transport_name ~ '.' ~ item.item in item.stdout_lines)
+        and ('DropInPaths=' in item.stdout_lines)
+        and (item.item != 'socket' or 'UnitFileState=disabled' in item.stdout_lines))
+  loop: "{{ libvirt_ssh_transport_effective_unit.results }}"
+  loop_control:
+    index_var: unit_index
+    label: "{{ item.item }}"
+
+- name: "Read the exact private socket path"
+  ansible.builtin.stat:
+    path: "{{ libvirt_ssh_transport_socket_path }}"
+    follow: false
+  register: libvirt_ssh_transport_socket_record
+  become: true
+
+- name: "Reject an unexpected object at the socket path"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not libvirt_ssh_transport_socket_record.stat.exists or
+        (libvirt_ssh_transport_socket_record.stat.issock | default(false)
+        and libvirt_ssh_transport_socket_record.stat.uid == 0
+        and libvirt_ssh_transport_socket_record.stat.gid == libvirt_ssh_transport_controller_gid
+        and libvirt_ssh_transport_socket_record.stat.mode == "0660")

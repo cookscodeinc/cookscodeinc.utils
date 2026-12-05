@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+libvirt_ssh_transport_state: "inspect"
+libvirt_ssh_transport_name: ""
+libvirt_ssh_transport_socket_path: ""
+libvirt_ssh_transport_controller_user: ""
+libvirt_ssh_transport_controller_uid: -1
+libvirt_ssh_transport_controller_gid: -1
+libvirt_ssh_transport_guest_address: ""
+libvirt_ssh_transport_expected_host_uuid: ""
+libvirt_ssh_transport_expected_guest_uuid: ""
+libvirt_ssh_transport_expected_network_uuid: ""
+libvirt_ssh_transport_socket_sha256: ""
+libvirt_ssh_transport_service_sha256: ""
+libvirt_ssh_transport_enrolled_identity_file: ""
+libvirt_ssh_transport_enrolled_known_hosts: ""
+libvirt_ssh_transport_enrolled_guest_user: ""
+libvirt_ssh_transport_lifecycle_approved: false
+libvirt_ssh_transport_configuration_approved: false
+libvirt_ssh_transport_teardown_approved: false

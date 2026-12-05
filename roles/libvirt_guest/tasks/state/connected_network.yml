@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Use the reusable independent network and firewall readback"
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.libvirt_network
+    tasks_from: state/probe.yml
+  vars:
+    libvirt_network_expected_guest_uuid: "{{ libvirt_guest_expected_uuid }}"
+    libvirt_network_expected_host_uuid: "{{ libvirt_guest_expected_host_uuid }}"
+
+- name: "Require verified network, exact firewall and disabled IPv6"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_lifecycle.present
+      - libvirt_network_lifecycle.guard
+      - libvirt_network_lifecycle.ipv6_disabled

@@ -21,3 +21,7 @@
 - name: "Validate and optionally boot-test the exact stopped guest"
   ansible.builtin.include_tasks: "state/boot.yml"
   when: libvirt_guest_state == "boot"
+
+- name: "Manage the existing connected guest under the approved host transaction"
+  ansible.builtin.include_tasks: "state/connected.yml"
+  when: libvirt_guest_state in ["started", "stopped", "restarted"]

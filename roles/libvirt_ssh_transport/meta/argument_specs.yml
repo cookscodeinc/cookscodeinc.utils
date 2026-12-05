@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: Inspect and operate an existing restricted Libvirt SSH transport.
+    options:
+      libvirt_ssh_transport_state:
+        type: str
+        default: "inspect"
+        description: "Inspect or transition an existing restricted transport."
+        choices: ["present", "inspect", "started", "stopped", "recover", "teardown"]
+      libvirt_ssh_transport_name:
+        type: str
+        default: ""
+        description: "Existing unit basename without its suffix."
+      libvirt_ssh_transport_socket_path:
+        type: str
+        default: ""
+        description: "Existing private socket path."
+      libvirt_ssh_transport_controller_user:
+        type: str
+        default: ""
+        description: "Existing enrolled controller account."
+      libvirt_ssh_transport_controller_uid:
+        type: int
+        default: -1
+        description: "Exact controller numeric UID."
+      libvirt_ssh_transport_controller_gid:
+        type: int
+        default: -1
+        description: "Exact controller numeric GID."
+      libvirt_ssh_transport_guest_address:
+        type: str
+        default: ""
+        description: "Exact guest IPv4 address with fixed TCP destination port 22."
+      libvirt_ssh_transport_expected_host_uuid:
+        type: str
+        default: ""
+        description: "Recorded Libvirt host UUID."
+      libvirt_ssh_transport_expected_guest_uuid:
+        type: str
+        default: ""
+        description: "Recorded Libvirt guest UUID."
+      libvirt_ssh_transport_expected_network_uuid:
+        type: str
+        default: ""
+        description: "Recorded transient Libvirt network UUID."
+      libvirt_ssh_transport_socket_sha256:
+        type: str
+        default: ""
+        description: "SHA256 of the reviewed installed socket unit."
+      libvirt_ssh_transport_service_sha256:
+        type: str
+        default: ""
+        description: "SHA256 of the reviewed installed service unit."
+      libvirt_ssh_transport_enrolled_identity_file:
+        type: str
+        default: ""
+        description: "Path to the existing agent SSH identity; never read into Ansible."
+      libvirt_ssh_transport_enrolled_known_hosts:
+        type: str
+        default: ""
+        description: "Existing pinned SSH known hosts file."
+      libvirt_ssh_transport_enrolled_guest_user:
+        type: str
+        default: ""
+        description: "Existing restricted guest account."
+      libvirt_ssh_transport_lifecycle_approved:
+        type: bool
+        default: false
+        description: "Explicit approval of an existing transport lifecycle transition."
+      libvirt_ssh_transport_configuration_approved:
+        type: bool
+        default: false
+        description: Authorize installing only missing, exact restricted transport unit files.
+      libvirt_ssh_transport_teardown_approved:
+        type: bool
+        default: false
+        description: Separately authorize retiring only the exact existing restricted transport.

@@ -3,9 +3,15 @@
 ---
 - name: "Validate dedicated network inputs and host collisions"
   ansible.builtin.include_tasks: "configure/00_validate.yml"
+  when: libvirt_network_state == "present"
 
 - name: "Create the approved temporary network"
   ansible.builtin.include_tasks: "state/install.yml"
   when:
     - libvirt_network_create_approved | bool
     - not ansible_check_mode
+    - libvirt_network_state == "present"
+
+- name: "Inspect or reconcile an existing fixture network"
+  ansible.builtin.include_tasks: "state/lifecycle.yml"
+  when: libvirt_network_state != "present"

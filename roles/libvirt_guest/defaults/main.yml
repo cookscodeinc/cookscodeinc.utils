@@ -26,3 +26,5 @@ libvirt_guest_shutdown_timeout: 90
 # Optional first-boot fixture computation; never an arbitrary workload.
 libvirt_guest_worker_probe_nonce: ""
 libvirt_guest_worker_probe_approved: false
+libvirt_guest_connected_lifecycle_approved: false
+libvirt_guest_connected_transport_unit: ""

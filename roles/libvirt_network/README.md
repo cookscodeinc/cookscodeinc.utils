@@ -34,6 +34,10 @@ for role boundaries, traffic policy, validation and failure recovery.
 | `libvirt_network_start_approved` | bool | Explicit approval for network start. | `false` |
 | `libvirt_network_stop_approved` | bool | Explicit approval for network stop. | `false` |
 | `libvirt_network_teardown_approved` | bool | Separate explicit approval for transient network teardown. | `false` |
+| `libvirt_network_persistent` | bool | Treat the fixture as persistent: a defined, autostarted network whose guard is reloaded from `/etc` before libvirt at boot. | `false` |
+| `libvirt_network_persist_approved` | bool | Explicit approval for `libvirt_network_state: persist`. | `false` |
+| `libvirt_network_guest_autostart` | bool | During persist, also set the guest to autostart. | `false` |
+| `libvirt_network_guard_extra_comments` | list | Comments of reviewed tagged accept rules (for example a relay) excluded from the exact base-guard comparison. | `[]` |
 
 Read-only preflight is the default. Creation requires explicit approval
 and a currently unused private /28, name, bridge, and MAC address.
@@ -90,3 +94,15 @@ host transaction holding the exclusive lifecycle lock; the role checks the
 actual process ancestry before inspecting or changing the fixture. Use only
 the reviewed site entrypoint once it has passed runtime acceptance. Check
 mode performs only inspection and does not prove runtime acceptance.
+
+## Surviving host reboots (`persist`)
+
+A transient fixture loses its network and guard at every host reboot. Run the role once with
+`libvirt_network_state: persist`, `libvirt_network_persistent: true` and
+`libvirt_network_persist_approved: true` on a verified, present fixture. It saves the exact live
+guard to `/etc/cookscodeinc-agent-guards/<table>.nft`, enables `cookscodeinc-agent-guards.service`
+(loads every saved guard before libvirt), installs a libvirt network hook that refuses to start a
+guarded network whose guard is not loaded and disables IPv6 on its bridge, defines the same
+network persistently (same UUID) and autostarts it. The guest autostarts only with
+`libvirt_network_guest_autostart: true`. Later lifecycle runs pass
+`libvirt_network_persistent: true`; a stopped persistent network is started, never recreated.

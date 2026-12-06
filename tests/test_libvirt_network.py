@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Check the temporary network and guest interface contract."""
 
+import ipaddress
 import json
+import re
+import runpy
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -15,6 +18,13 @@ from jinja2 import Environment, StrictUndefined
 ROLES = Path(__file__).resolve().parents[1] / "roles"
 NETWORK = ROLES / "libvirt_network"
 GUEST = ROLES / "libvirt_guest"
+
+
+def ansible_like(env: Environment) -> Environment:
+    """Add the Ansible test and filter the guard comparison uses."""
+    env.tests["search"] = lambda value, pattern: re.search(pattern, value) is not None
+    env.filters["regex_escape"] = re.escape
+    return env
 
 
 def test_network_creation_is_opt_in() -> None:
@@ -396,6 +406,7 @@ def test_actual_guard_listing_comparison(change: str) -> None:
         (NETWORK / "tasks/configure/01_verify_guard.yml").read_text()
     )[1]
     expr = task["ansible.builtin.assert"]["that"][0]
+    ansible_like(env)
     assert env.compile_expression(expr)(
         libvirt_network_existing_guard={"stdout_lines": actual.splitlines()},
         lookup=lambda *_: expected,
@@ -487,3 +498,115 @@ def test_scoped_guard_verified_before_evidence() -> None:
     assert tasks[evidence]["ansible.builtin.set_fact"]["libvirt_network_verified"][
         "guard_table"
     ] == ("{{ libvirt_network_guard_table }}")
+
+
+GUARD_VALUES = {
+    "libvirt_network_guard_table": "cookscodeinc_agent_guard_virbr_forgejoci",
+    "libvirt_network_bridge": "virbr-forgejoci",
+    "libvirt_network_addresses": {"guest": "192.168.253.66", "host": "192.168.253.65"},
+}
+RELAY = (
+    'iifname "virbr-forgejoci" ip saddr 192.168.253.66 ip daddr 192.168.253.65 '
+    'tcp dport 13300 ct state { established, new } ct direction original accept '
+    'comment "forgejo-ci-relay-request"'
+)
+
+
+@pytest.mark.parametrize(
+    ("extras", "approved", "expected"),
+    [
+        ([], [], True),
+        ([RELAY], ["forgejo-ci-relay-request"], True),
+        ([RELAY], [], False),
+        ([RELAY.replace("accept", "drop")], ["other-tag"], False),
+    ],
+)
+def test_guard_comparison_allows_only_approved_tagged_rules(
+    extras: list[str], approved: list[str], expected: bool
+) -> None:
+    env = ansible_like(Environment(undefined=StrictUndefined, autoescape=False))
+    base = env.from_string((NETWORK / "templates/guard-list.nft.j2").read_text()).render(
+        GUARD_VALUES
+    )
+    lines = base.splitlines()
+    actual = lines[:3] + extras + lines[3:]
+    task = yaml.safe_load((NETWORK / "tasks/configure/01_verify_guard.yml").read_text())[1]
+    expr = task["ansible.builtin.assert"]["that"][0]
+    result = env.compile_expression(expr)(
+        libvirt_network_existing_guard={"stdout_lines": actual},
+        libvirt_network_guard_extra_comments=approved,
+        lookup=lambda *_: base,
+    )
+    assert result is expected
+
+
+PROBE = runpy.run_path(str(NETWORK / "files/lifecycle_probe.py"))
+
+
+def fake_virsh(monkeypatch: pytest.MonkeyPatch, lists: dict[tuple[str, ...], str]) -> None:
+    def virsh(*args: str) -> str:
+        if args[0] == "net-dumpxml":
+            return (
+                "<network><name>agent-ci</name><uuid>u</uuid>"
+                '<bridge name="virbr-ci" stp="off" delay="0"/><dns enable="no"/>'
+                '<ip address="192.168.253.65" prefix="28"/></network>'
+            )
+        return lists.get(args, "")
+
+    monkeypatch.setitem(PROBE["verify_network_inventory"].__globals__, "virsh", virsh)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        # active, persistent, mode, expected (present, defined) or None for refusal
+        ("agent-ci", "", "transient", (True, False)),
+        ("agent-ci", "agent-ci", "transient", None),
+        ("agent-ci", "agent-ci", "persistent", (True, True)),
+        ("", "agent-ci", "persistent", (False, True)),
+        ("agent-ci", "", "persistent", (True, False)),
+    ],
+)
+def test_probe_network_modes(
+    monkeypatch: pytest.MonkeyPatch, case: tuple[str, str, str, tuple[bool, bool] | None]
+) -> None:
+    active, persistent, mode, expected = case
+    names = "\n".join(sorted({active, persistent} - {""}))
+    fake_virsh(
+        monkeypatch,
+        {
+            ("net-list", "--name"): active,
+            ("net-list", "--all", "--name"): names,
+            ("net-list", "--all", "--persistent", "--name"): persistent,
+        },
+    )
+    arguments = (
+        ("agent-ci", "virbr-ci", "u"),
+        ipaddress.IPv4Network("192.168.253.64/28"),
+        "192.168.253.65",
+        mode,
+    )
+    if expected is None:
+        with pytest.raises(ValueError):
+            PROBE["verify_network_inventory"](*arguments)
+    else:
+        assert PROBE["verify_network_inventory"](*arguments) == expected
+
+
+def test_persistence_files_keep_guard_first() -> None:
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    values = {"libvirt_network_guard_dir": "/etc/cookscodeinc-agent-guards"}
+    loader = env.from_string((NETWORK / "templates/guard-loader.service.j2").read_text()).render(values)
+    order = env.from_string((NETWORK / "templates/libvirt-guard-order.conf.j2").read_text()).render(values)
+    hook = env.from_string((NETWORK / "templates/network-hook.py.j2").read_text()).render(values)
+    assert "Before=libvirtd.service" in loader and "WantedBy=sysinit.target" in loader
+    assert "After=cookscodeinc-agent-guards.service" in order
+    assert '("start", "begin")' in hook and "refusing to start" in hook
+    assert "disable_ipv6=1" in hook
+    compile(hook, "hook", "exec")
+    persist = yaml.safe_load((NETWORK / "tasks/state/persist.yml").read_text())
+    names = [task["name"] for task in persist]
+    assert names.index("Save the exact live guard as an atomic replace-on-load file") < names.index(
+        "Autostart the network with libvirt"
+    )
+    assert any("libvirt_network_guest_autostart" in str(task.get("when", "")) for task in persist)

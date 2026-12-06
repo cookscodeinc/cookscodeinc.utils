@@ -32,7 +32,7 @@
       when: not libvirt_network_lifecycle.guard
 
     - name: "Verify exact guard before restoring network"
-      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_verify_guard.yml"
 
     - name: "Render original network identity"
       ansible.builtin.template:
@@ -59,7 +59,7 @@
       when: not libvirt_network_lifecycle.ipv6_disabled
 
     - name: "Verify exact guard after restoration"
-      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_verify_guard.yml"
 
   always:
     - name: "Remove only recovery configuration directory"

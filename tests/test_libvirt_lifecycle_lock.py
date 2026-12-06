@@ -97,3 +97,25 @@ def test_denies_symlink_and_permissive_lock_directory(lock_path):
     lock_path.parent.chmod(0o755)
     result = verify(lock_path)
     assert "Untrusted lifecycle lock directory" in result.stderr
+
+
+def fake_status(proc, pid, ppid, uid=1000):
+    (proc / str(pid)).mkdir()
+    (proc / str(pid) / "status").write_text(
+        f"Name:\tx\nPPid:\t{ppid}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n", encoding="ascii"
+    )
+
+
+def test_ancestry_stops_at_namespace_boundary(tmp_path):
+    ancestry = __import__("runpy").run_path(str(SCRIPT))["ancestry"]
+    fake_status(tmp_path, 40, 7)
+    fake_status(tmp_path, 7, 0)
+    assert [pid for pid, _ in ancestry(40, tmp_path)] == [40, 7]
+
+
+def test_ancestry_loop_is_refused(tmp_path):
+    ancestry = __import__("runpy").run_path(str(SCRIPT))["ancestry"]
+    fake_status(tmp_path, 40, 7)
+    fake_status(tmp_path, 7, 40)
+    with pytest.raises(ValueError, match="Unexpected process ancestry"):
+        list(ancestry(40, tmp_path))

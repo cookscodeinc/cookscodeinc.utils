@@ -11,7 +11,8 @@
       - >-
         libvirt_network_state == "inspect" or
         lookup("ansible.builtin.vars", "libvirt_network_"
-        ~ {"started": "start", "stopped": "stop", "recover": "recover", "teardown": "teardown"}[libvirt_network_state]
+        ~ {"started": "start", "stopped": "stop", "recover": "recover", "teardown": "teardown",
+        "persist": "persist"}[libvirt_network_state]
         ~ "_approved") is sameas true
 
 - name: "Verify this host transaction holds the lifecycle lock"
@@ -55,6 +56,12 @@
       and libvirt_network_lifecycle.ipv6_disabled)
     - not ansible_check_mode
 
+- name: "Make the verified fixture survive host reboots"
+  ansible.builtin.include_tasks: "persist.yml"
+  when:
+    - libvirt_network_state == "persist"
+    - not ansible_check_mode
+
 - name: "Remove stopped transient fixture network while retaining its guard"
   ansible.builtin.command:
     argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-destroy", "{{ libvirt_network_expected_uuid }}"]
@@ -78,6 +85,9 @@
         (libvirt_network_lifecycle.present and libvirt_network_lifecycle.guard
         and libvirt_network_lifecycle.ipv6_disabled)
         if libvirt_network_state in ["started", "recover"]
+        else (libvirt_network_lifecycle.present and libvirt_network_lifecycle.guard
+        and libvirt_network_lifecycle.persistent and libvirt_network_lifecycle.autostart)
+        if libvirt_network_state == "persist"
         else (not libvirt_network_lifecycle.present and not libvirt_network_lifecycle.running
         and (not libvirt_network_guard_retained or libvirt_network_lifecycle.guard))
   when:

@@ -17,3 +17,11 @@ libvirt_network_recover_approved: false
 libvirt_network_start_approved: false
 libvirt_network_stop_approved: false
 libvirt_network_teardown_approved: false
+# Persistent fixtures: the network is defined and autostarted by libvirt and its guard
+# is reloaded from /etc before libvirt at every boot, so a host reboot loses nothing.
+libvirt_network_persistent: false
+libvirt_network_persist_approved: false
+libvirt_network_guest_autostart: false
+# Comments of tagged accept rules that other reviewed helpers add to this guard
+# (for example a relay); they are excluded from the exact base-guard comparison.
+libvirt_network_guard_extra_comments: []

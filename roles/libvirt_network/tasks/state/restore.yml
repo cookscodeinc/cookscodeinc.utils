@@ -39,7 +39,7 @@
         src: network.xml.j2
         dest: "{{ libvirt_network_recovery_temp.path }}/network.xml"
         mode: "0600"
-      when: not libvirt_network_lifecycle.present
+      when: not libvirt_network_lifecycle.present and not libvirt_network_lifecycle.persistent | default(false)
 
     - name: "Restore transient network"
       ansible.builtin.command:
@@ -50,7 +50,13 @@
           - net-create
           - "{{ libvirt_network_recovery_temp.path }}/network.xml"
       changed_when: true
-      when: not libvirt_network_lifecycle.present
+      when: not libvirt_network_lifecycle.present and not libvirt_network_lifecycle.persistent | default(false)
+
+    - name: "Start the defined persistent network"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-start", "{{ libvirt_network_expected_uuid }}"]
+      changed_when: true
+      when: not libvirt_network_lifecycle.present and libvirt_network_lifecycle.persistent | default(false)
 
     - name: "Disable IPv6 on restored dedicated bridge"
       ansible.builtin.command:

@@ -33,7 +33,7 @@
       when: not libvirt_network_reuse_guard_approved
 
     - name: "Reverify retained guard immediately before network creation"
-      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_verify_guard.yml"
       when: libvirt_network_reuse_guard_approved
 
     - name: "Render transient network with no forwarding or DNS service"
@@ -49,11 +49,11 @@
       changed_when: true
 
     - name: "Reverify retained guard after network creation"
-      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_verify_guard.yml"
       when: libvirt_network_reuse_guard_approved
 
     - name: "Verify the exact new bridge-specific guard after creation"
-      ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_verify_guard.yml"
       when:
         - libvirt_network_guard_scope == "bridge"
         - not libvirt_network_reuse_guard_approved

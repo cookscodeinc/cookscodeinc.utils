@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    libvirt_network - add a persist state that keeps a verified fixture across host reboots
+    (saved guard loaded before libvirt, guard-checking network hook, persistent autostarted
+    network, optional guest autostart) and a persistent mode for the lifecycle probe and recovery.

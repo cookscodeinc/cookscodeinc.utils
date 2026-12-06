@@ -39,6 +39,12 @@ def fixture(monkeypatch, scenario):
         f'<dns enable="no"/><ip address="{HOST_ADDRESS}" netmask="255.255.255.240"/>'
         "</network>"
     )
+    if active:
+        network = network.replace("<network>", "<network connections='1'>")
+    if scenario == "foreign_attribute":
+        network = network.replace("<network>", "<network trustGuestRxFilters='yes'>")
+    if scenario == "second_connection":
+        network = network.replace("<network>", "<network connections='2'>")
     if scenario == "forward":
         network = network.replace("<dns", '<forward mode="nat"/><dns')
     if scenario == "unexpected_route":
@@ -169,6 +175,8 @@ def test_probe_distinguishes_stopped_repair_from_safe_running(
     ("scenario", "error"),
     [
         ("persistent", "not transient"),
+        ("foreign_attribute", "Unexpected network attributes"),
+        ("second_connection", "Unexpected network attributes"),
         ("forward", "forwarding policy"),
         ("unexpected_route", "forwarding policy"),
         ("wrong_uuid", "Network identity"),

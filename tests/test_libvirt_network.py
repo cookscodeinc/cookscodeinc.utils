@@ -610,3 +610,13 @@ def test_persistence_files_keep_guard_first() -> None:
         "Autostart the network with libvirt"
     )
     assert any("libvirt_network_guest_autostart" in str(task.get("when", "")) for task in persist)
+
+
+def test_every_lifecycle_state_passes_argument_validation() -> None:
+    """Each state lifecycle.yml handles must be an allowed argument choice."""
+    spec = yaml.safe_load((NETWORK / "meta/argument_specs.yml").read_text())
+    choices = set(spec["argument_specs"]["main"]["options"]["libvirt_network_state"]["choices"])
+    lifecycle = (NETWORK / "tasks/state/lifecycle.yml").read_text()
+    handled = set(re.findall(r'"(\w+)": "\w+"', lifecycle.split("_approved")[0]))
+    assert {"started", "stopped", "recover", "teardown", "persist"} <= handled
+    assert handled | {"present", "inspect"} <= choices

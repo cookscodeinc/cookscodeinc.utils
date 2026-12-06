@@ -42,7 +42,7 @@ argument_specs:
         type: "str"
         default: "present"
         description: "Network lifecycle operation."
-        choices: ["present", "inspect", "started", "stopped", "recover", "teardown"]
+        choices: ["present", "inspect", "started", "stopped", "recover", "teardown", "persist"]
       libvirt_network_expected_uuid:
         type: "str"
         default: ""

@@ -36,8 +36,12 @@ def verify_network(root, name, bridge, address, network_uuid):
         not elements - {"name", "uuid", "bridge", "mac", "dns", "ip"},
         "Unexpected network element or forwarding policy",
     )
+    # Libvirt adds a live "connections" counter to an active network's XML; it is
+    # runtime state, not configuration. At most the one fixture guest may be attached.
+    attributes = dict(root.attrib)
+    connections = attributes.pop("connections", "0")
     require(
-        root.attrib in ({}, {"ipv6": "no"}),
+        attributes in ({}, {"ipv6": "no"}) and connections in ("0", "1"),
         "Unexpected network attributes",
     )
     for tag in ("name", "uuid", "bridge", "dns", "ip"):

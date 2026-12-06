@@ -29,7 +29,8 @@ def ancestry(pid, proc):
                 fields[key] = list(map(int, value.split()))
         (parent,) = fields["PPid"]
         yield pid, fields["Uid"]
-        check(parent > 0, "Unexpected process ancestry")
+        # PPid 0 marks the top of the visible tree (a PID-namespace boundary); the walk ends there.
+        check(parent >= 0, "Unexpected process ancestry")
         pid = parent
 
 

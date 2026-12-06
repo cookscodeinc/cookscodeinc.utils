@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+bugfixes:
+  - >-
+    libvirt_network resolves its guard verification include through role_path, so state/probe.yml,
+    restore.yml and install.yml also work when called with include_role tasks_from.

@@ -28,5 +28,5 @@
     libvirt_network_addresses: "{{ (libvirt_network_lifecycle_probe.stdout | from_json).addresses }}"
 
 - name: "Verify retained guard"
-  ansible.builtin.include_tasks: "../configure/01_verify_guard.yml"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_verify_guard.yml"
   when: libvirt_network_lifecycle.guard

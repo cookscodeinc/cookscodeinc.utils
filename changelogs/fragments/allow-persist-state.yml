@@ -1,0 +1,3 @@
+---
+bugfixes:
+  - libvirt_network - accept libvirt_network_state persist in the role argument specification.

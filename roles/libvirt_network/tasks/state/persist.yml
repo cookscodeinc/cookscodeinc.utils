@@ -1,0 +1,146 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Make an existing, verified fixture survive host reboots, without changing its identity:
+#  - its exact live guard (base rules plus approved tagged extras) is saved under
+#    /etc/cookscodeinc-agent-guards/ and loaded by cookscodeinc-agent-guards.service before libvirt;
+#  - a libvirt network hook refuses to start the network unless its guard is loaded, and
+#    disables IPv6 on the bridge once it is up (guard first, as for the transient network);
+#  - the network gets a persistent definition with the same UUID and libvirt autostart;
+#  - the guest is set to autostart only when libvirt_network_guest_autostart is true.
+- name: "Require explicit persistence approval and a verified present fixture"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_persist_approved is sameas true
+      - libvirt_network_persistent | bool
+      - libvirt_network_lifecycle.present
+      - libvirt_network_lifecycle.guard
+      - libvirt_network_lifecycle.ipv6_disabled
+      - libvirt_network_expected_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+      - libvirt_network_expected_guest_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+
+- name: "Verify the exact guard (approved tagged extras allowed) before saving it"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_verify_guard.yml"
+
+- name: "Create the persistent guard directory"
+  ansible.builtin.file:
+    path: "{{ libvirt_network_guard_dir }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: "Save the exact live guard as an atomic replace-on-load file"
+  ansible.builtin.copy:
+    dest: "{{ libvirt_network_guard_dir }}/{{ libvirt_network_guard_table }}.nft"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    content: |
+      # Managed by cookscodeinc.utils.libvirt_network (persist). Loaded before libvirt at boot.
+      table inet {{ libvirt_network_guard_table }}
+      delete table inet {{ libvirt_network_guard_table }}
+      {{ libvirt_network_existing_guard.stdout }}
+    validate: "nft --check --file %s"
+  become: true
+
+- name: "Read the networks this host protects"
+  ansible.builtin.slurp:
+    src: "{{ libvirt_network_guard_dir }}/networks.json"
+  register: libvirt_network_guarded_raw
+  failed_when: false
+  become: true
+
+- name: "Record this network, its bridge and its guard"
+  ansible.builtin.copy:
+    dest: "{{ libvirt_network_guard_dir }}/networks.json"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    content: >-
+      {{ ((libvirt_network_guarded_raw.content | default('e30=') | b64decode | from_json)
+      | combine({libvirt_network_name: {"bridge": libvirt_network_bridge,
+      "table": libvirt_network_guard_table}})) | to_nice_json }}
+  become: true
+
+- name: "Create the systemd drop-in and libvirt hook directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  loop: ["/etc/systemd/system/libvirtd.service.d", "/etc/libvirt/hooks", "/etc/libvirt/hooks/network.d"]
+  become: true
+
+- name: "Install the boot-time guard loader and the libvirt network hook"
+  ansible.builtin.copy:
+    dest: "{{ item.dest }}"
+    owner: "root"
+    group: "root"
+    mode: "{{ item.mode }}"
+    content: "{{ lookup('ansible.builtin.template', item.src) }}"
+  loop:
+    - {src: "guard-loader.service.j2", dest: "/etc/systemd/system/cookscodeinc-agent-guards.service", mode: "0644"}
+    - src: "libvirt-guard-order.conf.j2"
+      dest: "/etc/systemd/system/libvirtd.service.d/cookscodeinc-agent-guards.conf"
+      mode: "0644"
+    - {src: "network-hook.py.j2", dest: "/etc/libvirt/hooks/network.d/cookscodeinc-agent-guards", mode: "0755"}
+  loop_control:
+    label: "{{ item.dest }}"
+  register: libvirt_network_persist_units
+  become: true
+
+- name: "Enable the guard loader for every boot"
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-agent-guards.service"
+    enabled: true
+    daemon_reload: "{{ libvirt_network_persist_units.changed }}"
+  become: true
+
+- name: "Let libvirt load the new network hook (running guests and networks are kept)"
+  ansible.builtin.systemd_service:
+    name: "libvirtd.service"
+    state: "restarted"
+  when: libvirt_network_persist_units.results[2].changed
+  become: true
+
+- name: "Read the live network definition"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-dumpxml", "{{ libvirt_network_expected_uuid }}"]
+  register: libvirt_network_persist_xml
+  changed_when: false
+  when: not libvirt_network_lifecycle.persistent
+  become: true
+
+- name: "Define the same network persistently (same name, UUID, bridge and address)"
+  when: not libvirt_network_lifecycle.persistent
+  become: true
+  block:
+    - name: "Write the definition without runtime state"
+      ansible.builtin.copy:
+        dest: "{{ libvirt_network_guard_dir }}/{{ libvirt_network_name }}.xml"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+        content: "{{ libvirt_network_persist_xml.stdout | regex_replace(' connections=.[0-9]+.', '') }}\n"
+
+    - name: "Define it"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-define",
+               "{{ libvirt_network_guard_dir }}/{{ libvirt_network_name }}.xml"]
+      changed_when: true
+
+- name: "Autostart the network with libvirt"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-autostart", "{{ libvirt_network_expected_uuid }}"]
+  changed_when: not libvirt_network_lifecycle.autostart | default(false)
+  become: true
+
+- name: "Autostart the guest only when requested"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "autostart", "{{ libvirt_network_expected_guest_uuid }}"]
+  changed_when: not libvirt_network_lifecycle.guest_autostart | default(false)
+  when: libvirt_network_guest_autostart | bool
+  become: true

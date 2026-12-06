@@ -105,15 +105,21 @@ def check_interfaces(root, name, bridge, mac, guest_uuid):
     return authorized
 
 
-def verify_network_inventory(name, bridge, network_uuid, net, host):
+def verify_network_inventory(identity, net, host, mode="transient"):
+    name, bridge, network_uuid = identity
     active = set(virsh("net-list", "--name").splitlines())
     networks = set(virsh("net-list", "--all", "--name").splitlines())
     persistent = set(virsh("net-list", "--all", "--persistent", "--name").splitlines())
-    present = name in networks
-    require(
-        name not in persistent and present == (name in active),
-        "Network is not transient",
-    )
+    present = name in active
+    if mode == "transient":
+        require(
+            name not in persistent and present == (name in networks),
+            "Network is not transient",
+        )
+    else:
+        # A persistent fixture may also still be the transient network it replaces.
+        require(present or name in persistent or name not in networks, "Network state unknown")
+    defined = name in persistent
     for entry in sorted(networks):
         root = ET.fromstring(virsh("net-dumpxml", entry))
         if entry == name:
@@ -131,10 +137,10 @@ def verify_network_inventory(name, bridge, network_uuid, net, host):
                         f"{item.get('address')}/{mask}", strict=False
                     )
                     require(not net.overlaps(other), "Network subnet collision")
-    return present
+    return present, defined
 
 
-def verify_guest_inventory(name, bridge, mac, guest_uuid):
+def verify_guest_inventory(name, bridge, mac, guest_uuid, mode="transient"):
     found = []
     running = False
     domains = set(virsh("list", "--all", "--name").splitlines())
@@ -156,13 +162,14 @@ def verify_guest_inventory(name, bridge, mac, guest_uuid):
             )
         if live_authorized:
             require(
-                domain in saved and domain not in autostart,
+                domain in saved and (mode == "persistent" or domain not in autostart),
                 "Unexpected guest persistence or autostart",
             )
             found.append(domain)
+            autostarted = domain in autostart
             running = virsh("domstate", domain) != "shut off"
     require(len(found) == 1, "Expected exactly one existing guest")
-    return found[0], running
+    return found[0], running, autostarted
 
 
 def verify_bridge(bridge, present, domain, running):
@@ -219,6 +226,13 @@ def read_ipv6_disabled(bridge, present):
     return ipv6_disabled
 
 
+def network_autostart(name):
+    info = dict(
+        line.split(":", 1) for line in virsh("net-info", name).splitlines() if ":" in line
+    )
+    return info.get("Autostart", "").strip() == "yes"
+
+
 def read_guard_exists(table):
     tables = json.loads(run("nft", "-j", "list", "tables"))["nftables"]
     guards = [
@@ -232,7 +246,9 @@ def read_guard_exists(table):
 
 
 def probe(argv):
-    name, bridge, subnet, mac, network_uuid, host_uuid, guest_uuid, table = argv
+    mode = argv[8] if len(argv) == 9 else "transient"
+    require(len(argv) in (8, 9) and mode in ("transient", "persistent"), "Unexpected arguments")
+    name, bridge, subnet, mac, network_uuid, host_uuid, guest_uuid, table = argv[:8]
     require(
         re.fullmatch(r"agent-[a-z0-9][a-z0-9-]{0,35}", name)
         and re.fullmatch(r"virbr-[a-z0-9][a-z0-9-]{0,8}", bridge)
@@ -257,8 +273,8 @@ def probe(argv):
     )
     host = str(net.network_address + 1)
     guest = str(net.network_address + 2)
-    present = verify_network_inventory(name, bridge, network_uuid, net, host)
-    domain, running = verify_guest_inventory(name, bridge, mac, guest_uuid)
+    present, defined = verify_network_inventory((name, bridge, network_uuid), net, host, mode)
+    domain, running, autostarted = verify_guest_inventory(name, bridge, mac, guest_uuid, mode)
     verify_bridge(bridge, present, domain, running)
     verify_host_addresses(bridge, present, net, host)
     ipv6_disabled = read_ipv6_disabled(bridge, present)
@@ -272,6 +288,9 @@ def probe(argv):
         "running": running,
         "guard": guard,
         "ipv6_disabled": ipv6_disabled,
+        "persistent": defined,
+        "autostart": defined and network_autostart(name),
+        "guest_autostart": autostarted,
         "addresses": {"host": host, "guest": guest, "prefix": 28},
     }
 

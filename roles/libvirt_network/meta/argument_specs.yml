@@ -71,3 +71,20 @@ argument_specs:
         type: "bool"
         default: false
         description: "Explicit authorization for teardown."
+      libvirt_network_persistent:
+        type: "bool"
+        default: false
+        description: "Treat the fixture as persistent (defined, autostarted network) instead of transient."
+      libvirt_network_persist_approved:
+        type: "bool"
+        default: false
+        description: "Explicit authorization for persist (save the guard, define and autostart the network)."
+      libvirt_network_guest_autostart:
+        type: "bool"
+        default: false
+        description: "During persist, also set the fixture guest to autostart with libvirt."
+      libvirt_network_guard_extra_comments:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Comments of reviewed tagged accept rules other helpers add to this guard."

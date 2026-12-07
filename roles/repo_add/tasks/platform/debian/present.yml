@@ -32,6 +32,8 @@
     owner: root
     group: root
     mode: "0644"
+  # Scratch copy, deleted again below; only "Install repository signing key" changes the host.
+  changed_when: false
   become: true
   when:
     - repo_add_debian_signed_by | length > 0
@@ -66,6 +68,8 @@
   ansible.builtin.file:
     path: "{{ tmp_key }}"
     state: absent
+  # Removes only the scratch files written above in this run, so a repeat run reports no change.
+  changed_when: false
   become: true
   loop:
     - "{{ repo_add_file.tmp_key }}"

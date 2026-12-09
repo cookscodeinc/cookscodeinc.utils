@@ -33,11 +33,11 @@
 - name: Validate Autobuild paths
   ansible.builtin.assert:
     that:
-      - autobuild_source_root is match('^/')
-      - autobuild_package_root is match('^/')
+      - autobuild_source_dir is match('^/')
+      - autobuild_package_dir is match('^/')
       - autobuild_install_root is match('^/')
-      - autobuild_source_root != '/'
-      - autobuild_package_root != '/'
+      - autobuild_source_dir != '/'
+      - autobuild_package_dir != '/'
       - autobuild_install_root != '/'
 
 - name: Display Autobuild configuration
@@ -46,7 +46,7 @@
       repository: "{{ autobuild_repo_name }}"
       build_system: "{{ autobuild_build_script }}"
       build_enabled: "{{ autobuild_build_enabled }}"
-      source_root: "{{ autobuild_source_root }}"
+      source_root: "{{ autobuild_source_dir }}"
       install_root: "{{ autobuild_install_root }}"
   when: autobuild_debug | bool
 
@@ -106,7 +106,7 @@
 
 - name: Ensure the source root exists
   ansible.builtin.file:
-    path: "{{ autobuild_source_root }}"
+    path: "{{ autobuild_source_dir }}"
     state: "directory"
     mode: "0755"
   become: "{{ autobuild_become_builder }}"

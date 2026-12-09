@@ -4,6 +4,7 @@
 - name: Build with Make as the selected account
   become: "{{ autobuild_become_builder }}"
   become_user: "{{ autobuild_build_user }}"
+  environment: "{{ autobuild_build_env }}"
   block:
     - name: Discover the autogen script
       ansible.builtin.stat:
@@ -38,6 +39,8 @@
 
     - name: Compile the source
       ansible.builtin.command:
-        cmd: "make {{ '' if autobuild_configure.stat.exists else autobuild_build_flags }}"
+        cmd: >-
+          make {{ ('-j' ~ autobuild_build_jobs) if autobuild_build_jobs | int > 0 else '' }}
+          {{ '' if autobuild_configure.stat.exists else autobuild_build_flags }}
         chdir: "{{ autobuild_checkout_dir }}"
       changed_when: true

@@ -17,7 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize("engine", ["make", "cmake", "meson-ninja"])
 def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> None:
-    """Compile and install two refs without sudo, package management, or networking."""
+    """Compile and install two refs without sudo, package management, or networking.
+
+    The Make recipe reads FIXTURE_TEXT, so the build environment option is exercised too.
+    """
     tools = {"make": ["make"], "cmake": ["cmake"], "meson-ninja": ["meson", "ninja"]}
     missing = [tool for tool in tools[engine] if shutil.which(tool) is None]
     if missing:
@@ -28,7 +31,7 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
     recipes = {
         "make": (
             "Makefile",
-            'all:\n\tprintf "fixture build\\n" > built.txt\n'
+            'all:\n\tprintf "$${FIXTURE_TEXT}\\n" > built.txt\n'
             'install:\n\tmkdir -p "$(PREFIX)/bin"\n'
             '\tcp built.txt "$(PREFIX)/bin/fixture"\n',
         ),
@@ -102,6 +105,8 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
                             "enable": True,
                             "script": engine,
                             "install": True,
+                            "jobs": 2,
+                            "env": {"FIXTURE_TEXT": "fixture build"},
                         },
                     },
                 },
@@ -118,6 +123,25 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
                             "ref": versions[-1],
                         },
                         "build": {"enabled": False},
+                    },
+                },
+                {
+                    # Without explicit roots the locations derive from the build account's home at run
+                    # time; argument validation must not need that lookup (it renders defaults first).
+                    "name": "Derive the checkout root from build_paths",
+                    "ansible.builtin.include_role": {"name": role},
+                    "vars": {
+                        "autobuild_source_root": "",
+                        "autobuild_package_root": "",
+                        "build_paths": {
+                            "home": str(tmp_path / "derived"),
+                            "pkg_store": str(tmp_path / "derived-packages"),
+                        },
+                        "autobuild_git_repo": {
+                            "name": "derived",
+                            "url": str(upstream),
+                            "ref": versions[0],
+                        },
                     },
                 },
             ],
@@ -164,4 +188,5 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
         )
         assert target.read_text(encoding="utf-8") == "fixture build\n"
     assert (tmp_path / "checkouts" / "clone-only" / filename).is_file()
+    assert (tmp_path / "derived" / "derived" / filename).is_file()
     assert len(list((tmp_path / "checkouts").glob("fixture-*"))) == 2

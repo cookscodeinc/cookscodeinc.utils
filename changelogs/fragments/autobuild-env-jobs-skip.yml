@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    autobuild - new build options: env (environment for configure, compile and install, for example PATH,
+    PKG_CONFIG_PATH or CMAKE_PREFIX_PATH pointing at dependencies built into another prefix), jobs (parallel compile
+    jobs, for hosts with little memory), skip_if_installed (with Checkinstall, a ref whose package is already
+    installed is neither fetched nor rebuilt; on by default with Checkinstall), package_name (base name of the
+    Checkinstall package), and git_repo recursive (false skips submodules the build does not need).

@@ -4,6 +4,7 @@
 - name: Build with Meson as the selected account
   become: "{{ autobuild_become_builder }}"
   become_user: "{{ autobuild_build_user }}"
+  environment: "{{ autobuild_build_env }}"
   block:
     - name: Discover an existing Meson build
       ansible.builtin.stat:
@@ -20,5 +21,7 @@
 
     - name: Compile Meson project
       ansible.builtin.command:
-        argv: ["meson", "compile", "-C", "{{ autobuild_build_dir }}"]
+        argv: >-
+          {{ ['meson', 'compile', '-C', autobuild_build_dir]
+             + (['-j', autobuild_build_jobs | string] if autobuild_build_jobs | int > 0 else []) }}
       changed_when: true

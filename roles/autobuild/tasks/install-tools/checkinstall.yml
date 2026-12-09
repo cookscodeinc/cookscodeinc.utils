@@ -3,7 +3,7 @@
 ---
 - name: Ensure the package output directory exists
   ansible.builtin.file:
-    path: "{{ autobuild_package_root }}"
+    path: "{{ autobuild_package_dir }}"
     state: "directory"
     owner: "{{ autobuild_build_user }}"
     group: "{{ autobuild_user_group }}"
@@ -16,4 +16,5 @@
     argv: "{{ autobuild_checkinstall_argv + autobuild_install_argv }}"
     chdir: "{{ autobuild_checkout_dir }}"
   become: "{{ autobuild_install_become }}"
+  environment: "{{ autobuild_build_env }}"
   changed_when: true

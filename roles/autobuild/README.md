@@ -60,7 +60,14 @@ prefix; set `install: false` to compile only, or `install_prefix` to override
 the derived prefix for a single ref. Duplicate versioned prefixes are rejected. Make projects without configure scripts must support the
 conventional PREFIX install variable. Checkinstall is supported on Debian-family
 targets with numeric version tags; it packages the selected build tool's install
-command. Build and installation steps may run again on subsequent executions.
+command. With Checkinstall, a ref whose package (`<package_name>-<version>`) is
+already installed is skipped entirely, so repeat runs neither fetch nor rebuild it;
+set `skip_if_installed: false` to force a rebuild. Without Checkinstall, build and
+installation steps run again on subsequent executions. `env` sets the environment
+for configure, compile and install (for example `PATH`, `PKG_CONFIG_PATH` or
+`CMAKE_PREFIX_PATH` pointing at dependencies built into another prefix), and
+`jobs` limits parallel compile jobs on hosts with little memory.
+Set `recursive: false` in the repository settings to skip git submodules the build does not need.
 Optional alternatives and library-cache updates require privilege.
 Bash configuration is opt-in. The original unused action switches have been replaced by the build options.
 No upstream builds are guaranteed to work without

@@ -11,7 +11,8 @@ argument_specs:
         default: false
       autobuild_git_repo:
         type: "dict"
-        description: "Repository provider, owner, name, optional tags, ref, URL and token."
+        description: "Repository provider, owner, name, optional tags, ref, URL, token and recursive (submodules,
+          default true)."
         no_log: true
       autobuild_build:
         type: "dict"
@@ -53,6 +54,21 @@ argument_specs:
           bashrc:
             type: "dict"
             description: "Optional Bash configuration settings."
+          env:
+            type: "dict"
+            description: "Environment for configure, compile and install, e.g. PATH, PKG_CONFIG_PATH or
+              CMAKE_PREFIX_PATH."
+          jobs:
+            type: "int"
+            description: "Parallel compile jobs; 0 (default) leaves it to the build tool."
+          skip_if_installed:
+            type: "bool"
+            description: "Skip fetching and building a ref whose Checkinstall package is installed. Defaults to
+              checkinstall."
+          package_name:
+            type: "str"
+            description: "Base name of the Checkinstall package; the version is appended. Defaults to the repository
+              name."
       autobuild_pkgs:
         type: "dict"
         description: "Package lists keyed by target package manager."
@@ -64,10 +80,12 @@ argument_specs:
         description: "Non-root build account; defaults to the invoking or sudo account."
       autobuild_source_root:
         type: "path"
-        description: "Source checkout root; defaults to the build account home plus .ansible-git-repos."
+        default: ""
+        description: "Source checkout root; empty uses the build account home plus .ansible-git-repos."
       autobuild_package_root:
         type: "path"
-        description: "Package output root; defaults to the build account home plus .ansible-packages."
+        default: ""
+        description: "Package output root; empty uses the build account home plus .ansible-packages."
       autobuild_install_root:
         type: "path"
         description: "Installation root; defaults to /opt."

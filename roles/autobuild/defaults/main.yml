@@ -23,12 +23,10 @@ autobuild_bashrc: "{{ bashrc | default({}) }}"
 autobuild_build_user: >-
   {{ sudo_user | default(ansible_facts.env.SUDO_USER
   | default(ansible_facts.user_id, true), true) }}
-autobuild_source_root: >-
-  {{ [autobuild_user_home, (build_paths | default({})).home
-  | default('.ansible-git-repos')] | path_join }}
-autobuild_package_root: >-
-  {{ [autobuild_user_home, (build_paths | default({})).pkg_store
-  | default('.ansible-packages')] | path_join }}
+# Empty derives the location from the build account's home (looked up at run time), so argument validation,
+# which renders these defaults before any task runs, does not depend on that lookup.
+autobuild_source_root: ""
+autobuild_package_root: ""
 autobuild_install_root: "{{ (build_paths | default({})).install_path | default('/opt') }}"
 
 # Operation controls. Builds execute as the selected non-root account.

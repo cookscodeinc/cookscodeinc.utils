@@ -32,6 +32,11 @@ autobuild_build_script: >-
   {{ autobuild_build_script_aliases.get(autobuild_build.script | default('make'),
     autobuild_build.script | default('make')) }}
 autobuild_build_flags: "{{ autobuild_build.flags | default('') }}"
+autobuild_build_env: "{{ autobuild_build.env | default({}) }}"
+autobuild_build_jobs: "{{ autobuild_build.jobs | default(0) | int }}"
+autobuild_skip_installed: >-
+  {{ autobuild_build.skip_if_installed | default(autobuild_use_checkinstall) | bool
+     and autobuild_build_enabled and autobuild_do_install and autobuild_use_checkinstall }}
 autobuild_do_install: "{{ autobuild_build.install | default(true) | bool }}"
 autobuild_use_checkinstall: "{{ autobuild_build.checkinstall | default(false) | bool }}"
 autobuild_use_alternatives: "{{ autobuild_build.update_alternatives | default(false) | bool }}"
@@ -40,6 +45,12 @@ autobuild_bashrc_effective: "{{ autobuild_build.bashrc | default({}) | combine(a
 
 autobuild_user_home: "{{ autobuild_account.ansible_facts.getent_passwd[autobuild_build_user][4] }}"
 autobuild_user_group: "{{ autobuild_account.ansible_facts.getent_passwd[autobuild_build_user][2] }}"
+autobuild_source_dir: >-
+  {{ autobuild_source_root if autobuild_source_root | length > 0 else
+     [autobuild_user_home, (build_paths | default({})).home | default('.ansible-git-repos')] | path_join }}
+autobuild_package_dir: >-
+  {{ autobuild_package_root if autobuild_package_root | length > 0 else
+     [autobuild_user_home, (build_paths | default({})).pkg_store | default('.ansible-packages')] | path_join }}
 autobuild_become_builder: "{{ ansible_facts.user_id != autobuild_build_user }}"
 autobuild_package_manager: "{{ 'dnf' if ansible_facts.pkg_mgr in ['yum', 'dnf5'] else ansible_facts.pkg_mgr }}"
 autobuild_dependencies: >-
@@ -56,14 +67,15 @@ autobuild_version: >-
   {{ [autobuild_tag.major, autobuild_tag.minor, autobuild_tag.patch]
     | join('.') if autobuild_tag.major is defined else autobuild_ref_suffix }}
 autobuild_checkout_dir: >-
-  {{ [autobuild_source_root, autobuild_repo_name
+  {{ [autobuild_source_dir, autobuild_repo_name
      ~ ('-' ~ autobuild_ref_suffix if autobuild_build_enabled else '')] | path_join }}
 autobuild_build_dir: "{{ autobuild_checkout_dir }}/build"
 autobuild_install_prefix: >-
   {{ autobuild_build.install_prefix | default(
     [autobuild_install_root, autobuild_repo_name, autobuild_repo_name ~ '-' ~ autobuild_version] | path_join) }}
 autobuild_package_name: >-
-  {{ (autobuild_repo_name | lower | regex_replace('[^a-z0-9+.-]', '-')) ~ '-' ~ autobuild_version }}
+  {{ (autobuild_build.package_name | default(autobuild_repo_name) | lower | regex_replace('[^a-z0-9+.-]', '-'))
+     ~ '-' ~ autobuild_version }}
 autobuild_binary_name: "{{ autobuild_build.binary_name | default(autobuild_repo_name | lower) }}"
 autobuild_binary_path: "{{ autobuild_install_prefix }}/bin/{{ autobuild_binary_name }}"
 autobuild_install_commands:
@@ -90,7 +102,7 @@ autobuild_checkinstall_argv:
   - "--pkgrelease=1"
   - "--provides={{ autobuild_package_name }}"
   - "--pkgsource={{ autobuild_checkout_dir }}"
-  - "--pakdir={{ autobuild_package_root }}"
+  - "--pakdir={{ autobuild_package_dir }}"
   - "--backup=no"
   - "--install=yes"
 autobuild_shell_variable: "{{ 'LD_LIBRARY_PATH' if autobuild_build_enabled and autobuild_is_library else 'PATH' }}"

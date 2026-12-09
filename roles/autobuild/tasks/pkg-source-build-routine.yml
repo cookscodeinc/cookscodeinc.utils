@@ -1,69 +1,83 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Check out the selected source ref
-  ansible.builtin.git:
-    repo: "{{ autobuild_repo_url }}"
-    version: "{{ autobuild_ref }}"
-    dest: "{{ autobuild_checkout_dir }}"
-    update: "{{ autobuild_git_update }}"
-    force: false
-  become: "{{ autobuild_become_builder }}"
-  become_user: "{{ autobuild_build_user }}"
+# A ref already installed as its Checkinstall package is skipped, so repeat runs neither fetch nor rebuild it.
+- name: Check whether this ref is already installed as a package
+  ansible.builtin.command:
+    argv: ["dpkg-query", "-W", "-f=${Status}", "{{ autobuild_package_name }}"]
+  register: autobuild_installed_package
+  changed_when: false
+  failed_when: false
+  when: autobuild_skip_installed | bool
 
-- name: Build the selected source ref
-  when:
-    - autobuild_build_enabled
-    - not ansible_check_mode
+- name: Fetch, build and install the selected source ref
+  when: "'install ok installed' not in (autobuild_installed_package.stdout | default(''))"
   block:
-    - name: Validate the computed installation prefix
-      ansible.builtin.assert:
-        that:
-          - autobuild_install_prefix is match('^/')
-          - autobuild_install_prefix != '/'
+    - name: Check out the selected source ref
+      ansible.builtin.git:
+        repo: "{{ autobuild_repo_url }}"
+        version: "{{ autobuild_ref }}"
+        dest: "{{ autobuild_checkout_dir }}"
+        update: "{{ autobuild_git_update }}"
+        recursive: "{{ autobuild_git_repo.recursive | default(true) | bool }}"
+        force: false
+      become: "{{ autobuild_become_builder }}"
+      become_user: "{{ autobuild_build_user }}"
 
-    - name: Build using Make
-      ansible.builtin.include_tasks: "build-tools/make-build.yml"
-      when: autobuild_build_script == 'make'
-
-    - name: Build using CMake
-      ansible.builtin.include_tasks: "build-tools/cmake-build.yml"
-      when: autobuild_build_script == 'cmake'
-
-    - name: Build using Meson
-      ansible.builtin.include_tasks: "build-tools/meson-ninja-build.yml"
-      when: autobuild_build_script == 'meson-ninja'
-
-    - name: Install the built source ref
-      when: autobuild_do_install
+    - name: Build the selected source ref
+      when:
+        - autobuild_build_enabled
+        - not ansible_check_mode
       block:
-        - name: Install using Checkinstall
-          ansible.builtin.include_tasks: "install-tools/checkinstall.yml"
-          when: autobuild_use_checkinstall
+        - name: Validate the computed installation prefix
+          ansible.builtin.assert:
+            that:
+              - autobuild_install_prefix is match('^/')
+              - autobuild_install_prefix != '/'
 
-        - name: Install using the selected build tool
-          ansible.builtin.command:
-            argv: "{{ autobuild_install_argv }}"
-            chdir: "{{ autobuild_checkout_dir }}"
-          become: "{{ autobuild_install_become }}"
-          changed_when: true
-          when: not autobuild_use_checkinstall
+        - name: Build using Make
+          ansible.builtin.include_tasks: "build-tools/make-build.yml"
+          when: autobuild_build_script == 'make'
 
-        - name: Register the installed executable
-          community.general.alternatives:
-            name: "{{ autobuild_binary_name }}"
-            link: "/usr/bin/{{ autobuild_binary_name }}"
-            path: "{{ autobuild_binary_path }}"
-            priority: "{{ autobuild_alternative_priority }}"
-            state: "present"
-          become: true
-          when: autobuild_use_alternatives
+        - name: Build using CMake
+          ansible.builtin.include_tasks: "build-tools/cmake-build.yml"
+          when: autobuild_build_script == 'cmake'
 
-        - name: Refresh the library cache
-          ansible.builtin.command: "ldconfig"
-          become: true
-          changed_when: true
-          when: autobuild_is_library
+        - name: Build using Meson
+          ansible.builtin.include_tasks: "build-tools/meson-ninja-build.yml"
+          when: autobuild_build_script == 'meson-ninja'
+
+        - name: Install the built source ref
+          when: autobuild_do_install
+          block:
+            - name: Install using Checkinstall
+              ansible.builtin.include_tasks: "install-tools/checkinstall.yml"
+              when: autobuild_use_checkinstall
+
+            - name: Install using the selected build tool
+              ansible.builtin.command:
+                argv: "{{ autobuild_install_argv }}"
+                chdir: "{{ autobuild_checkout_dir }}"
+              become: "{{ autobuild_install_become }}"
+              environment: "{{ autobuild_build_env }}"
+              changed_when: true
+              when: not autobuild_use_checkinstall
+
+            - name: Register the installed executable
+              community.general.alternatives:
+                name: "{{ autobuild_binary_name }}"
+                link: "/usr/bin/{{ autobuild_binary_name }}"
+                path: "{{ autobuild_binary_path }}"
+                priority: "{{ autobuild_alternative_priority }}"
+                state: "present"
+              become: true
+              when: autobuild_use_alternatives
+
+            - name: Refresh the library cache
+              ansible.builtin.command: "ldconfig"
+              become: true
+              changed_when: true
+              when: autobuild_is_library
 
 - name: Update the selected account shell configuration
   ansible.builtin.include_tasks: "install-tools/bashrc-updater.yml"

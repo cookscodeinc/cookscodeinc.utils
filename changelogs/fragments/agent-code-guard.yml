@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    tests - ``tests/test_no_agent_code.py`` fails when a role variable, entry point, file or playbook about agents is
+    added, or code uses cookscodeinc.ai: AI management lives in cookscodeinc.ai (decided). What was already
+    here is listed with its reason in ``tests/data/agent_code_exceptions.txt``, which only shrinks.

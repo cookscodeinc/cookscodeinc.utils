@@ -20,6 +20,7 @@ The following variables are defined in `meta/argument_specs.yml` and can be pass
 | `pkg_manager_state` | str | No | `present` | `present`, `absent`, `latest` | Target state of the packages. |
 | `pkg_manager_remove_level` | str | No | `standard` | `standard`, `purge`, `autoremove`, `complete` | Cleanup strategy used *only* when `pkg_manager_state` is set to `absent`. |
 | `pkg_manager_update_cache` | bool | No | `true` | `true`, `false` | Whether to update repository metadata before executing standard package operations. |
+| `pkg_manager_install_recommends` | bool | No | `null` | `true`, `false` | Install recommended (`apt` Recommends) or weak (`dnf` Recommends/Supplements) dependencies. Unset keeps the package manager's own setting (apt: `APT::Install-Recommends`, usually on; dnf: on). `pacman` and the generic fallback ignore it. |
 | `pkg_manager_verbose` | bool | No | `false` | `true`, `false` | Toggle verbose operations and customized logging flags. |
 
 ### Understanding Removal Levels (`pkg_manager_state: absent`)
@@ -54,6 +55,17 @@ You can call this role directly from a playbook or as an embedded inclusion laye
   vars:
     pkg_manager_pkgs: ["/tmp/google-chrome-stable_current_amd64.deb"]
     pkg_manager_update_cache: false
+```
+
+### Leave Recommended Packages Out
+
+```yaml
+- name: Install KiCad without the libraries and 3D models it recommends
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.pkg_manager
+  vars:
+    pkg_manager_pkgs: ["kicad"]
+    pkg_manager_install_recommends: false
 ```
 
 ### Advanced System/Package Cleanup

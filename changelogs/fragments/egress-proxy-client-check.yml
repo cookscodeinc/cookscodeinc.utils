@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    egress_proxy - the input check for a guarded network now accepts its single /32 client. It used
+    ``is match('/32$')``, which is anchored at the start and so refused every address (``is search`` now).

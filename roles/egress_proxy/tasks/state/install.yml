@@ -18,7 +18,7 @@
       - egress_proxy_network.guard_table is not defined or
         (egress_proxy_network.bridge | default('') is match('^virbr-[a-z0-9][a-z0-9-]{0,8}$')
         and egress_proxy_network.clients | length == 1
-        and egress_proxy_network.clients[0] is match('/32$'))
+        and egress_proxy_network.clients[0] is search('/32$'))
     fail_msg: >-
       {{ egress_proxy_network.name | default('?') }}: needs a name (a-z, 0-9, _), a specific listen address (not
       0.0.0.0 or 127.0.0.1), a port above 1024, client networks as address/prefix and allowed domains; with

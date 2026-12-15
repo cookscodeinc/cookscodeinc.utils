@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import yaml
+from ansible.plugins.test.core import TestModule
 from jinja2 import Environment, StrictUndefined
 
 ROLE = Path(__file__).resolve().parents[1] / "roles/egress_proxy"
@@ -191,3 +192,32 @@ def test_boot_service_reapplies_after_the_saved_guards() -> None:
     )
     assert "After=cookscodeinc-agent-guards.service" in text
     assert "virbr-windows 192.0.2.113 192.0.2.114 3128 apply" in text
+
+
+def _input_checks_pass(network: dict) -> bool:
+    """Evaluate the role's input assertion with Ansible's own match/search tests."""
+    task = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())[0]
+    env = Environment(undefined=StrictUndefined)
+    env.tests.update(TestModule().tests())
+    variables = {"egress_proxy_networks": [network], "egress_proxy_network": network}
+    return all(
+        env.from_string("{{ (" + condition + ") | string }}").render(variables)
+        == "True"
+        for condition in task["ansible.builtin.assert"]["that"]
+    )
+
+
+def test_the_guarded_windows_network_passes_the_input_checks() -> None:
+    """The exact network of the first example-vm run (2026-12-15), refused by is match('/32$')."""
+    network = {
+        "name": "agent_windows",
+        "listen_address": "192.0.2.113",
+        "port": 3128,
+        "clients": ["192.0.2.114/32"],
+        "allowed_domains": [".windowsupdate.com", ".update.microsoft.com"],
+        "bridge": "virbr-windows",
+        "guard_table": "cookscodeinc_agent_guard_virbr_windows",
+    }
+    assert _input_checks_pass(network)
+    assert not _input_checks_pass({**network, "clients": ["192.0.2.112/28"]})
+    assert not _input_checks_pass({**network, "listen_address": "0.0.0.0"})

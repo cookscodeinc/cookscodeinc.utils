@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+downloader_file: >-
+  {{ (downloader_directory | default('/var/cache/downloader')) ~ '/' ~ downloader_filename }}

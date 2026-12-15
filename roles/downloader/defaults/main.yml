@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+downloader_state: "present"
+downloader_debug: false
+downloader_url: ""
+downloader_sha256: ""
+downloader_directory: "/var/cache/downloader"
+downloader_filename: ""

@@ -9,7 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = (
-    "iso_downloader",
+    "downloader",
     "agent_sandbox",
     "libvirt_guest",
     "cloud_image",

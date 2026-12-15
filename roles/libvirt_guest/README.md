@@ -35,7 +35,7 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_stop_on_reboot` | `false` | Stop an ordinary connected guest on reboot; no automatic restart. |
 | `libvirt_guest_nested_virtualization` | `false` | Trusted nested hypervisor lab only. |
 | `libvirt_guest_os` | `"ubuntu"` | `ubuntu` (cloud image + cloud-init) or `windows` (installed from ISOs). |
-| `libvirt_guest_install_isos` | `[]` | Windows only: the Windows ISO, then the VirtIO driver ISO. |
+| `libvirt_guest_install_isos` | `[]` | Windows only: the Windows ISO, then the VirtIO driver ISO. Attached in place, read-only and without relabelling (no copy in the guest directory), so keep them while the guest exists. |
 | `libvirt_guest_windows_admin_password` | `""` | Windows only: local Administrator password (Vault; never logged). |
 | `libvirt_guest_windows_openssh_msi` | `""` | Windows only: the official Win32-OpenSSH MSI on the host. |
 | `libvirt_guest_windows_openssh_msi_sha256` | `""` | Windows only: pinned SHA-256 of that MSI. |

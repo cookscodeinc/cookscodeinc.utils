@@ -1,0 +1,44 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Close the guard exceptions of guarded networks
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ egress_proxy_guard_helper }}"
+      - "{{ egress_proxy_network.name }}"
+      - "{{ egress_proxy_network.guard_table }}"
+      - "{{ egress_proxy_network.bridge }}"
+      - "{{ egress_proxy_network.listen_address }}"
+      - "{{ egress_proxy_network.clients[0] | regex_replace('/32$', '') }}"
+      - "{{ egress_proxy_network.port | default(3128) | string }}"
+      - "remove"
+  register: egress_proxy_guard_remove
+  changed_when: (egress_proxy_guard_remove.stdout | from_json).changed
+  failed_when: false
+  loop: "{{ egress_proxy_networks | selectattr('guard_table', 'defined') | list }}"
+  loop_control:
+    loop_var: egress_proxy_network
+    label: "{{ egress_proxy_network.name }}"
+  become: true
+
+- name: Remove the boot service for the guard exceptions
+  ansible.builtin.file:
+    path: "/etc/systemd/system/cookscodeinc-egress-proxy-guards.service"
+    state: absent
+  become: true
+
+- name: Stop the egress proxy
+  ansible.builtin.systemd_service:
+    name: "{{ egress_proxy_service }}"
+    state: stopped
+    enabled: false
+  become: true
+
+- name: Remove the Squid package
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.pkg_manager
+  vars:
+    pkg_manager_pkgs: "{{ egress_proxy_pkg_names }}"
+    pkg_manager_state: absent

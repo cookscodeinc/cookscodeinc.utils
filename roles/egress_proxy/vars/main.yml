@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+egress_proxy_pkg_names: >-
+  {{
+    _egress_proxy_pkg_names_override
+      | default(egress_proxy_os_pkg_names | default(['squid']), true)
+  }}
+egress_proxy_service: "{{ egress_proxy_os_service | default('squid') }}"
+egress_proxy_user: "{{ egress_proxy_os_user | default('squid') }}"
+egress_proxy_config: "{{ egress_proxy_os_config | default('/etc/squid/squid.conf') }}"
+egress_proxy_cache_dir: "{{ egress_proxy_os_cache_dir | default('/var/spool/squid') }}"
+egress_proxy_guard_helper: "/usr/local/libexec/cookscodeinc/egress_proxy_guard.py"

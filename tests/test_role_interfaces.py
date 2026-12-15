@@ -9,6 +9,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ROLES = (
+    "egress_proxy",
     "downloader",
     "agent_sandbox",
     "libvirt_guest",

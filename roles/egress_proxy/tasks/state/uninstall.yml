@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Stop the egress proxy
+  ansible.builtin.systemd_service:
+    name: "{{ egress_proxy_service }}"
+    state: stopped
+    enabled: false
+  become: true
+
+- name: Remove the Squid package
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.pkg_manager
+  vars:
+    pkg_manager_pkgs: "{{ egress_proxy_pkg_names }}"
+    pkg_manager_state: absent

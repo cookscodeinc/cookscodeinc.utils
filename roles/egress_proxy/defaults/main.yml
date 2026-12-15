@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Lifecycle: present installs and runs the proxy; absent removes the package; teardown also deletes its cache and
+# configuration.
+egress_proxy_state: present
+egress_proxy_debug: false
+
+# One entry per guarded guest network. The proxy listens only on listen_address:port, and only the network's
+# clients may use it, and only for its allowed_domains (a leading dot matches the domain and every subdomain).
+#   - name: example-vm                 a-z, 0-9 and _ (used in the Squid configuration)
+#     listen_address: 192.0.2.113     the host's address on that network's bridge
+#     port: 3128
+#     clients: ["192.0.2.114/32"]
+#     allowed_domains: [".windowsupdate.com", ".update.microsoft.com"]
+egress_proxy_networks: []
+
+# Disk cache for downloads (updates are fetched once), in MB.
+egress_proxy_cache_size_mb: 20480

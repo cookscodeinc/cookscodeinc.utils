@@ -54,5 +54,5 @@
   become: true
 
 - name: Open each guarded network's guard for its guest and the proxy
-  ansible.builtin.include_tasks: guard.yml
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_guard.yml"
   when: egress_proxy_networks | selectattr('guard_table', 'defined') | list | length > 0

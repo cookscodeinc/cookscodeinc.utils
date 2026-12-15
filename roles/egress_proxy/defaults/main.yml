@@ -13,6 +13,11 @@ egress_proxy_debug: false
 #     port: 3128
 #     clients: ["192.0.2.114/32"]
 #     allowed_domains: [".windowsupdate.com", ".update.microsoft.com"]
+#     bridge: virbr-windows                guarded network (cookscodeinc.utils.libvirt_network): with guard_table,
+#     guard_table: cookscodeinc_agent_guard_virbr_windows   the role adds the two tagged rules that let the one
+#                                         client reach listen_address:port through the guard, and re-adds them at
+#                                         boot; the network's libvirt_network_guard_extra_comments must list
+#                                         egress-proxy-<name>-request and egress-proxy-<name>-reply
 egress_proxy_networks: []
 
 # Disk cache for downloads (updates are fetched once), in MB.

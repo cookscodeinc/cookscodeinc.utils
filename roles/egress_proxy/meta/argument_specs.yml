@@ -42,6 +42,12 @@ argument_specs:
             elements: "str"
             required: true
             description: "Domains these clients may reach; a leading dot also matches every subdomain."
+          bridge:
+            type: "str"
+            description: "Guarded network bridge (virbr-...), needed with guard_table."
+          guard_table:
+            type: "str"
+            description: "Guard table of that network: two tagged rules let its one /32 client reach the proxy."
       egress_proxy_cache_size_mb:
         type: "int"
         default: 20480

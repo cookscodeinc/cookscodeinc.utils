@@ -17,7 +17,7 @@ Windows update is fetched once. First user: the Windows agent VM (`cookscodeinc.
 
 Each network: `name` (a-z, 0-9, `_`), `listen_address` (the host's address on the bridge; never `0.0.0.0` or
 `127.0.0.1`), `port` (default 3128, above 1024), `clients` (address/prefix) and `allowed_domains` (a leading dot
-matches the domain and every subdomain).
+matches the domain and every subdomain); for a guarded network also `bridge` and `guard_table` (below).
 
 ```yaml
 egress_proxy_networks:
@@ -42,8 +42,25 @@ egress_proxy_networks:
 - `via off` and `forwarded_for delete`: the guest's address is not passed on.
 - The whole file is written by the role and checked with `squid -k parse` before it replaces the old one.
 
-The guest network's firewall guard (`cookscodeinc.utils.libvirt_network`) still decides whether the guest may reach
-the proxy's address and port at all.
+## Guarded networks
+
+A guarded guest network (`cookscodeinc.utils.libvirt_network`) lets nothing through but SSH from the host. Give the
+network entry its `bridge` and `guard_table`, and exactly one `/32` client (the guest), and the role adds two
+tagged rules to that guard, nothing else: guest -> `listen_address:port` (new and established) and the replies.
+The tags are `egress-proxy-<name>-request` and `egress-proxy-<name>-reply`; list both in the network's
+`libvirt_network_guard_extra_comments` so its guard checks accept them. The service
+`cookscodeinc-egress-proxy-guards` re-adds them at boot, after `cookscodeinc-agent-guards` has loaded the saved
+guards. `absent` and `teardown` take the two rules out again.
+
+```yaml
+egress_proxy_networks:
+  - name: agent_windows
+    listen_address: 192.0.2.113
+    clients: ["192.0.2.114/32"]
+    allowed_domains: [.windowsupdate.com, .update.microsoft.com]
+    bridge: virbr-windows
+    guard_table: cookscodeinc_agent_guard_virbr_windows
+```
 
 ## Author Information
 

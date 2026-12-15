@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The two tagged guard exceptions per guarded network (files/egress_proxy_guard.py), applied now and at every boot
+# after the saved guards are loaded (cookscodeinc-agent-guards.service from cookscodeinc.utils.libvirt_network).
+- name: Create the helper folder
+  ansible.builtin.file:
+    path: "{{ egress_proxy_guard_helper | dirname }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: Install the guard helper
+  ansible.builtin.copy:
+    src: "egress_proxy_guard.py"
+    dest: "{{ egress_proxy_guard_helper }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: Let each guarded guest reach the proxy through its guard
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ egress_proxy_guard_helper }}"
+      - "{{ egress_proxy_network.name }}"
+      - "{{ egress_proxy_network.guard_table }}"
+      - "{{ egress_proxy_network.bridge }}"
+      - "{{ egress_proxy_network.listen_address }}"
+      - "{{ egress_proxy_network.clients[0] | regex_replace('/32$', '') }}"
+      - "{{ egress_proxy_network.port | default(3128) | string }}"
+      - "apply"
+  register: egress_proxy_guard_apply
+  changed_when: (egress_proxy_guard_apply.stdout | from_json).changed
+  loop: "{{ egress_proxy_networks | selectattr('guard_table', 'defined') | list }}"
+  loop_control:
+    loop_var: egress_proxy_network
+    label: "{{ egress_proxy_network.name }}"
+  become: true
+
+- name: Re-apply the guard exceptions at boot
+  ansible.builtin.template:
+    src: "egress-proxy-guards.service.j2"
+    dest: "/etc/systemd/system/cookscodeinc-egress-proxy-guards.service"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  register: egress_proxy_guard_unit
+  become: true
+
+- name: Enable the boot service for the guard exceptions
+  ansible.builtin.systemd_service:
+    name: "cookscodeinc-egress-proxy-guards.service"
+    enabled: true
+    daemon_reload: "{{ egress_proxy_guard_unit is changed }}"
+  become: true

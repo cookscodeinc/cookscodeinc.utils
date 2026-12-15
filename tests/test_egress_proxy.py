@@ -3,7 +3,11 @@
 """roles/egress_proxy: the Squid configuration lets each guarded network reach only its own domains, through its
 own listener, and refuses everything else."""
 
+import importlib.util
+import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import yaml
@@ -85,3 +89,105 @@ def test_one_package_per_os_family_rectified_in_vars_main() -> None:
         assert values["egress_proxy_os_pkg_names"] == ["squid"]
     main = (ROLE / "vars/main.yml").read_text()
     assert re.search(r"_egress_proxy_pkg_names_override", main)
+
+
+GUARD = ROLE / "files/egress_proxy_guard.py"
+LISTED = 'table inet T {\n chain input {\n  iifname "virbr-windows" drop\n }\n chain output {\n  oifname "virbr-windows" drop\n }\n}'
+
+
+def run_guard(
+    action: str, existing: list[dict], monkeypatch
+) -> tuple[dict, list[list[str]]]:
+    spec = importlib.util.spec_from_file_location("egress_proxy_guard", GUARD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    calls: list[list[str]] = []
+
+    def fake(*args: str) -> str:
+        calls.append(list(args))
+        if args[:2] == ("nft", "-j"):
+            return json.dumps({"nftables": [{"rule": r} for r in existing]})
+        if args[:2] == ("nft", "list"):
+            return LISTED
+        return ""
+
+    monkeypatch.setattr(module, "run", fake)
+    argv = ["agent_windows", "cookscodeinc_agent_guard_virbr_windows", "virbr-windows"]
+    result = module.main([*argv, "192.0.2.113", "192.0.2.114", "3128", action])
+    return result, calls
+
+
+def test_guard_inserts_exactly_two_tagged_rules(monkeypatch) -> None:
+    result, calls = run_guard("apply", [], monkeypatch)
+    inserts = [c for c in calls if c[:2] == ["nft", "insert"]]
+    assert result["changed"] is True and len(inserts) == 2
+    joined = [" ".join(c) for c in inserts]
+    assert any(
+        'input iifname "virbr-windows"' in j and "tcp dport 3128" in j for j in joined
+    )
+    assert any(
+        'output oifname "virbr-windows"' in j and "tcp sport 3128" in j for j in joined
+    )
+    assert all('"egress-proxy-agent_windows-' in j for j in joined)
+
+
+def test_guard_is_idempotent_and_removes_only_its_rules(monkeypatch) -> None:
+    mine = [
+        {
+            "chain": "input",
+            "comment": "egress-proxy-agent_windows-request",
+            "handle": 7,
+        },
+        {"chain": "output", "comment": "egress-proxy-agent_windows-reply", "handle": 8},
+        {"chain": "input", "comment": "forgejo-ci-relay", "handle": 3},
+    ]
+    result, calls = run_guard("apply", mine, monkeypatch)
+    assert result["changed"] is False and not [
+        c for c in calls if c[1] in ("insert", "delete")
+    ]
+    result, calls = run_guard("remove", mine, monkeypatch)
+    deletes = [c for c in calls if c[:2] == ["nft", "delete"]]
+    assert sorted(c[-1] for c in deletes) == ["7", "8"]
+
+
+def test_guard_refuses_non_agent_tables() -> None:
+    out = subprocess.run(
+        [
+            sys.executable,
+            str(GUARD),
+            "x",
+            "filter",
+            "eth0",
+            "10.0.0.1",
+            "10.0.0.2",
+            "3128",
+            "apply",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert out.returncode == 1 and "failed" in out.stdout
+
+
+def test_boot_service_reapplies_after_the_saved_guards() -> None:
+    env = Environment(undefined=StrictUndefined)
+    env.filters["regex_replace"] = lambda value, pattern, repl="": re.sub(
+        pattern, repl, value
+    )
+    networks = [
+        {
+            **NETWORKS[0],
+            "bridge": "virbr-windows",
+            "guard_table": "cookscodeinc_agent_guard_virbr_windows",
+        }
+    ]
+    text = env.from_string(
+        (ROLE / "templates/egress-proxy-guards.service.j2").read_text()
+    ).render(
+        ansible_managed="m",
+        egress_proxy_networks=networks,
+        egress_proxy_guard_helper="/h.py",
+    )
+    assert "After=cookscodeinc-agent-guards.service" in text
+    assert "virbr-windows 192.0.2.113 192.0.2.114 3128 apply" in text

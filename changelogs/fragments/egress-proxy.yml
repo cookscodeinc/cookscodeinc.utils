@@ -4,4 +4,6 @@ minor_changes:
     egress_proxy - new role: Squid (distribution package, through pkg_manager) as a locked-down egress proxy for
     guarded guest networks. It listens only on each network's bridge address, lets each network's clients reach
     only that network's allowed domains (HTTP, and CONNECT to 443 only), caches downloads, and passes no guest
-    addresses on. First user: Windows Update and Defender for the Windows agent VM.
+    addresses on. For a guarded network (bridge, guard_table) it adds exactly two tagged rules to the network's
+    guard so its guest can reach the proxy, re-adds them at boot after the saved guards load, and removes them on
+    absent/teardown. First user: Windows Update and Defender for the Windows agent VM.

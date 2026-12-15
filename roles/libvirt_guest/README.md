@@ -34,6 +34,12 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_ubuntu_version` | `"24.04"` | Ubuntu LTS variant matching the verified image. |
 | `libvirt_guest_stop_on_reboot` | `false` | Stop an ordinary connected guest on reboot; no automatic restart. |
 | `libvirt_guest_nested_virtualization` | `false` | Trusted nested hypervisor lab only. |
+| `libvirt_guest_os` | `"ubuntu"` | `ubuntu` (cloud image + cloud-init) or `windows` (installed from ISOs). |
+| `libvirt_guest_install_isos` | `[]` | Windows only: the Windows ISO, then the VirtIO driver ISO. |
+| `libvirt_guest_windows_admin_password` | `""` | Windows only: local Administrator password (Vault; never logged). |
+| `libvirt_guest_windows_openssh_msi` | `""` | Windows only: the official Win32-OpenSSH MSI on the host. |
+| `libvirt_guest_windows_openssh_msi_sha256` | `""` | Windows only: pinned SHA-256 of that MSI. |
+| `libvirt_guest_windows_proxy` | `""` | Windows only: `http://address:port` of the egress proxy for updates. |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.
@@ -47,6 +53,31 @@ staging. Do not connect an agent or provider credentials before the
 network and containment tests pass. Preserve console recovery and
 use an approved snapshot/cleanup procedure. The role never starts a
 model, deploys Desktop Commander or grants the current agent libvirt access.
+
+## Windows guests
+
+With `libvirt_guest_os: windows` the role creates a Windows 11 guest on a dedicated network prepared by
+`cookscodeinc.utils.libvirt_network` in the same play (the Ubuntu inputs `libvirt_guest_image_path`,
+`libvirt_guest_image_sha256` and `libvirt_guest_ubuntu_version` are not used):
+
+1. Checks: name of at most 15 characters (the Windows computer name), at least 4096 MiB and 64 GiB, both ISOs
+   root-owned regular files under `/var/lib/libvirt/images` or `/var/lib/quickemu` (for example from
+   `cookscodeinc.pkgs.quickemu`, `quickemu_guests`), the OpenSSH MSI matching its pinned SHA-256, `swtpm` and the
+   OVMF Secure Boot firmware on the host, `win11` known to virt-install.
+2. The guest directory gets a blank disk, copies of both ISOs and an answer-file ISO (label `UNATTEND`, root only)
+   holding `autounattend.xml`, `setup.ps1`, `openssh.msi` and the agent key.
+3. virt-install starts the install with UEFI Secure Boot, a software TPM 2.0, SATA disks, an e1000e network card on
+   the dedicated network with its fixed MAC, and a SPICE display on `127.0.0.1` (connect from the host:
+   `virt-viewer example-vm`). Nothing waits for Windows to finish installing.
+4. Windows installs itself: UEFI layout, Windows 11 Pro (Microsoft's generic installation key: edition only, not
+   activated), static address `guest/prefix` from the network role with no default route and no DNS, local
+   Administrator with the password from the Vault.
+5. At first logon `setup.ps1` installs OpenSSH Server with the agent key as the Administrator's authorized key, and
+   points Windows Update and Defender at `libvirt_guest_windows_proxy` (the egress proxy on the bridge, which
+   allows only the update sites). The log is `C:\cookscodeinc-setup.log`.
+
+Agents reach the guest over SSH only, through the network guard like every other agent VM. Retirement (`inspect`,
+`teardown`) and the connected lifecycle stay for the networkless and Ubuntu fixtures they were written for.
 
 ## CPU and release policy
 

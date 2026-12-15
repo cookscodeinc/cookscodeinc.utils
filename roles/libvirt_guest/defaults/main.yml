@@ -28,3 +28,22 @@ libvirt_guest_worker_probe_nonce: ""
 libvirt_guest_worker_probe_approved: false
 libvirt_guest_connected_lifecycle_approved: false
 libvirt_guest_connected_transport_unit: ""
+
+# Guest operating system: "ubuntu" (cloud image + cloud-init, the inputs above) or "windows" (installed from ISOs
+# with an unattended answer file; UEFI with Secure Boot, a software TPM and a SPICE display on 127.0.0.1).
+libvirt_guest_os: "ubuntu"
+# Windows only: the installation ISOs, in this order: the Windows ISO, then the VirtIO driver ISO (for example from
+# cookscodeinc.pkgs.quickemu: /var/lib/quickemu/<name>/windows-11/windows-11.iso and .../virtio-win.iso). Each is
+# copied into the guest's own directory and checked against its source before use.
+libvirt_guest_install_isos: []
+# Windows only: password of the local Administrator account written into the unattended answer file. Keep it in the
+# Vault; it is never logged.
+libvirt_guest_windows_admin_password: ""
+# Windows only: the official Win32-OpenSSH installer (MSI from github.com/PowerShell/Win32-OpenSSH releases) on the
+# host and its pinned SHA-256. It goes onto the answer-file ISO and is installed at first logon, with
+# libvirt_guest_ssh_public_key as the Administrator's authorized key, so agents reach the guest over SSH only.
+libvirt_guest_windows_openssh_msi: ""
+libvirt_guest_windows_openssh_msi_sha256: ""
+# Windows only: proxy Windows Update and Defender use (for example http://192.0.2.113:3128, the
+# cookscodeinc.utils.egress_proxy on the guest's bridge). Empty: no proxy.
+libvirt_guest_windows_proxy: ""

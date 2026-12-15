@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+trivial:
+  - >-
+    pkg_manager - README completed: supported systems and which module each uses, requirements
+    (ansible-core, community.general, become) and the role's tests.

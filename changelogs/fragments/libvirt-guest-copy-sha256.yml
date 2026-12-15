@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - "libvirt_guest: the Windows OpenSSH installer is copied and then read back and compared by SHA-256 (copy's checksum parameter is SHA-1 only, so the pinned SHA-256 was refused)."
+minor_changes:
+  - "libvirt_guest: the Windows installation ISOs are attached in place from libvirt_guest_install_isos (read-only, no DAC relabelling) instead of being copied into the guest directory, saving a second copy of several GB."

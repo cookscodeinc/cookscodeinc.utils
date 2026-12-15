@@ -1,0 +1,6 @@
+---
+major_changes:
+  - >-
+    downloader - iso_downloader moved to downloader (settings iso_downloader_* are now downloader_*; nothing used the
+    old role). It downloads one pinned file over HTTPS with a mandatory SHA-256, now .iso or .msi (for example the
+    official Win32-OpenSSH installer for Windows guests).

@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Create the download directory
+  ansible.builtin.file:
+    path: "{{ downloader_directory }}"
+    state: "directory"
+    mode: "0755"
+  become: true
+
+- name: Inspect the destination
+  ansible.builtin.stat:
+    path: "{{ downloader_file }}"
+    follow: false
+    checksum_algorithm: "sha256"
+  register: downloader_destination
+  become: true
+
+- name: Reject non-regular destinations
+  ansible.builtin.assert:
+    that:
+      - not downloader_destination.stat.exists or downloader_destination.stat.isreg | default(false)
+      - >-
+        not downloader_destination.stat.exists or
+        downloader_destination.stat.checksum | default('') == downloader_sha256 | lower
+    fail_msg: "Refusing to replace an existing file with a different checksum."
+
+- name: Download and verify the file
+  ansible.builtin.get_url:
+    url: "{{ downloader_url }}"
+    dest: "{{ downloader_file }}"
+    checksum: "sha256:{{ downloader_sha256 | lower }}"
+    mode: "0644"
+    validate_certs: true
+  become: true

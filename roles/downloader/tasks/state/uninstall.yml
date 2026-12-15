@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Inspect the file before removal
+  ansible.builtin.stat:
+    path: "{{ downloader_file }}"
+    follow: false
+    checksum_algorithm: "sha256"
+  register: downloader_destination
+  become: true
+
+- name: Refuse removal of an unexpected file
+  ansible.builtin.assert:
+    that:
+      - downloader_destination.stat.isreg | default(false)
+      - downloader_destination.stat.checksum | default('') == downloader_sha256 | lower
+  when: downloader_destination.stat.exists
+
+- name: Remove the verified file
+  ansible.builtin.file:
+    path: "{{ downloader_file }}"
+    state: "absent"
+  when: downloader_destination.stat.exists
+  become: true

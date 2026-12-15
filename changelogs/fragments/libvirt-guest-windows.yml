@@ -1,0 +1,9 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - Windows guests (libvirt_guest_os: windows): installed from the Windows and VirtIO ISOs
+    (libvirt_guest_install_isos) with UEFI Secure Boot, a software TPM 2.0 and a SPICE display on 127.0.0.1; an
+    answer-file ISO gives a static address on the dedicated network with no default route, the local Administrator
+    password (libvirt_guest_windows_admin_password, never logged), OpenSSH Server from the pinned official MSI with
+    the agent key, and the update proxy (libvirt_guest_windows_proxy). Ubuntu guests are unchanged and stay the
+    default.

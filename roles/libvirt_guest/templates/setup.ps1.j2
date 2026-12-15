@@ -1,0 +1,25 @@
+# {{ ansible_managed }}
+# First logon of {{ libvirt_guest_name }} (role cookscodeinc.utils.libvirt_guest): OpenSSH Server from the bundled
+# official MSI with the agent key, Windows Update and Defender through the egress proxy, then a log on C:\.
+$ErrorActionPreference = 'Stop'
+Start-Transcript -Path 'C:\cookscodeinc-setup.log'
+$Media = (Get-Volume -FileSystemLabel UNATTEND).DriveLetter + ':\'
+
+# OpenSSH Server (Win32-OpenSSH MSI, checked against its pinned SHA-256 on the host)
+Start-Process -FilePath msiexec.exe -ArgumentList '/i', ($Media + 'openssh.msi'), '/qn', 'ADDLOCAL=Server' -Wait
+$Keys = Join-Path $env:ProgramData 'ssh\administrators_authorized_keys'
+Copy-Item -Path ($Media + 'authorized_keys') -Destination $Keys -Force
+icacls.exe $Keys /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null
+Set-Service -Name sshd -StartupType Automatic
+Start-Service -Name sshd
+if (-not (Get-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -ErrorAction SilentlyContinue)) {
+  New-NetFirewallRule -Name 'OpenSSH-Server-In-TCP' -DisplayName 'OpenSSH Server (sshd)' -Direction Inbound `
+    -Protocol TCP -LocalPort 22 -Action Allow | Out-Null
+}
+{% if libvirt_guest_windows_proxy | length > 0 %}
+
+# Windows Update and Defender use the WinHTTP proxy (the egress proxy on the guest's bridge).
+netsh.exe winhttp set proxy proxy-server="{{ libvirt_guest_windows_proxy | regex_replace('^https?://', '') }}" bypass-list="<local>"
+Set-MpPreference -ProxyServer '{{ libvirt_guest_windows_proxy }}'
+{% endif %}
+Stop-Transcript

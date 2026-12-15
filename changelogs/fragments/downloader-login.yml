@@ -1,0 +1,10 @@
+---
+minor_changes:
+  - >-
+    downloader - optional login for a private mirror (downloader_url_username and downloader_url_password_file, a
+    root-only file on the target host; the password is never logged), and plain HTTP accepted for this host's loopback
+    (127.0.0.1 or localhost), as used by Forgejo's package registry. The SHA-256 stays mandatory.
+  - >-
+    libvirt_guest - Windows guests take libvirt_guest_windows_image_name (the edition in the ISO's install.wim) and
+    libvirt_guest_windows_product_key. The defaults keep Windows 11 Pro with Microsoft's generic installation key; an
+    empty key writes no ProductKey, as evaluation media such as Windows 11 Enterprise Evaluation need.

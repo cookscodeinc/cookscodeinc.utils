@@ -19,12 +19,17 @@
       - libvirt_guest_windows_openssh_msi_sha256 is match("^[0-9a-f]{64}$")
       - libvirt_guest_windows_proxy == "" or libvirt_guest_windows_proxy is match("^http://[0-9.]+:[0-9]{1,5}$")
       - libvirt_guest_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
+      - libvirt_guest_windows_image_name is match("^Windows [A-Za-z0-9 ]{1,60}$")
+      - >-
+        libvirt_guest_windows_product_key == "" or
+        libvirt_guest_windows_product_key is match("^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$")
     fail_msg: >-
       Windows guests need a dedicated network, a name of at most 15 characters (the Windows computer name), at least
       4096 MiB and 64 GiB, the Windows ISO and the VirtIO ISO in libvirt_guest_install_isos, and an Administrator
       password of at least 12 characters, the OpenSSH MSI (under /var/lib/libvirt/images or /var/lib/quickemu) with
-      its SHA-256, an ed25519 SSH key, and a proxy of the form http://address:port or none; they cannot be
-      define-only, nested or worker probes.
+      its SHA-256, an ed25519 SSH key, a proxy of the form http://address:port or none, an edition name starting
+      with "Windows " and an installation key of five groups of five (or none); they cannot be define-only, nested or
+      worker probes.
   no_log: true
 
 - name: "Require reviewed ISO paths"

@@ -38,3 +38,6 @@ autobuild_provider_urls:
   gitlab: "https://gitlab.com"
   gitlab-freedesktop: "https://gitlab.freedesktop.org"
 autobuild_alternative_priority: 50
+# Removal only (tasks_from: uninstall.yml): also delete this repository's source checkouts and built packages
+# under the build account's home (teardown). false keeps them, so a reinstall needs no download or rebuild.
+autobuild_remove_sources: false

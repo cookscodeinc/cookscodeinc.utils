@@ -73,9 +73,17 @@ autobuild_build_dir: "{{ autobuild_checkout_dir }}/build"
 autobuild_install_prefix: >-
   {{ autobuild_build.install_prefix | default(
     [autobuild_install_root, autobuild_repo_name, autobuild_repo_name ~ '-' ~ autobuild_version] | path_join) }}
-autobuild_package_name: >-
-  {{ (autobuild_build.package_name | default(autobuild_repo_name) | lower | regex_replace('[^a-z0-9+.-]', '-'))
-     ~ '-' ~ autobuild_version }}
+autobuild_package_base: >-
+  {{ autobuild_build.package_name | default(autobuild_repo_name) | lower | regex_replace('[^a-z0-9+.-]', '-') }}
+autobuild_package_name: "{{ autobuild_package_base ~ '-' ~ autobuild_version }}"
+# Removal (tasks/uninstall.yml): every version installed for this repository.
+autobuild_removable_packages: >-
+  {{ autobuild_installed_packages.stdout_lines | default([])
+     | select('search', ' install ok installed$') | map('split', ' ') | map('first')
+     | select('match', '^' ~ (autobuild_package_base | regex_escape) ~ '-[0-9]+[.][0-9]+[.][0-9]+$') | list }}
+autobuild_removal_dirs: >-
+  {{ [autobuild_build.install_prefix] if autobuild_build.install_prefix is defined
+     else [[autobuild_install_root, autobuild_repo_name] | path_join] }}
 autobuild_binary_name: "{{ autobuild_build.binary_name | default(autobuild_repo_name | lower) }}"
 autobuild_binary_path: "{{ autobuild_install_prefix }}/bin/{{ autobuild_binary_name }}"
 autobuild_install_commands:

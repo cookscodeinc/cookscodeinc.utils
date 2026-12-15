@@ -11,6 +11,15 @@
     - libvirt_guest_create_approved | bool
     - not ansible_check_mode
     - libvirt_guest_state == "present"
+    - libvirt_guest_os == "ubuntu"
+
+- name: "Create the reviewed new Windows guest"
+  ansible.builtin.include_tasks: "state/install_windows.yml"
+  when:
+    - libvirt_guest_create_approved | bool
+    - not ansible_check_mode
+    - libvirt_guest_state == "present"
+    - libvirt_guest_os == "windows"
 
 
 - name: "Inspect or retire the identified disposable guest"

@@ -108,6 +108,13 @@ argument_specs:
         type: "int"
         description: "Priority when registering an executable alternative."
         default: 50
+      autobuild_remove_sources:
+        type: "bool"
+        description: "Removal only: also delete this repository's source checkouts and built packages (teardown)."
+        default: false
   pkg-source-build-init-routine:
     short_description: "Compatibility entry point for the source build workflow."
+    options: *autobuild_options
+  uninstall:
+    short_description: "Remove every version this role installed for the repository (same settings as main)."
     options: *autobuild_options

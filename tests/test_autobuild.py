@@ -190,3 +190,56 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
     assert (tmp_path / "checkouts" / "clone-only" / filename).is_file()
     assert (tmp_path / "derived" / "derived" / filename).is_file()
     assert len(list((tmp_path / "checkouts").glob("fixture-*"))) == 2
+
+    # Removal: first the installs only, then (teardown) the checkouts too. The clone-only checkout of the same
+    # upstream and the build of another repository name are left alone.
+    def remove(sources: bool) -> None:
+        plays = [
+            {
+                **playbook[0],
+                "name": "Remove the fixture build",
+                "tasks": [
+                    {
+                        "name": "Remove every installed version",
+                        "ansible.builtin.include_role": {
+                            "name": role,
+                            "tasks_from": "uninstall.yml",
+                        },
+                        "vars": {
+                            "autobuild_git_repo": {
+                                "name": "fixture",
+                                "url": str(upstream),
+                            },
+                            "autobuild_build": {"enable": True, "script": engine},
+                            "autobuild_remove_sources": sources,
+                        },
+                    }
+                ],
+            }
+        ]
+        removal = tmp_path / f"remove-{sources}.yml"
+        removal.write_text(yaml.safe_dump(plays), encoding="utf-8")
+        run = subprocess.run(
+            [
+                str(Path(sys.executable).parent / "ansible-playbook"),
+                "-i",
+                "localhost,",
+                str(removal),
+            ],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        assert run.returncode == 0, run.stdout + run.stderr
+
+    remove(sources=False)
+    assert not (tmp_path / "installs" / "fixture").exists()
+    assert len(list((tmp_path / "checkouts").glob("fixture-*"))) == 2
+    remove(sources=True)
+    assert not list((tmp_path / "checkouts").glob("fixture-*"))
+    assert (tmp_path / "checkouts" / "clone-only" / filename).is_file()
+    assert (tmp_path / "derived" / "derived" / filename).is_file()
+    remove(sources=True)  # nothing left to remove: still succeeds

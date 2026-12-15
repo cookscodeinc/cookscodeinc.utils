@@ -1,0 +1,152 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Removal entry point (tasks_from: uninstall.yml): removes what main.yml installed for this repository, every
+# version of it, from the same autobuild_git_repo and autobuild_build settings. No tag lookup is needed, so a newer
+# upstream release cannot change what is removed. autobuild_remove_sources (teardown) also deletes the source
+# checkouts and built packages. Build dependencies stay: other software may use them.
+- name: Validate the removal inputs
+  ansible.builtin.assert:
+    that:
+      - autobuild_git_repo is mapping
+      - autobuild_build is mapping
+      - autobuild_repo_name is match('^[a-zA-Z0-9][a-zA-Z0-9._-]*$')
+      - autobuild_install_root is match('^/')
+      - autobuild_install_root != '/'
+      - autobuild_build.install_prefix is not defined or autobuild_build.install_prefix is match('^/')
+      - autobuild_build.install_prefix is not defined or autobuild_build.install_prefix != '/'
+    fail_msg: "Provide the repository and build settings used to install it."
+
+- name: Discover the build account
+  ansible.builtin.getent:
+    database: "passwd"
+    key: "{{ autobuild_build_user }}"
+  register: autobuild_account
+
+- name: Find the Checkinstall packages of this repository
+  ansible.builtin.command:
+    argv: ["dpkg-query", "-W", "-f=${Package} ${Status}\n", "{{ autobuild_package_base }}-*"]
+  register: autobuild_installed_packages
+  changed_when: false
+  failed_when: false
+  when: ansible_facts.os_family == 'Debian'
+
+- name: Remove the Checkinstall packages of this repository
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.pkg_manager"
+  vars:
+    pkg_manager_pkgs: "{{ autobuild_removable_packages }}"
+    pkg_manager_state: "absent"
+    pkg_manager_update_cache: false
+  when: autobuild_removable_packages | length > 0
+
+- name: Find the executables registered as alternatives
+  ansible.builtin.find:
+    paths: "{{ autobuild_removal_dirs }}"
+    patterns: "{{ autobuild_binary_name }}"
+    recurse: true
+    file_type: "any"
+  register: autobuild_installed_binaries
+  when: autobuild_use_alternatives
+
+- name: Unregister the alternatives
+  community.general.alternatives:
+    name: "{{ autobuild_binary_name }}"
+    path: "{{ item.path }}"
+    state: "absent"
+  loop: "{{ autobuild_installed_binaries.files | default([]) | selectattr('path', 'search', '/bin/') | list }}"
+  loop_control:
+    label: "{{ item.path }}"
+  become: true
+  when: autobuild_use_alternatives
+
+- name: Remove the installation directory
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "absent"
+  loop: "{{ autobuild_removal_dirs }}"
+  register: autobuild_removed_dirs
+  become: "{{ autobuild_install_become }}"
+
+- name: Refresh the library cache
+  ansible.builtin.command: "ldconfig"
+  become: true
+  changed_when: true
+  when:
+    - autobuild_is_library
+    - (autobuild_removable_packages | length > 0) or (autobuild_removed_dirs is changed)
+
+- name: Check for the build account's shell configuration
+  ansible.builtin.stat:
+    path: "{{ autobuild_user_home }}/.bashrc"
+  register: autobuild_bashrc_file
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
+  when: autobuild_build_user != 'root'
+
+- name: Remove the shell configuration block
+  ansible.builtin.blockinfile:
+    path: "{{ autobuild_user_home }}/.bashrc"
+    marker: "{{ autobuild_bashrc_effective.marker | default('# {mark} Ansible - ' ~ autobuild_repo_name) }}"
+    state: "absent"
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
+  when:
+    - autobuild_build_user != 'root'
+    - autobuild_bashrc_file.stat.exists | default(false)
+
+- name: Remove the source checkouts and built packages
+  when: autobuild_remove_sources | bool
+  block:
+    - name: Find the source checkouts of this repository
+      ansible.builtin.find:
+        paths: "{{ autobuild_source_dir }}"
+        patterns: "{{ ['^' ~ (autobuild_repo_name | regex_escape) ~ '(-.+-[0-9a-f]{12})?$'] }}"
+        use_regex: true
+        file_type: "directory"
+      register: autobuild_checkouts
+
+    - name: Read where each candidate checkout comes from
+      ansible.builtin.command:
+        argv: ["git", "-C", "{{ item.path }}", "remote", "get-url", "origin"]
+      loop: "{{ autobuild_checkouts.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      register: autobuild_checkout_origins
+      changed_when: false
+      failed_when: false
+      become: "{{ autobuild_become_builder }}"
+      become_user: "{{ autobuild_build_user }}"
+
+    # Only checkouts of this exact repository are deleted, never one of a repository with a similar name. Git
+    # records a local path as a file:// URL, so both sides are compared without scheme, ".git" or trailing "/".
+    - name: Remove the source checkouts of this repository
+      ansible.builtin.file:
+        path: "{{ item.item.path }}"
+        state: "absent"
+      loop: "{{ autobuild_checkout_origins.results }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+      become: "{{ autobuild_become_builder }}"
+      become_user: "{{ autobuild_build_user }}"
+      when:
+        - item.rc | default(1) == 0
+        - (item.stdout | regex_replace('^file://', '') | regex_replace('(\\.git)?/*$', ''))
+          == (autobuild_repo_url | regex_replace('^file://', '') | regex_replace('(\\.git)?/*$', ''))
+
+    - name: Find the built packages of this repository
+      ansible.builtin.find:
+        paths: "{{ autobuild_package_dir }}"
+        patterns: "{{ ['^' ~ (autobuild_package_base | regex_escape) ~ '-[0-9]+\\.[0-9]+\\.[0-9]+_.*\\.deb$'] }}"
+        use_regex: true
+      register: autobuild_built_packages
+
+    - name: Remove the built packages of this repository
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: "absent"
+      loop: "{{ autobuild_built_packages.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+      become: "{{ autobuild_become_builder }}"
+      become_user: "{{ autobuild_build_user }}"

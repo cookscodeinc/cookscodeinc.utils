@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - >-
+    autobuild - Add the removal entry point tasks_from uninstall.yml: from the same repository and build
+    settings it removes every installed version (Checkinstall packages, the install directory with its
+    alternatives and library cache entry, the shell block); autobuild_remove_sources (teardown) also deletes
+    that repository's source checkouts and built packages.

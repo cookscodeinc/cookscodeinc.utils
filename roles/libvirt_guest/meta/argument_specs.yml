@@ -108,3 +108,30 @@ argument_specs:
         type: "str"
         default: ""
         description: "Existing restricted transport unit basename, without socket or service suffix."
+      libvirt_guest_os:
+        type: "str"
+        choices: ["ubuntu", "windows"]
+        default: "ubuntu"
+        description: "ubuntu: cloud image + cloud-init; windows: installed from ISOs with an unattended answer file."
+      libvirt_guest_install_isos:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Windows only: the Windows ISO, then the VirtIO driver ISO."
+      libvirt_guest_windows_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Windows only: local Administrator password (Vault, at least 12 characters)."
+      libvirt_guest_windows_openssh_msi:
+        type: "str"
+        default: ""
+        description: "Windows only: the official Win32-OpenSSH MSI on the host, installed at first logon."
+      libvirt_guest_windows_openssh_msi_sha256:
+        type: "str"
+        default: ""
+        description: "Windows only: pinned SHA-256 of that MSI; a different file is refused."
+      libvirt_guest_windows_proxy:
+        type: "str"
+        default: ""
+        description: "Windows only: http://address:port of the egress proxy for updates; empty for none."

@@ -1,0 +1,149 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A Windows guest: its own directory, a blank disk, copies of the installation ISOs, an unattended answer file on its
+# own ISO (static address on the dedicated network, Administrator password), then virt-install from the Windows ISO
+# with UEFI Secure Boot, a software TPM and a SPICE display on 127.0.0.1. Windows installs itself; nothing waits for
+# it here.
+- name: "Reserve the dedicated guest directory"
+  ansible.builtin.command:
+    argv: ["mkdir", "--mode=0755", "--", "{{ libvirt_guest_directory }}"]
+  changed_when: true
+  become: true
+
+- name: "Create the blank guest disk"
+  ansible.builtin.command:
+    argv: ["qemu-img", "create", "-f", "qcow2", "{{ libvirt_guest_disk }}", "{{ libvirt_guest_disk_gib }}G"]
+    creates: "{{ libvirt_guest_disk }}"
+  become: true
+
+- name: "Copy the installation ISOs into the guest directory"
+  ansible.builtin.copy:
+    src: "{{ libvirt_guest_iso_file.libvirt_guest_iso }}"
+    dest: "{{ libvirt_guest_directory }}/install-{{ libvirt_guest_iso_index }}.iso"
+    remote_src: true
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    checksum: "{{ libvirt_guest_iso_file.stat.checksum }}"
+  loop: "{{ libvirt_guest_iso_files.results }}"
+  loop_control:
+    loop_var: libvirt_guest_iso_file
+    index_var: libvirt_guest_iso_index
+    label: "{{ libvirt_guest_iso_file.libvirt_guest_iso }}"
+  become: true
+
+- name: "Create the answer file folder"
+  ansible.builtin.file:
+    path: "{{ libvirt_guest_directory }}/unattend"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: "Render the unattended answer file"
+  ansible.builtin.template:
+    src: "autounattend.xml.j2"
+    dest: "{{ libvirt_guest_directory }}/unattend/autounattend.xml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  no_log: true
+  become: true
+
+- name: "Render the first-logon script"
+  ansible.builtin.template:
+    src: "setup.ps1.j2"
+    dest: "{{ libvirt_guest_directory }}/unattend/setup.ps1"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: "Copy the pinned OpenSSH installer onto the answer file ISO"
+  ansible.builtin.copy:
+    src: "{{ libvirt_guest_windows_openssh_msi }}"
+    dest: "{{ libvirt_guest_directory }}/unattend/openssh.msi"
+    remote_src: true
+    owner: "root"
+    group: "root"
+    mode: "0600"
+    checksum: "{{ libvirt_guest_windows_openssh_msi_sha256 }}"
+  become: true
+
+- name: "Write the agent key for the Administrator's SSH login"
+  ansible.builtin.copy:
+    content: "{{ libvirt_guest_ssh_public_key }}\n"
+    dest: "{{ libvirt_guest_directory }}/unattend/authorized_keys"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: "Build the answer file ISO"
+  ansible.builtin.command:
+    argv:
+      - "xorriso"
+      - "-as"
+      - "mkisofs"
+      - "-quiet"
+      - "-J"
+      - "-r"
+      - "-V"
+      - "UNATTEND"
+      - "-o"
+      - "{{ libvirt_guest_directory }}/unattend.iso"
+      - "{{ libvirt_guest_directory }}/unattend"
+    creates: "{{ libvirt_guest_directory }}/unattend.iso"
+  become: true
+
+- name: "Keep the answer file ISO readable by root only"
+  ansible.builtin.file:
+    path: "{{ libvirt_guest_directory }}/unattend.iso"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: "Create the Windows guest without host mounts or forwarded devices"
+  ansible.builtin.command:
+    argv:
+      - "virt-install"
+      - "--connect"
+      - "{{ libvirt_guest_uri }}"
+      - "--name"
+      - "{{ libvirt_guest_name }}"
+      - "--virt-type"
+      - "kvm"
+      - "--memory"
+      - "{{ libvirt_guest_memory_mib | string }}"
+      - "--vcpus"
+      - "{{ libvirt_guest_vcpus | string }}"
+      - "--osinfo"
+      - "win11"
+      - "--cpu"
+      - "{{ libvirt_guest_cpu_policy.stdout }}"
+      - "--boot"
+      - "uefi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=yes"
+      - "--tpm"
+      - "backend.type=emulator,backend.version=2.0,model=tpm-crb"
+      - "--disk"
+      - "path={{ libvirt_guest_disk }},format=qcow2,bus=sata"
+      - "--disk"
+      - "path={{ libvirt_guest_directory }}/install-0.iso,device=cdrom,bus=sata,readonly=on"
+      - "--disk"
+      - "path={{ libvirt_guest_directory }}/install-1.iso,device=cdrom,bus=sata,readonly=on"
+      - "--disk"
+      - "path={{ libvirt_guest_directory }}/unattend.iso,device=cdrom,bus=sata,readonly=on"
+      - "--network"
+      - "network={{ libvirt_guest_network }},model=e1000e,mac={{ libvirt_network_verified.mac }}"
+      - "--graphics"
+      - "spice,listen=127.0.0.1"
+      - "--video"
+      - "qxl"
+      - "--noautoconsole"
+      - "--wait"
+      - "0"
+  changed_when: true
+  become: true

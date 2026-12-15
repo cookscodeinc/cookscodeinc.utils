@@ -34,7 +34,9 @@ def test_guest_creation_is_opt_in() -> None:
         "libvirt_guest_create_approved | bool",
         "not ansible_check_mode",
         'libvirt_guest_state == "present"',
+        'libvirt_guest_os == "ubuntu"',
     ]
+    assert main[2]["when"][:3] == main[1]["when"][:3], "Windows creation is opt-in the same way"
 
 
 def test_guest_uses_explicit_network_and_no_host_devices() -> None:

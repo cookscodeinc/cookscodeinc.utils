@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- {{ ansible_managed }} -->
+<!-- Windows unattended network install (role cookscodeinc.utils.pxe_windows). UEFI/GPT layout on disk
+     {{ pxe_windows_disk_id }}, which is ERASED; image "{{ pxe_windows_image_name }}" from the install share mapped
+     as I: by start.cmd; one local administrator. -->
+<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+  <settings pass="windowsPE">
+    <component name="Microsoft-Windows-International-Core-WinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <SetupUILanguage><UILanguage>{{ pxe_windows_locale }}</UILanguage></SetupUILanguage>
+      <InputLocale>{{ pxe_windows_locale }}</InputLocale>
+      <SystemLocale>{{ pxe_windows_locale }}</SystemLocale>
+      <UILanguage>{{ pxe_windows_locale }}</UILanguage>
+      <UserLocale>{{ pxe_windows_locale }}</UserLocale>
+    </component>
+{% if pxe_windows_drivers_share %}
+    <component name="Microsoft-Windows-PnpCustomizationsWinPE" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <!-- Z: is the driver share mapped by start.cmd; setup also adds these drivers to the installed system. -->
+      <DriverPaths>
+        <PathAndCredentials wcm:action="add" wcm:keyValue="1"><Path>Z:\</Path></PathAndCredentials>
+      </DriverPaths>
+    </component>
+{% endif %}
+    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <DiskConfiguration>
+        <Disk wcm:action="add">
+          <DiskID>{{ pxe_windows_disk_id }}</DiskID>
+          <WillWipeDisk>true</WillWipeDisk>
+          <CreatePartitions>
+            <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>300</Size></CreatePartition>
+            <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
+            <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+          </CreatePartitions>
+          <ModifyPartitions>
+            <ModifyPartition wcm:action="add"><Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label></ModifyPartition>
+            <ModifyPartition wcm:action="add"><Order>2</Order><PartitionID>2</PartitionID></ModifyPartition>
+            <ModifyPartition wcm:action="add"><Order>3</Order><PartitionID>3</PartitionID><Format>NTFS</Format><Label>Windows</Label><Letter>C</Letter></ModifyPartition>
+          </ModifyPartitions>
+        </Disk>
+      </DiskConfiguration>
+      <ImageInstall>
+        <OSImage>
+          <InstallFrom>
+            <Path>I:\{{ pxe_windows_install_wim | e }}</Path>
+            <MetaData wcm:action="add"><Key>/IMAGE/NAME</Key><Value>{{ pxe_windows_image_name | e }}</Value></MetaData>
+          </InstallFrom>
+          <InstallTo><DiskID>{{ pxe_windows_disk_id }}</DiskID><PartitionID>3</PartitionID></InstallTo>
+        </OSImage>
+      </ImageInstall>
+      <UserData>
+        <AcceptEula>true</AcceptEula>
+{% if pxe_windows_product_key %}
+        <ProductKey><Key>{{ pxe_windows_product_key | e }}</Key><WillShowUI>Never</WillShowUI></ProductKey>
+{% endif %}
+      </UserData>
+    </component>
+  </settings>
+  <settings pass="specialize">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <ComputerName>*</ComputerName>
+      <TimeZone>{{ pxe_windows_timezone | e }}</TimeZone>
+    </component>
+  </settings>
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <InputLocale>{{ pxe_windows_locale }}</InputLocale>
+      <SystemLocale>{{ pxe_windows_locale }}</SystemLocale>
+      <UILanguage>{{ pxe_windows_locale }}</UILanguage>
+      <UserLocale>{{ pxe_windows_locale }}</UserLocale>
+    </component>
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <OOBE>
+        <HideEULAPage>true</HideEULAPage>
+        <HideOEMRegistrationScreen>true</HideOEMRegistrationScreen>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+        <HideLocalAccountScreen>true</HideLocalAccountScreen>
+        <ProtectYourPC>3</ProtectYourPC>
+      </OOBE>
+      <UserAccounts>
+        <LocalAccounts>
+          <LocalAccount wcm:action="add">
+            <Name>{{ pxe_windows_admin_user | e }}</Name>
+            <Group>Administrators</Group>
+            <Password><Value>{{ pxe_windows_admin_password | e }}</Value><PlainText>true</PlainText></Password>
+          </LocalAccount>
+        </LocalAccounts>
+      </UserAccounts>
+    </component>
+  </settings>
+</unattend>

@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Create the boot URL directory
+  ansible.builtin.file:
+    path: "{{ pxe_windows_web_root }}"
+    state: "directory"
+    mode: "0755"
+  become: true
+
+- name: Write the iPXE menu (local disk is the default)
+  ansible.builtin.template:
+    src: "menu.ipxe.j2"
+    dest: "{{ pxe_windows_web_root }}/menu.ipxe"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  become: true
+  when: pxe_windows_menu_manage | bool
+
+# start.cmd carries the share password and autounattend.xml the admin password, so only the web server group reads
+# them. WinPE files use CRLF line endings: cmd.exe labels and goto are unreliable with LF only.
+- name: Write the WinPE and answer files
+  ansible.builtin.template:
+    src: "{{ item.name }}.j2"
+    dest: "{{ pxe_windows_web_root }}/{{ item.name }}"
+    owner: "root"
+    group: "{{ pxe_windows_web_group }}"
+    mode: "0640"
+    newline_sequence: "{{ item.newline }}"
+  become: true
+  no_log: true
+  loop:
+    - {name: "winpeshl.ini", newline: "\r\n"}
+    - {name: "start.cmd", newline: "\r\n"}
+    - {name: "autounattend.xml", newline: "\n"}

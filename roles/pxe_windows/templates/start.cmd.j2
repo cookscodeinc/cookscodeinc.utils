@@ -1,0 +1,46 @@
+@echo off
+:: {{ ansible_managed }}
+:: role cookscodeinc.utils.pxe_windows: runs in WinPE, maps the shares, loads drivers, then starts an
+:: unattended Windows setup that ERASES disk {{ pxe_windows_disk_id }}.
+{% macro net_use(letter, share) -%}
+{%- if pxe_windows_share_user -%}
+net use {{ letter }}: "{{ share }}" "{{ pxe_windows_share_password | replace('%', '%%') }}" /user:"{{ pxe_windows_share_user }}" /persistent:no
+{%- else -%}
+net use {{ letter }}: "{{ share }}" "" /user:guest /persistent:no
+{%- endif -%}
+{%- endmacro %}
+
+echo Initializing network...
+wpeinit
+
+echo Waiting for an IP address...
+:check_ip
+ipconfig | find "IPv4" > nul
+if errorlevel 1 (
+    timeout /t 2 > nul
+    goto check_ip
+)
+
+echo Mounting the Windows install share...
+:mount_install
+{{ net_use('I', pxe_windows_install_share) }} > nul
+if not exist "I:\{{ pxe_windows_install_wim }}" (
+    echo Could not reach {{ pxe_windows_install_share }}\{{ pxe_windows_install_wim }}; retrying in 5 seconds.
+    net use I: /delete /y > nul 2>&1
+    timeout /t 5 > nul
+    goto mount_install
+)
+{% if pxe_windows_drivers_share %}
+
+echo Mounting the driver share...
+{{ net_use('Z', pxe_windows_drivers_share) }} > nul
+if exist Z:\ (
+    echo Loading storage and input drivers...
+    for /r Z:\ %%i in (*.inf) do drvload "%%i" > nul
+) else (
+    echo Warning: could not mount {{ pxe_windows_drivers_share }}; continuing without extra drivers.
+)
+{% endif %}
+
+echo Starting unattended setup...
+X:\sources\setup.exe /unattend:X:\Windows\System32\autounattend.xml

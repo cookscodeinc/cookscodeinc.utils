@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Remove the WinPE and answer files
+  ansible.builtin.file:
+    path: "{{ pxe_windows_web_root }}/{{ item }}"
+    state: "absent"
+  become: true
+  loop:
+    - "winpeshl.ini"
+    - "start.cmd"
+    - "autounattend.xml"
+
+- name: Remove the iPXE menu
+  ansible.builtin.file:
+    path: "{{ pxe_windows_web_root }}/menu.ipxe"
+    state: "absent"
+  become: true
+  when: pxe_windows_menu_manage | bool

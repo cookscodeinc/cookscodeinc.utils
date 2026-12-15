@@ -1,0 +1,7 @@
+---
+major_changes:
+  - >-
+    storage_layout: new role. Where data lives on a host, declared in its host_vars: bind mounts from a backing disk
+    under standard paths (ansible.posix.mount, x-systemd.requires), never moving or hiding data on its own (a path
+    with data stops the run with the move procedure, unless over_existing), absent/teardown refuse a busy mount and
+    never delete data, and a free-space check of the watched paths on every run.

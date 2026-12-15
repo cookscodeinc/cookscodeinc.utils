@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ROLES = (
     "egress_proxy",
     "downloader",
+    "storage_layout",
     "agent_sandbox",
     "libvirt_guest",
     "cloud_image",

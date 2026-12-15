@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One bind mount (loop_var storage_layout_mount). The backing disk must be mounted. A path already bind-mounted from
+# its source only gets its fstab line kept; an empty or missing path is mounted; a path that holds data and is not
+# mounted stops the run with the move procedure (unless over_existing chooses to keep that data hidden underneath),
+# so data is never moved or hidden by this role on its own.
+- name: "Read what is mounted at {{ storage_layout_mount.backing }}"
+  ansible.builtin.command:
+    argv: ["findmnt", "--noheadings", "--output", "TARGET", "--mountpoint", "{{ storage_layout_mount.backing }}"]
+  register: storage_layout_backing
+  changed_when: false
+  failed_when: false
+
+- name: "Require the backing disk {{ storage_layout_mount.backing }} to be mounted"
+  ansible.builtin.assert:
+    that:
+      - storage_layout_backing.rc == 0
+      - storage_layout_backing.stdout | trim == storage_layout_mount.backing
+    fail_msg: >-
+      {{ storage_layout_mount.backing }} is not a mounted filesystem, so {{ storage_layout_mount.source }} would land
+      on the disk below it. Mount the backing disk first.
+    quiet: true
+
+- name: "Create the data folder {{ storage_layout_mount.source }} on the backing disk"
+  ansible.builtin.file:
+    path: "{{ storage_layout_mount.source }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: "Read what is mounted at {{ storage_layout_mount.path }}"
+  ansible.builtin.command:
+    argv: ["findmnt", "--noheadings", "--output", "TARGET,FSROOT", "--mountpoint", "{{ storage_layout_mount.path }}"]
+  register: storage_layout_current
+  changed_when: false
+  failed_when: false
+
+- name: "Work out whether {{ storage_layout_mount.path }} is already this bind mount"
+  ansible.builtin.set_fact:
+    storage_layout_mounted: "{{ storage_layout_current.rc == 0 }}"
+    storage_layout_matches: >-
+      {{ storage_layout_current.rc == 0
+         and (storage_layout_current.stdout.split() | last)
+             == ('/' ~ (storage_layout_mount.source[(storage_layout_mount.backing | length):]
+                        | regex_replace('^/+', ''))) }}
+
+- name: "Stop: {{ storage_layout_mount.path }} is mounted from somewhere else"
+  ansible.builtin.fail:
+    msg: >-
+      {{ storage_layout_mount.path }} is already a mount point ({{ storage_layout_current.stdout | trim }}), not a bind
+      mount of {{ storage_layout_mount.source }}. Nothing was changed.
+  when: storage_layout_mounted | bool and not storage_layout_matches | bool
+
+- name: "Look at {{ storage_layout_mount.path }} before mounting over it"
+  ansible.builtin.find:
+    paths: "{{ storage_layout_mount.path }}"
+    file_type: any
+    hidden: true
+  register: storage_layout_contents
+  become: true
+  when: not storage_layout_mounted | bool
+
+- name: "Stop: {{ storage_layout_mount.path }} holds data and is not mounted yet"
+  ansible.builtin.fail:
+    msg: |-
+      {{ storage_layout_mount.path }} holds {{ storage_layout_contents.matched }} entries and is not mounted from
+      {{ storage_layout_mount.source }}. This role never moves data. Move it once, step by step; each step can be undone
+      until the last one:
+        1. See what uses it, then stop those services:  sudo lsof +D {{ storage_layout_mount.path }}
+        2. Copy:
+             sudo rsync -aHAX --info=progress2 {{ storage_layout_mount.path }}/ {{ storage_layout_mount.source }}/
+        3. Verify (no output means the copy is identical; otherwise stop here):
+             sudo rsync -aHAXn --delete --itemize-changes \
+               {{ storage_layout_mount.path }}/ {{ storage_layout_mount.source }}/
+        4. Set the old folder aside (same disk, instant; undo: remove the empty folder, mv it back):
+             sudo mv {{ storage_layout_mount.path }} {{ storage_layout_mount.path }}.premove
+             sudo mkdir {{ storage_layout_mount.path }}
+        5. Run this role again: it mounts {{ storage_layout_mount.source }} at {{ storage_layout_mount.path }}.
+        6. Start the services and check them.
+        7. Only after step 6 works:  sudo rm -rf -- {{ storage_layout_mount.path }}.premove
+      Nothing was changed.
+  when:
+    - not storage_layout_mounted | bool
+    - storage_layout_contents.matched | default(0) | int > 0
+    - not storage_layout_mount.over_existing | default(false) | bool
+
+- name: "Mount {{ storage_layout_mount.source }} at {{ storage_layout_mount.path }} and keep its fstab line"
+  ansible.posix.mount:
+    path: "{{ storage_layout_mount.path }}"
+    src: "{{ storage_layout_mount.source }}"
+    fstype: "none"
+    opts: "bind,x-systemd.requires={{ storage_layout_mount.backing }}"
+    dump: "0"
+    passno: "0"
+    state: "{{ 'present' if storage_layout_matches | bool else 'mounted' }}"
+  become: true

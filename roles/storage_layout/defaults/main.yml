@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Where data lives on this host. Roles keep their standard paths (/opt/<app>, /var/lib/...); this role decides which
+# disk backs such a path, with a bind mount in /etc/fstab, and watches the free space of the listed paths. The defaults
+# hold no paths and no disks: a host's layout belongs in its host_vars.
+
+# Lifecycle: present mounts the listed bind mounts (and keeps their fstab lines); absent and teardown unmount them and
+# remove their fstab lines. Data on the backing disk is never deleted by this role, in any state.
+storage_layout_state: "present"
+
+# Show the state, the mounts and the watched paths.
+storage_layout_debug: false
+
+# Bind mounts. Each item:
+#   path     the standard path the services use (for example /opt); absolute
+#   source   the folder on the backing disk that holds the data (for example /storage/opt); absolute, under backing
+#   backing  the mount point of the backing disk (for example /storage); must be mounted, and the fstab line waits
+#            for it (x-systemd.requires)
+#   over_existing  optional, default false: mount even though the path holds data, which then stays hidden underneath
+#            as an extra copy (for example an old /home kept as a backup). Without it, a path that holds data and is not
+#            yet mounted stops the run with the checked move procedure: this role never moves or hides data by itself.
+storage_layout_mounts: []
+
+# Paths whose filesystems are checked for free space on every present run (for example ["/", "/storage"]).
+storage_layout_watch_paths: []
+
+# Free space (percent of the filesystem) below which a watched path is reported.
+storage_layout_min_free_percent: 15
+
+# Stop the run (instead of only reporting) when a watched path is below storage_layout_min_free_percent.
+storage_layout_fail_on_low_space: false

@@ -19,6 +19,8 @@ VARS = {
     "libvirt_guest_name": "example-vm",
     "libvirt_guest_windows_admin_password": "S3cret<&>pass!",
     "libvirt_guest_windows_proxy": "http://192.0.2.113:3128",
+    "libvirt_guest_windows_image_name": "Windows 11 Pro",
+    "libvirt_guest_windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T",
     "libvirt_network_verified": {
         "mac": "52:54:00:00:00:72",
         "addresses": {
@@ -55,6 +57,8 @@ def test_inputs_are_declared_with_safe_defaults() -> None:
         "libvirt_guest_windows_openssh_msi",
         "libvirt_guest_windows_openssh_msi_sha256",
         "libvirt_guest_windows_proxy",
+        "libvirt_guest_windows_image_name",
+        "libvirt_guest_windows_product_key",
     )
     for name in names:
         assert options[name]["default"] == defaults[name]
@@ -158,3 +162,19 @@ def test_first_logon_installs_openssh_and_sets_the_proxy() -> None:
     assert 'proxy-server="192.0.2.113:3128"' in script
     assert "Set-MpPreference -ProxyServer 'http://192.0.2.113:3128'" in script
     assert "winhttp" not in render("setup.ps1.j2", libvirt_guest_windows_proxy="")
+
+
+def test_edition_and_key_are_settings_and_evaluation_media_take_no_key() -> None:
+    pro = ET.fromstring(render("autounattend.xml.j2"))
+    assert pro.find(".//u:InstallFrom//u:Value", NS).text == "Windows 11 Pro"
+    assert pro.find(".//u:ProductKey/u:Key", NS).text == "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+    evaluation = ET.fromstring(
+        render(
+            "autounattend.xml.j2",
+            libvirt_guest_windows_image_name="Windows 11 Enterprise Evaluation",
+            libvirt_guest_windows_product_key="",
+        )
+    )
+    value = evaluation.find(".//u:InstallFrom//u:Value", NS).text
+    assert value == "Windows 11 Enterprise Evaluation"
+    assert evaluation.find(".//u:ProductKey", NS) is None

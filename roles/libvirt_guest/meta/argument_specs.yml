@@ -135,3 +135,13 @@ argument_specs:
         type: "str"
         default: ""
         description: "Windows only: http://address:port of the egress proxy for updates; empty for none."
+      libvirt_guest_windows_image_name:
+        type: "str"
+        default: "Windows 11 Pro"
+        description: "Windows only: the edition installed, as named in the ISO's install.wim."
+      libvirt_guest_windows_product_key:
+        type: "str"
+        default: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+        description: >-
+          Windows only: the key written into the answer file (default: Microsoft's generic Windows 11 Pro installation
+          key, which does not activate). Empty for evaluation media: no ProductKey is written.

@@ -1,0 +1,10 @@
+---
+minor_changes:
+  - >-
+    disk_image - new DANGER tool role that copies one whole disk into an image file with dd (sparse), proves it
+    identical with cmp and writes a record (serial, size, image). It refuses mounted or in-use disks, a destination on
+    the same disk or without room, and runs only after the disk's serial is typed at a DANGER pause.
+  - >-
+    filesystem - new tasks_from wipe (DANGER tool) that clears every signature on one whole by-id disk and its
+    partitions, only when nothing on it is mounted or assembled, a verified disk_image record exists for the same
+    serial and size with its image present, and the serial is typed at a DANGER pause.

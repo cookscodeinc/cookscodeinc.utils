@@ -1,0 +1,215 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One disk, start to finish. Every check comes before the copy; a refusal changes nothing.
+- name: "DISK IMAGE: require usable settings"
+  ansible.builtin.assert:
+    that:
+      - disk_image_device is string
+      - >-
+        disk_image_device
+        is match('^(' ~ (disk_image_device_prefixes | map('regex_escape') | join('|')) ~ ')[^/]+$')
+      - disk_image_destination is string
+      - disk_image_destination is match('^/')
+      - "'..' not in disk_image_destination.split('/')"
+      - disk_image_min_free_percent | int >= 0 and disk_image_min_free_percent | int < 100
+      - disk_image_block_size is match('^[0-9]+[KMG]?$')
+    fail_msg: >-
+      Set disk_image_device to a whole disk under {{ disk_image_device_prefixes | join(' or ') }} (never /dev/sdX, never
+      a -partN link), disk_image_destination to an absolute folder, a free-space percent from 0 to 99 and a block size
+      like 4M. Nothing was changed.
+    quiet: true
+
+- name: "DISK IMAGE: install the copy and compare tools"
+  ansible.builtin.package:
+    name: "{{ disk_image_pkg_names }}"
+    state: present
+  become: true
+  when: disk_image_pkg_names | length > 0
+
+- name: "DISK IMAGE: find {{ disk_image_device }}"
+  ansible.builtin.command:
+    argv: ["readlink", "-e", "{{ disk_image_device }}"]
+  register: disk_image_real
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "DISK IMAGE: require {{ disk_image_device }} to exist"
+  ansible.builtin.assert:
+    that:
+      - disk_image_real.rc == 0
+    fail_msg: "{{ disk_image_device }} does not exist. Check the name (ls -l /dev/disk/by-id/). Nothing was changed."
+    quiet: true
+
+- name: "DISK IMAGE: read the type, size, serial and model of {{ disk_image_device }}"
+  ansible.builtin.command:
+    argv: ["lsblk", "--nodeps", "--noheadings", "--bytes", "--output", "{{ disk_image_column }}",
+           "{{ disk_image_real.stdout | trim }}"]
+  loop: ["TYPE", "SIZE", "SERIAL", "MODEL"]
+  loop_control:
+    loop_var: disk_image_column
+  register: disk_image_info
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "DISK IMAGE: list the mount points on {{ disk_image_device }} and everything under it"
+  ansible.builtin.command:
+    argv: ["lsblk", "--noheadings", "--list", "--output", "MOUNTPOINTS", "{{ disk_image_real.stdout | trim }}"]
+  register: disk_image_mounts
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "DISK IMAGE: list what is assembled from {{ disk_image_device }} (arrays, LVM, crypt)"
+  ansible.builtin.command:
+    argv: ["lsblk", "--noheadings", "--list", "--output", "TYPE", "{{ disk_image_real.stdout | trim }}"]
+  register: disk_image_types
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "DISK IMAGE: find the device that holds {{ disk_image_destination }}"
+  ansible.builtin.command:
+    argv: ["findmnt", "--noheadings", "--output", "SOURCE", "--target", "{{ disk_image_destination }}"]
+  register: disk_image_dest_source
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "DISK IMAGE: read the free space of {{ disk_image_destination }}"
+  ansible.builtin.command:
+    argv: ["df", "--output=size,avail", "--block-size=1", "{{ disk_image_destination }}"]
+  register: disk_image_df
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "DISK IMAGE: work out the image name"
+  ansible.builtin.set_fact:
+    disk_image_type: "{{ disk_image_info.results[0].stdout | trim }}"
+    disk_image_size: "{{ disk_image_info.results[1].stdout | trim | int }}"
+    disk_image_serial: "{{ disk_image_info.results[2].stdout | trim }}"
+    disk_image_model: "{{ disk_image_info.results[3].stdout | trim }}"
+    disk_image_file: >-
+      {{ disk_image_destination | regex_replace('/+$', '') }}/{{ disk_image_device | basename }}-{{
+         now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}.img
+    disk_image_dest_size: "{{ (disk_image_df.stdout_lines[-1] | default('0 0')).split()[0] | int }}"
+    disk_image_dest_avail: "{{ (disk_image_df.stdout_lines[-1] | default('0 0')).split()[1] | int }}"
+
+- name: "DISK IMAGE: check {{ disk_image_device }} and {{ disk_image_destination }} before copying"
+  ansible.builtin.assert:
+    that:
+      - disk_image_type == 'disk'
+      - disk_image_serial | length > 0
+      - disk_image_mounts.stdout_lines | map('trim') | select | list | length == 0
+      - disk_image_types.stdout_lines | map('trim') | reject('in', ['disk', 'part']) | list | length == 0
+      - disk_image_dest_source.rc == 0 and disk_image_df.rc == 0
+      - >-
+        not ((disk_image_dest_source.stdout | trim)
+             is match('^' ~ (disk_image_real.stdout | trim | regex_escape) ~ '(p?[0-9]+)?$'))
+      - >-
+        disk_image_dest_avail | int - disk_image_size | int
+        >= disk_image_dest_size | int * disk_image_min_free_percent | int // 100
+    fail_msg: >-
+      Not safe to copy {{ disk_image_device }}: type '{{ disk_image_type }}' (must be a whole disk), serial
+      '{{ disk_image_serial }}' (must be known), mounted at
+      [{{ disk_image_mounts.stdout_lines | map('trim') | select | join(', ') }}] (must be none), in use as
+      [{{ disk_image_types.stdout_lines | map('trim') | reject('in', ['disk', 'part']) | unique | join(', ') }}]
+      (must be none: stop the array, LVM or crypt first). Destination {{ disk_image_destination }} is on
+      '{{ disk_image_dest_source.stdout | trim }}' (must exist and not be this disk) with
+      {{ disk_image_dest_avail }} bytes free for a {{ disk_image_size }}-byte image, keeping
+      {{ disk_image_min_free_percent }}% free. Nothing was changed.
+    quiet: true
+
+- name: "DISK IMAGE: require that no image of that name exists yet"
+  ansible.builtin.stat:
+    path: "{{ disk_image_file }}"
+  register: disk_image_existing
+
+- name: "DISK IMAGE: refuse to overwrite {{ disk_image_file }}"
+  ansible.builtin.assert:
+    that:
+      - not disk_image_existing.stat.exists
+    fail_msg: "{{ disk_image_file }} already exists. Nothing was changed."
+    quiet: true
+
+# The last stop. A run with no terminal gets no answer, so it stops here too.
+- name: "DANGER: confirm the backup of {{ disk_image_device }}"
+  ansible.builtin.pause:
+    prompt: |-
+
+      ======================================== DANGER ========================================
+      About to copy this whole disk into an image file (the disk is only read).
+        disk:        {{ disk_image_device }}
+        resolves:    {{ disk_image_real.stdout | trim }}
+        model:       {{ disk_image_model }}
+        serial:      {{ disk_image_serial }}
+        size:        {{ disk_image_size }} bytes
+        image:       {{ disk_image_file }}
+        free there:  {{ disk_image_dest_avail }} bytes
+      Nothing may write to the disk while it is copied. This takes a long time for a large disk.
+      Type the serial {{ disk_image_serial }} and press Enter to start; anything else stops the run
+  register: disk_image_confirm
+  when: not ansible_check_mode
+
+- name: "DISK IMAGE: require the typed serial"
+  ansible.builtin.assert:
+    that:
+      - disk_image_confirm.user_input | default('') | trim == disk_image_serial
+    fail_msg: >-
+      The backup of {{ disk_image_device }} was not confirmed (no terminal, or a different answer). Nothing was
+      changed.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: "DISK IMAGE: copy {{ disk_image_device }} to {{ disk_image_file }}"
+  ansible.builtin.command:
+    argv: ["dd", "if={{ disk_image_real.stdout | trim }}", "of={{ disk_image_file }}", "bs={{ disk_image_block_size }}",
+           "iflag=fullblock", "conv=sparse,fsync", "status=none"]
+    creates: "{{ disk_image_file }}"
+  become: true
+
+- name: "DISK IMAGE: prove {{ disk_image_file }} identical to {{ disk_image_device }}"
+  ansible.builtin.command:
+    argv: ["cmp", "--silent", "{{ disk_image_real.stdout | trim }}", "{{ disk_image_file }}"]
+  register: disk_image_cmp
+  changed_when: false
+  failed_when: false
+  become: true
+  when: not ansible_check_mode
+
+- name: "DISK IMAGE: stop when the copy differs"
+  ansible.builtin.fail:
+    msg: >-
+      {{ disk_image_file }} is NOT identical to {{ disk_image_device }} (cmp exit {{ disk_image_cmp.rc }}). No record
+      was written, so this image can never approve a wipe. Check the disk (smartctl) and the destination, then try
+      again.
+  when:
+    - not ansible_check_mode
+    - disk_image_cmp.rc != 0
+
+- name: "DISK IMAGE: write the record of the verified image"
+  ansible.builtin.copy:
+    dest: "{{ disk_image_file }}.record.json"
+    mode: "0644"
+    content: "{{ disk_image_record | to_nice_json }}\n"
+  vars:
+    disk_image_record:
+      device: "{{ disk_image_device }}"
+      serial: "{{ disk_image_serial }}"
+      model: "{{ disk_image_model }}"
+      size_bytes: "{{ disk_image_size | int }}"
+      image: "{{ disk_image_file }}"
+      verified: "cmp"
+      created: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
+  become: true
+  when: not ansible_check_mode
+
+- name: "DISK IMAGE: report"
+  ansible.builtin.debug:
+    msg: >-
+      {{ disk_image_device }} (serial {{ disk_image_serial }}) is saved as {{ disk_image_file }} and proven identical;
+      record {{ disk_image_file }}.record.json. To restore: dd if={{ disk_image_file }} of=<disk> bs=4M conv=fsync.
+  when: not ansible_check_mode

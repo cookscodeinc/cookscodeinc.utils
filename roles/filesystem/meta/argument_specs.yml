@@ -51,8 +51,29 @@ argument_specs:
           Whether this play may format. false only adopts existing filesystems and warns about blank devices; a
           dedicated disk setup play sets true (each target still needs format_approved and the typed DANGER
           confirmation).
+      filesystem_wipe_device_prefix:
+        type: "str"
+        default: "/dev/disk/by-id/"
+        description: "Used only by tasks_from wipe: the stable path a wiped disk must be named under."
       filesystem_device_prefixes:
         type: "list"
         elements: "str"
         default: ["/dev/disk/by-id/", "/dev/md/"]
         description: "Stable device paths a target may use."
+  wipe:
+    short_description: >-
+      DANGER tool: erase every signature on one whole disk and its partitions, only with a verified disk_image backup
+      of the same serial and a typed confirmation.
+    options:
+      filesystem_wipe_device:
+        type: "str"
+        required: true
+        description: "The whole disk, under /dev/disk/by-id/ (never /dev/sdX, never a -partN link)."
+      filesystem_wipe_records:
+        type: "str"
+        required: true
+        description: "The folder holding the disk's cookscodeinc.utils.disk_image record (<image>.record.json)."
+      filesystem_wipe_device_prefix:
+        type: "str"
+        default: "/dev/disk/by-id/"
+        description: "The stable path a wiped disk must be named under."

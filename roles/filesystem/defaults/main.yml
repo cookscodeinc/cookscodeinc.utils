@@ -18,3 +18,7 @@ filesystem_format_allowed: false
 filesystem_device_prefixes:
   - "/dev/disk/by-id/"
   - "/dev/md/"
+
+# DANGER tool (tasks_from: wipe): the disk to wipe is given on the command line only (filesystem_wipe_device,
+# filesystem_wipe_records); never set them in group_vars or host_vars. A wiped disk must be named under this path.
+filesystem_wipe_device_prefix: "/dev/disk/by-id/"

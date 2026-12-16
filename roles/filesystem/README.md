@@ -58,6 +58,23 @@ filesystem_targets:
 The tools (`e2fsprogs`, `xfsprogs`) are installed for the types listed and never removed: `fsck` for mounted
 filesystems needs them.
 
+## DANGER tool: wiping a disk (`tasks_from: wipe`)
+
+Clears every signature on one whole disk and its partitions (`wipefs --all`, partitions first, then the disk), so the
+disk is blank for `cookscodeinc.pkgs.mdadm` or this role. Run it only from ansible-config `playbooks/disks/wipe.yml`
+(never from `site.yml`), naming the disk on the command line:
+
+| Variable | Meaning |
+| --- | --- |
+| `filesystem_wipe_device` | The whole disk under `filesystem_wipe_device_prefix` (`/dev/disk/by-id/`; never `/dev/sdX`, never a `-partN` link). Command line only. |
+| `filesystem_wipe_records` | The folder holding its `cookscodeinc.utils.disk_image` record. Command line only. |
+
+It refuses, changing nothing, unless the disk is a whole disk with a known serial, nothing on it is mounted (so never
+the root disk), nothing is assembled from it (no running array, LVM or crypt), and a **verified backup record for the
+same serial and size** exists with its image file still there at full size. Then it **pauses with a DANGER notice**
+(disk, model, serial, size, what it holds, the backup) and waits for you to **type the serial**; any other answer, or
+no terminal, stops the run.
+
 ## Retiring a disk
 
 Unmount it with `cookscodeinc.utils.storage_layout` (state absent for that entry), take it out of

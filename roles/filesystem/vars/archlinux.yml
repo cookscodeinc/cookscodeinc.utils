@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The tools for each filesystem type. Installed when a target needs them; never removed (they are system tools).
+filesystem_os_pkg_names:
+  ext4: ["e2fsprogs"]
+  xfs: ["xfsprogs"]

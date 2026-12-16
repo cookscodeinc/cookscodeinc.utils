@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+filesystem_state: "present"
+
+filesystem_debug: false
+
+# Filesystems to keep (items: device, type ext4|xfs, label, optional expected_size_bytes, optional format_approved).
+# An existing filesystem of the wanted type is adopted and reported, never reformatted. A device with nothing on it is
+# formatted only with format_approved: true; anything else on the device stops the run.
+filesystem_targets: []
+
+# Whether this play may format at all. false (the default) only adopts existing filesystems and warns about blank
+# devices, so a general run can never erase a disk; a dedicated disk setup play sets it to true.
+filesystem_format_allowed: false
+
+# Every device must start with one of these stable paths (never /dev/sdX, which can change between boots).
+filesystem_device_prefixes:
+  - "/dev/disk/by-id/"
+  - "/dev/md/"
+
+# DANGER tool (tasks_from: wipe): the disk to wipe is given on the command line only (filesystem_wipe_device,
+# filesystem_wipe_records); never set them in group_vars or host_vars. A wiped disk must be named under this path.
+filesystem_wipe_device_prefix: "/dev/disk/by-id/"

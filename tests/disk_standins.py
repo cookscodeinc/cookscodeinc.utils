@@ -17,6 +17,8 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+# The tests' interpreter: the account running them is "root" for the files the roles create (owner root).
+AS_ROOT = ROOT / "tests/data/bin/python-as-root"
 PLAYBOOK = Path(sys.executable).parent / "ansible-playbook"
 if not PLAYBOOK.exists():
     PLAYBOOK = Path(shutil.which("ansible-playbook") or "ansible-playbook")
@@ -129,7 +131,7 @@ def run(tmp: Path, role: str, tasks_from: str, variables: dict, *, answer: str |
            "ANSIBLE_BECOME_EXE": str(bindir / "sudo"), "ANSIBLE_LOCALHOST_WARNING": "False", "ANSIBLE_NOCOLOR": "1",
            "FAKE_LOG": str(log), "FAKE_DISKS": str(tmp / "disks.json"), "FAKE_DEST_SOURCE": "/dev/sdb1",
            "FAKE_DF": f"{1 << 40} {1 << 39}", **(env_extra or {})}
-    argv = [str(PLAYBOOK), "-i", "localhost,", "-c", "local", "-e", "ansible_python_interpreter=" + sys.executable,
+    argv = [str(PLAYBOOK), "-i", "localhost,", "-c", "local", "-e", "ansible_python_interpreter=" + str(AS_ROOT),
             "-e", yaml.safe_dump(variables, default_flow_style=True).strip(), str(tmp / "play.yml")]
     if answer is not None:
         rc, out = at_a_terminal(argv, tmp, env, answer)

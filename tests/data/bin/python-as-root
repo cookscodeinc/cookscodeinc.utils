@@ -1,0 +1,18 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Python interpreter for the tests' become: the account running them is "root" for the files the role installs
+(owner root, group root), so the modules see the owner they ask for and no chown is attempted."""
+
+import grp
+import os
+import pwd
+import runpy
+import sys
+
+_uid, _gid = os.getuid(), os.getgid()
+_getpwnam, _getgrnam = pwd.getpwnam, grp.getgrnam
+pwd.getpwnam = lambda name: pwd.getpwuid(_uid) if name == "root" else _getpwnam(name)
+grp.getgrnam = lambda name: grp.getgrgid(_gid) if name == "root" else _getgrnam(name)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")

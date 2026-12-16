@@ -1,7 +1,7 @@
 @echo off
 :: {{ ansible_managed }}
 :: role cookscodeinc.utils.pxe_windows: runs in WinPE, maps the shares, loads drivers, then starts an
-:: unattended Windows setup that ERASES disk {{ pxe_windows_disk_id }}.
+:: unattended Windows setup that ERASES {% if pxe_windows_confirm_disk | bool %}the disk typed at the prompt{% else %}disk {{ pxe_windows_disk_id }}{% endif %}.
 {% macro net_use(letter, share) -%}
 {%- if pxe_windows_share_user -%}
 net use {{ letter }}: "{{ share }}" "{{ pxe_windows_share_password | replace('%', '%%') }}" /user:"{{ pxe_windows_share_user }}" /persistent:no
@@ -42,5 +42,27 @@ if exist Z:\ (
 )
 {% endif %}
 
-echo Starting unattended setup...
+{% if pxe_windows_confirm_disk | bool %}
+:choose_disk
+echo.
+echo ============================== DANGER ==============================
+echo  Windows setup will ERASE the disk you choose. Everything on it is lost.
+echo ====================================================================
+echo list disk> X:\pxe-list-disk.txt
+diskpart /s X:\pxe-list-disk.txt
+set DISK=
+set VALID=
+set /p DISK=Type the number of the disk to ERASE (0-{{ (pxe_windows_disk_choices | int) - 1 }}), or Q to cancel and restart: 
+if /i "%DISK%"=="Q" wpeutil reboot
+for %%d in ({% for disk in range(pxe_windows_disk_choices | int) %}{{ disk }}{{ ' ' if not loop.last }}{% endfor %}) do if "%DISK%"=="%%d" set VALID=1
+if not defined VALID (
+    echo "%DISK%" is not a disk number from 0 to {{ (pxe_windows_disk_choices | int) - 1 }}.
+    goto choose_disk
+)
+
+echo Starting unattended setup on disk %DISK%...
+X:\sources\setup.exe /unattend:X:\Windows\System32\autounattend-%DISK%.xml
+{% else %}
+echo Starting unattended setup on disk {{ pxe_windows_disk_id }}...
 X:\sources\setup.exe /unattend:X:\Windows\System32\autounattend.xml
+{% endif %}

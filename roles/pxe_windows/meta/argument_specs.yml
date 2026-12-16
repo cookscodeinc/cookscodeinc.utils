@@ -67,9 +67,17 @@ argument_specs:
           Install key. The default is Microsoft's generic Windows 11 Pro key, which selects the edition and does not
           activate. Empty leaves the key out.
         default: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+      pxe_windows_confirm_disk:
+        type: "bool"
+        description: "List the disks in WinPE and erase only the one whose number is typed (Q cancels)."
+        default: true
+      pxe_windows_disk_choices:
+        type: "int"
+        description: "Disk numbers offered at the prompt: 0 to this minus 1 (one answer file each)."
+        default: 8
       pxe_windows_disk_id:
         type: "int"
-        description: "Disk number setup erases and installs to."
+        description: "Disk setup erases without asking when pxe_windows_confirm_disk is false."
         default: 0
       pxe_windows_admin_user:
         type: "str"
@@ -80,6 +88,10 @@ argument_specs:
         description: "Password for pxe_windows_admin_user; keep it in Vault. Required. Never logged."
         default: ""
         no_log: true
+      pxe_windows_admin_password_change:
+        type: "bool"
+        description: "Make the network-delivered admin password temporary: Windows requires a new one at first sign-in."
+        default: true
       pxe_windows_locale:
         type: "str"
         description: "Language, input and region locale."

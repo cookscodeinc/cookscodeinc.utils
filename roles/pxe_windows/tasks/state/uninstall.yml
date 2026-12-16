@@ -9,7 +9,22 @@
   loop:
     - "winpeshl.ini"
     - "start.cmd"
-    - "autounattend.xml"
+
+- name: Find the answer files
+  ansible.builtin.find:
+    paths: "{{ pxe_windows_web_root }}"
+    patterns: ["autounattend.xml", "autounattend-*.xml"]
+  register: pxe_windows_answer_files_found
+  become: true
+
+- name: Remove the answer files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: "absent"
+  loop: "{{ pxe_windows_answer_files_found.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  become: true
 
 - name: Remove the iPXE menu
   ansible.builtin.file:

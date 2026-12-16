@@ -1,5 +1,6 @@
 ---
 minor_changes:
   - >-
-    pxe_windows - new role: unattended Windows 11 network install over iPXE (wimboot, WinPE start.cmd,
-    autounattend.xml); the menu boots the local disk by default.
+    pxe_windows - new role: unattended Windows 11 network install over iPXE (wimboot, WinPE start.cmd, answer
+    files); the menu boots the local disk by default, WinPE asks which disk to erase, and the administrator password
+    is temporary (changed at the first sign-in).

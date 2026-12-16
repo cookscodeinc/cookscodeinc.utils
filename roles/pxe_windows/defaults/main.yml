@@ -30,11 +30,17 @@ pxe_windows_share_password: ""
 # edition and does not activate. An empty key leaves the ProductKey element out.
 pxe_windows_image_name: "Windows 11 Pro"
 pxe_windows_product_key: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
-# Disk setup ERASES and installs to.
+# Which disk setup ERASES. With pxe_windows_confirm_disk, WinPE lists the disks and setup waits until someone types
+# the number of the disk to erase (0 to pxe_windows_disk_choices - 1), or Q to cancel. Turned off, setup erases
+# pxe_windows_disk_id without asking.
+pxe_windows_confirm_disk: true
+pxe_windows_disk_choices: 8
 pxe_windows_disk_id: 0
 
-# The one local administrator setup creates. The password is required; keep it in Vault.
+# The one local administrator setup creates. The password is required; keep it in Vault. It reaches the machine over
+# the network, so by default it is temporary: Windows requires a new one at the first sign-in.
 pxe_windows_admin_user: "admin"
 pxe_windows_admin_password: ""
+pxe_windows_admin_password_change: true
 pxe_windows_locale: "en-US"
 pxe_windows_timezone: "UTC"

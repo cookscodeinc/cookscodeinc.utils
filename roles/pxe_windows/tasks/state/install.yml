@@ -33,4 +33,45 @@
   loop:
     - {name: "winpeshl.ini", newline: "\r\n"}
     - {name: "start.cmd", newline: "\r\n"}
-    - {name: "autounattend.xml", newline: "\n"}
+
+# With pxe_windows_confirm_disk one answer file per disk number (start.cmd picks the one typed at its prompt);
+# without it, one answer file for pxe_windows_disk_id.
+- name: Write the answer files
+  ansible.builtin.template:
+    src: "autounattend.xml.j2"
+    dest: "{{ pxe_windows_web_root }}/{{ pxe_windows_answer_file }}"
+    owner: "root"
+    group: "{{ pxe_windows_web_group }}"
+    mode: "0640"
+  vars:
+    pxe_windows_answer_file: >-
+      {{ ('autounattend-' ~ pxe_windows_answer_disk ~ '.xml') if pxe_windows_confirm_disk | bool
+         else 'autounattend.xml' }}
+  become: true
+  no_log: true
+  loop: >-
+    {{ range(pxe_windows_disk_choices | int) | list if pxe_windows_confirm_disk | bool
+       else [pxe_windows_disk_id] }}
+  loop_control:
+    loop_var: pxe_windows_answer_disk
+
+- name: Find answer files left from another disk setting
+  ansible.builtin.find:
+    paths: "{{ pxe_windows_web_root }}"
+    patterns: ["autounattend.xml", "autounattend-*.xml"]
+  register: pxe_windows_answer_files_found
+  become: true
+
+- name: Remove answer files the current setting does not use
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: "absent"
+  loop: "{{ pxe_windows_answer_files_found.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  when: (item.path | basename) not in pxe_windows_answer_files_wanted
+  vars:
+    pxe_windows_answer_files_wanted: >-
+      {{ (range(pxe_windows_disk_choices | int) | map('string') | map('regex_replace', '^(.*)$', 'autounattend-\\1.xml')
+          | list) if pxe_windows_confirm_disk | bool else ['autounattend.xml'] }}
+  become: true

@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Unmount each listed bind mount and remove its fstab line. The data stays on the backing disk; the path is empty
+# afterwards, so a program still using it would lose its data: a busy mount stops the run.
+- name: Unmount each bind mount
+  ansible.builtin.include_tasks: configure/03_unmount.yml
+  loop: "{{ storage_layout_mounts }}"
+  loop_control:
+    loop_var: storage_layout_mount
+    label: "{{ storage_layout_mount.path }}"
+
+# Then the backing filesystems (after the bind mounts that use them). Their data stays on the disk.
+- name: Unmount each backing filesystem
+  ansible.builtin.include_tasks: configure/03_unmount.yml
+  loop: "{{ storage_layout_filesystems }}"
+  loop_control:
+    loop_var: storage_layout_mount
+    label: "{{ storage_layout_mount.path }}"

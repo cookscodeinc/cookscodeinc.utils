@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Read the free space of the watched paths
+  ansible.builtin.command:
+    argv: ["df", "--output=pcent,target", "{{ storage_layout_watch_path }}"]
+  register: storage_layout_df
+  changed_when: false
+  loop: "{{ storage_layout_watch_paths }}"
+  loop_control:
+    loop_var: storage_layout_watch_path
+
+- name: Work out the watched paths that are low on space
+  ansible.builtin.set_fact:
+    storage_layout_low: >-
+      {{ storage_layout_low | default([])
+         + ([storage_layout_line.split()[1] ~ ' (' ~ storage_layout_line.split()[0] ~ ' used)']
+            if (100 - (storage_layout_line.split()[0] | replace('%', '') | int)) < storage_layout_min_free_percent | int
+            else []) }}
+  vars:
+    storage_layout_line: "{{ storage_layout_df_result.stdout_lines | last }}"
+  loop: "{{ storage_layout_df.results }}"
+  loop_control:
+    loop_var: storage_layout_df_result
+    label: "{{ storage_layout_df_result.storage_layout_watch_path }}"
+
+- name: Report the watched paths below the free-space threshold
+  ansible.builtin.debug:
+    msg: >-
+      Below {{ storage_layout_min_free_percent }}% free: {{ storage_layout_low | unique | join(', ') }}.
+      Free space before it runs out (see the role README).
+  when: storage_layout_low | default([]) | length > 0
+
+- name: Stop the run when a watched path is below the free-space threshold
+  ansible.builtin.fail:
+    msg: "Below {{ storage_layout_min_free_percent }}% free: {{ storage_layout_low | unique | join(', ') }}."
+  when:
+    - storage_layout_fail_on_low_space | bool
+    - storage_layout_low | default([]) | length > 0

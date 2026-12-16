@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Read what is mounted at {{ storage_layout_mount.path }}"
+  ansible.builtin.command:
+    argv: ["findmnt", "--noheadings", "--output", "TARGET", "--mountpoint", "{{ storage_layout_mount.path }}"]
+  register: storage_layout_current
+  changed_when: false
+  failed_when: false
+
+- name: "Check whether a program uses {{ storage_layout_mount.path }}"
+  ansible.builtin.command:
+    argv: ["fuser", "--mount", "{{ storage_layout_mount.path }}"]
+  register: storage_layout_busy
+  changed_when: false
+  failed_when: false
+  become: true
+  when: storage_layout_current.rc == 0
+
+- name: "Stop: {{ storage_layout_mount.path }} is in use"
+  ansible.builtin.fail:
+    msg: >-
+      {{ storage_layout_mount.path }} is in use (processes {{ storage_layout_busy.stdout | trim }}). Stop them first;
+      after the unmount the path is empty and its data stays in
+      {{ storage_layout_mount.source | default('its filesystem') }}. Nothing was changed.
+  when:
+    - storage_layout_current.rc == 0
+    - storage_layout_busy.rc | default(1) == 0
+
+- name: "Unmount {{ storage_layout_mount.path }} and remove its fstab line"
+  ansible.posix.mount:
+    path: "{{ storage_layout_mount.path }}"
+    state: "absent_from_fstab"
+  become: true
+
+- name: "Unmount {{ storage_layout_mount.path }}"
+  ansible.posix.mount:
+    path: "{{ storage_layout_mount.path }}"
+    state: "unmounted"
+  become: true

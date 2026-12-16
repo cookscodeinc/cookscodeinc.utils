@@ -16,6 +16,30 @@ argument_specs:
         type: "bool"
         default: false
         description: "Show the state, the mounts and the watched paths."
+      storage_layout_filesystems:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Backing filesystems mounted by UUID (fstab line kept) before the bind mounts. Never formatted by this role.
+        options:
+          path:
+            type: "str"
+            required: true
+            description: "Mount point (absolute, empty)."
+          uuid:
+            type: "str"
+            required: true
+            description: "Filesystem UUID, as blkid shows it."
+          fstype:
+            type: "str"
+            required: true
+            choices: ["ext4", "xfs", "btrfs"]
+            description: "The filesystem's type; the run stops when the disk has another one."
+          opts:
+            type: "str"
+            default: "defaults"
+            description: "Mount options."
       storage_layout_mounts:
         type: "list"
         elements: "dict"
@@ -34,6 +58,14 @@ argument_specs:
             type: "str"
             required: true
             description: "The mount point of the backing disk; it must be mounted, and the fstab line waits for it."
+          move:
+            type: "bool"
+            default: false
+            description: >-
+              When the path holds data and is not mounted yet: copy it to the empty source, prove the copy identical
+              (checksums), rename the original to <path>.premove and mount. Stops before any change when the path is
+              in use, the source is not empty, <path>.premove exists, or the backing disk would drop below
+              storage_layout_min_free_percent free. The original is never deleted by this role.
           over_existing:
             type: "bool"
             default: false

@@ -20,6 +20,10 @@ storage_layout_debug: false
 #   over_existing  optional, default false: mount even though the path holds data, which then stays hidden underneath
 #            as an extra copy (for example an old /home kept as a backup). Without it, a path that holds data and is not
 #            yet mounted stops the run with the checked move procedure: this role never moves or hides data by itself.
+# Backing filesystems mounted by UUID before the bind mounts (items: path, uuid, fstype ext4|xfs|btrfs, optional opts).
+# Never formatted by this role: make the filesystem by hand once.
+storage_layout_filesystems: []
+
 storage_layout_mounts: []
 
 # Paths whose filesystems are checked for free space on every present run (for example ["/", "/storage"]).

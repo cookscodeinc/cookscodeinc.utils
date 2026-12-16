@@ -9,3 +9,11 @@
   loop_control:
     loop_var: storage_layout_mount
     label: "{{ storage_layout_mount.path }}"
+
+# Then the backing filesystems (after the bind mounts that use them). Their data stays on the disk.
+- name: Unmount each backing filesystem
+  ansible.builtin.include_tasks: configure/03_unmount.yml
+  loop: "{{ storage_layout_filesystems }}"
+  loop_control:
+    loop_var: storage_layout_mount
+    label: "{{ storage_layout_mount.path }}"

@@ -4,5 +4,5 @@
 storage_layout_pkg_names: >-
   {{
     _storage_layout_pkg_names_override
-      | default(storage_layout_os_pkg_names | default(['psmisc']), true)
+      | default(storage_layout_os_pkg_names | default(['psmisc', 'lsof', 'rsync']), true)
   }}

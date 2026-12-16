@@ -8,6 +8,13 @@
   become: true
   when: storage_layout_pkg_names | length > 0
 
+- name: Mount each backing filesystem by UUID
+  ansible.builtin.include_tasks: configure/00_filesystem.yml
+  loop: "{{ storage_layout_filesystems }}"
+  loop_control:
+    loop_var: storage_layout_filesystem
+    label: "{{ storage_layout_filesystem.path }}"
+
 - name: Apply each bind mount
   ansible.builtin.include_tasks: configure/01_mount.yml
   loop: "{{ storage_layout_mounts }}"

@@ -3,8 +3,9 @@
 ---
 # One bind mount (loop_var storage_layout_mount). The backing disk must be mounted. A path already bind-mounted from
 # its source only gets its fstab line kept; an empty or missing path is mounted; a path that holds data and is not
-# mounted stops the run with the move procedure (unless over_existing chooses to keep that data hidden underneath),
-# so data is never moved or hidden by this role on its own.
+# mounted stops the run with the move procedure, unless the entry chooses move (copy, prove, set aside: 01_move.yml)
+# or over_existing (keep that data hidden underneath). Data is never moved or hidden unless the entry says so, and
+# never deleted.
 - name: "Read what is mounted at {{ storage_layout_mount.backing }}"
   ansible.builtin.command:
     argv: ["findmnt", "--noheadings", "--output", "TARGET", "--mountpoint", "{{ storage_layout_mount.backing }}"]
@@ -61,11 +62,19 @@
   become: true
   when: not storage_layout_mounted | bool
 
+- name: "Move {{ storage_layout_mount.path }} to {{ storage_layout_mount.source }} first"
+  ansible.builtin.include_tasks: configure/01_move.yml
+  when:
+    - not storage_layout_mounted | bool
+    - storage_layout_contents.matched | default(0) | int > 0
+    - storage_layout_mount.move | default(false) | bool
+
 - name: "Stop: {{ storage_layout_mount.path }} holds data and is not mounted yet"
   ansible.builtin.fail:
     msg: |-
       {{ storage_layout_mount.path }} holds {{ storage_layout_contents.matched }} entries and is not mounted from
-      {{ storage_layout_mount.source }}. This role never moves data. Move it once, step by step; each step can be undone
+      {{ storage_layout_mount.source }}. Set move: true on this entry to have the role do steps 2 to 5, or do them
+      once by hand, step by step; each step can be undone
       until the last one:
         1. See what uses it, then stop those services:  sudo lsof +D {{ storage_layout_mount.path }}
         2. Copy:
@@ -84,6 +93,7 @@
     - not storage_layout_mounted | bool
     - storage_layout_contents.matched | default(0) | int > 0
     - not storage_layout_mount.over_existing | default(false) | bool
+    - not storage_layout_mount.move | default(false) | bool
 
 - name: "Mount {{ storage_layout_mount.source }} at {{ storage_layout_mount.path }} and keep its fstab line"
   ansible.posix.mount:

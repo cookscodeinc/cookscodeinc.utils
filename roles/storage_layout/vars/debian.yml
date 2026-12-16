@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# fuser (busy check before an unmount) and findmnt (util-linux, present on every supported system).
+# fuser (busy check before an unmount), lsof (busy check before a move), rsync (the move); findmnt and blkid come
+# with util-linux, present on every supported system.
 storage_layout_os_pkg_names:
   - psmisc
+  - lsof
+  - rsync

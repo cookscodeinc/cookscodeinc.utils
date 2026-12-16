@@ -26,10 +26,13 @@ FINDMNT = """#!/bin/sh
 for last; do :; done
 line=$(grep -E "^$last " "$FAKE_MOUNTS" 2>/dev/null | tail -n 1)
 [ -n "$line" ] || exit 1
-case "$*" in *TARGET,FSROOT*) echo "$line";; *) echo "${line%% *}";; esac
+case "$*" in *TARGET,FSROOT*|*TARGET,UUID*) echo "$line";; *) echo "${line%% *}";; esac
 """
 DF = """#!/bin/sh
 for last; do :; done
+case "$*" in *size,avail*)
+  echo "1B-blocks Avail"; cat "$FAKE_SPACE" 2>/dev/null || echo "1000000000000 900000000000"; exit 0;;
+esac
 echo "Use% Mounted on"
 pcent=$(grep -E "^$last " "$FAKE_DF" | cut -d' ' -f2)
 echo "${pcent:-10%} $last"
@@ -38,6 +41,20 @@ FUSER = """#!/bin/sh
 for last; do :; done
 grep -qx "$last" "$FAKE_BUSY" 2>/dev/null && { echo " 1234"; exit 0; }
 exit 1
+"""
+LSOF = """#!/bin/sh
+# lsof -t +D PATH: prints a pid when PATH is listed in $FAKE_LSOF (exit 1 and no output otherwise, as lsof does).
+for last; do :; done
+grep -qx "$last" "$FAKE_LSOF" 2>/dev/null && { echo 4321; exit 0; }
+exit 1
+"""
+BLKID = """#!/bin/sh
+# Answers from $FAKE_BLKID (lines "UUID DEVICE TYPE"): blkid --uuid U prints DEVICE; blkid ... TYPE DEVICE prints TYPE.
+for last; do :; done
+case "$1" in
+  --uuid) line=$(grep -E "^$last " "$FAKE_BLKID" 2>/dev/null); [ -n "$line" ] || exit 2; echo "$line" | cut -d' ' -f2;;
+  *) line=$(grep -E " $last " "$FAKE_BLKID" 2>/dev/null); [ -n "$line" ] || exit 2; echo "$line" | cut -d' ' -f3;;
+esac
 """
 SUDO = """#!/bin/sh
 while [ $# -gt 0 ]; do
@@ -61,10 +78,12 @@ def executable(path: Path, text: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
-def run(tmp: Path, variables: dict[str, Any], mounts: str = "", df: str = "", busy: str = "") -> tuple[int, str, list]:
+def run(tmp: Path, variables: dict[str, Any], mounts: str = "", df: str = "", busy: str = "",
+        lsof: str = "", blkid: str = "", space: str = "") -> tuple[int, str, list]:
     bindir = tmp / "bin"
     bindir.mkdir(exist_ok=True)
-    for name, text in (("findmnt", FINDMNT), ("df", DF), ("fuser", FUSER), ("sudo", SUDO)):
+    for name, text in (("findmnt", FINDMNT), ("df", DF), ("fuser", FUSER), ("sudo", SUDO), ("lsof", LSOF),
+                       ("blkid", BLKID)):
         executable(bindir / name, text)
     modules = tmp / "coll/ansible_collections/ansible/posix/plugins/modules"
     modules.mkdir(parents=True, exist_ok=True)
@@ -75,6 +94,10 @@ def run(tmp: Path, variables: dict[str, Any], mounts: str = "", df: str = "", bu
     (tmp / "mounts").write_text(mounts)
     (tmp / "df").write_text(df)
     (tmp / "busy").write_text(busy)
+    (tmp / "lsof").write_text(lsof)
+    (tmp / "blkid").write_text(blkid)
+    if space:
+        (tmp / "space").write_text(space)
     log = tmp / "mount.log"
     log.write_text("")
     play = [
@@ -97,6 +120,9 @@ def run(tmp: Path, variables: dict[str, Any], mounts: str = "", df: str = "", bu
         "FAKE_MOUNTS": str(tmp / "mounts"),
         "FAKE_DF": str(tmp / "df"),
         "FAKE_BUSY": str(tmp / "busy"),
+        "FAKE_LSOF": str(tmp / "lsof"),
+        "FAKE_BLKID": str(tmp / "blkid"),
+        "FAKE_SPACE": str(tmp / "space"),
         "FAKE_MOUNT_LOG": str(log),
     }
     result = subprocess.run(
@@ -142,7 +168,7 @@ def test_a_path_with_data_stops_with_the_procedure_and_changes_nothing(tmp_path:
     code, out, calls = run(tmp_path, {"storage_layout_mounts": [entry]}, mounts=f"{entry['backing']} /\n")
     assert code != 0
     assert calls == []
-    assert "never moves data" in out and ".premove" in out and "Nothing was changed" in out
+    assert "move: true" in out and ".premove" in out and "Nothing was changed" in out
     assert (tmp_path / "opt" / "app.db").read_text() == "data"
 
 
@@ -229,3 +255,149 @@ def test_defaults_hold_no_paths_or_disks() -> None:
     text = (ROOT / "roles/storage_layout/README.md").read_text()
     for private in ("/storage/home", "server1", "md0", "vgsecond"):
         assert private not in text
+
+
+# --- move: true (decided: the VM move to the new drive automated once the drive is set up) ---
+
+def vm_folder(tmp: Path) -> Path:
+    """A folder like /var/lib/libvirt/images: a sparse disk, a small file, a nested folder and a hard link."""
+    path = tmp / "opt"
+    (path / "vm1").mkdir(parents=True)
+    with open(path / "vm1" / "disk.qcow2", "wb") as fh:  # 64 MiB apparent, a few KiB used
+        fh.write(b"QFI\xfb")
+        fh.seek(64 * 1024 * 1024 - 4)
+        fh.write(b"end!")
+    (path / "vm1" / "notes.txt").write_text("keep me\n")
+    os.link(path / "vm1" / "notes.txt", path / "vm1" / "notes-link.txt")
+    return path
+
+
+def test_move_copies_proves_sets_the_original_aside_and_mounts(tmp_path: Path) -> None:
+    path = vm_folder(tmp_path)
+    entry = layout(tmp_path, move=True)
+    (tmp_path / "storage").mkdir()
+    code, out, calls = run(tmp_path, {"storage_layout_mounts": [entry]}, mounts=f"{entry['backing']} /\n")
+    assert code == 0, out
+    source = Path(entry["source"])
+    premove = tmp_path / "opt.premove"
+    assert (premove / "vm1" / "notes.txt").read_text() == "keep me\n"  # original kept, never deleted
+    assert (source / "vm1" / "notes.txt").read_text() == "keep me\n"
+    assert (source / "vm1" / "disk.qcow2").read_bytes() == (premove / "vm1" / "disk.qcow2").read_bytes()
+    assert os.stat(source / "vm1" / "disk.qcow2").st_blocks * 512 < 8 * 1024 * 1024  # still sparse
+    assert os.stat(source / "vm1" / "notes.txt").st_ino == os.stat(source / "vm1" / "notes-link.txt").st_ino
+    assert path.is_dir() and list(path.iterdir()) == []
+    assert calls == [{"path": str(path), "src": entry["source"], "fstype": "none",
+                      "opts": f"bind,x-systemd.requires={entry['backing']}", "dump": "0", "passno": "0",
+                      "state": "mounted"}]
+    assert "copy proven identical" in out
+
+
+@pytest.mark.parametrize("case", ["busy", "source_not_empty", "premove_exists", "no_room"])
+def test_move_refusals_change_nothing(tmp_path: Path, case: str) -> None:
+    path = vm_folder(tmp_path)
+    entry = layout(tmp_path, move=True)
+    source = Path(entry["source"])
+    source.mkdir(parents=True)
+    kwargs: dict[str, str] = {}
+    if case == "busy":
+        kwargs["lsof"] = str(path) + "\n"
+    elif case == "source_not_empty":
+        (source / "other").write_text("x")
+    elif case == "premove_exists":
+        (tmp_path / "opt.premove").mkdir()
+    else:
+        kwargs["space"] = "1000000000 20000000\n"  # 1 GB disk, 20 MB free: 15% would be crossed
+    code, out, calls = run(tmp_path, {"storage_layout_mounts": [entry]}, mounts=f"{entry['backing']} /\n", **kwargs)
+    assert code != 0, out
+    assert calls == []
+    assert (path / "vm1" / "notes.txt").read_text() == "keep me\n"
+    assert not (source / "vm1").exists()
+    if case != "premove_exists":
+        assert not (tmp_path / "opt.premove").exists()
+
+
+def test_move_and_over_existing_together_are_refused(tmp_path: Path) -> None:
+    vm_folder(tmp_path)
+    entry = layout(tmp_path, move=True, over_existing=True)
+    code, out, calls = run(tmp_path, {"storage_layout_mounts": [entry]}, mounts=f"{entry['backing']} /\n")
+    assert code != 0 and "cannot both move" in out
+    assert calls == []
+
+
+def test_a_mounted_path_is_never_moved_again(tmp_path: Path) -> None:
+    (tmp_path / "opt").mkdir()
+    entry = layout(tmp_path, move=True)
+    code, out, calls = run(tmp_path, {"storage_layout_mounts": [entry]},
+                           mounts=f"{entry['backing']} /\n{entry['path']} /opt\n")
+    assert code == 0, out
+    assert [c["state"] for c in calls] == ["present"]
+    assert not (tmp_path / "opt.premove").exists()
+
+
+# --- backing filesystems by UUID ---
+
+UUID = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"
+
+
+def fs_entry(tmp: Path, fstype: str = "ext4") -> dict[str, str]:
+    return {"path": str(tmp / "vmstore"), "uuid": UUID, "fstype": fstype}
+
+
+def test_a_backing_filesystem_is_mounted_by_uuid(tmp_path: Path) -> None:
+    (tmp_path / "vmstore").mkdir()
+    code, out, calls = run(tmp_path, {"storage_layout_filesystems": [fs_entry(tmp_path)]},
+                           blkid=f"{UUID} /dev/sdz1 ext4\n")
+    assert code == 0, out
+    assert calls == [{"path": str(tmp_path / "vmstore"), "src": f"UUID={UUID}", "fstype": "ext4",
+                      "opts": "defaults", "dump": "0", "passno": "2", "state": "mounted"}]
+
+
+def test_an_already_mounted_backing_filesystem_only_keeps_its_fstab_line(tmp_path: Path) -> None:
+    (tmp_path / "vmstore").mkdir()
+    code, out, calls = run(tmp_path, {"storage_layout_filesystems": [fs_entry(tmp_path)]},
+                           blkid=f"{UUID} /dev/sdz1 ext4\n", mounts=f"{tmp_path / 'vmstore'} {UUID}\n")
+    assert code == 0, out
+    assert [c["state"] for c in calls] == ["present"]
+
+
+@pytest.mark.parametrize("case", ["unknown_uuid", "wrong_type", "mount_point_has_data", "other_disk_mounted"])
+def test_backing_filesystem_refusals_change_nothing(tmp_path: Path, case: str) -> None:
+    (tmp_path / "vmstore").mkdir()
+    blkid = f"{UUID} /dev/sdz1 ext4\n"
+    mounts = ""
+    if case == "unknown_uuid":
+        blkid = ""
+    elif case == "wrong_type":
+        blkid = f"{UUID} /dev/sdz1 ntfs\n"
+    elif case == "mount_point_has_data":
+        (tmp_path / "vmstore" / "file").write_text("x")
+    else:
+        mounts = f"{tmp_path / 'vmstore'} 11111111-2222-3333-4444-555555555555\n"
+    code, out, calls = run(tmp_path, {"storage_layout_filesystems": [fs_entry(tmp_path)]}, blkid=blkid, mounts=mounts)
+    assert code != 0, out
+    assert calls == []
+    assert "Nothing was changed" in out
+
+
+@pytest.mark.parametrize("bad", [{"fstype": "ntfs"}, {"uuid": "not a uuid"}, {"path": "/etc"}, {"path": "relative"}])
+def test_unsafe_backing_filesystems_are_refused(tmp_path: Path, bad: dict) -> None:
+    entry = {**fs_entry(tmp_path), **bad}
+    code, out, calls = run(tmp_path, {"storage_layout_filesystems": [entry]}, blkid=f"{UUID} /dev/sdz1 ext4\n")
+    assert code != 0, out
+    assert calls == []
+
+
+def test_the_filesystem_is_mounted_before_the_bind_mount_and_unmounted_after(tmp_path: Path) -> None:
+    (tmp_path / "vmstore").mkdir()
+    (tmp_path / "opt").mkdir()
+    fs = fs_entry(tmp_path)
+    entry = {"path": str(tmp_path / "opt"), "source": str(tmp_path / "vmstore" / "opt"), "backing": fs["path"]}
+    variables = {"storage_layout_filesystems": [fs], "storage_layout_mounts": [entry]}
+    code, out, calls = run(tmp_path, variables, blkid=f"{UUID} /dev/sdz1 ext4\n",
+                           mounts=f"{fs['path']} {UUID}\n")
+    assert code == 0, out
+    assert [c["path"] for c in calls] == [fs["path"], entry["path"]]
+    code, out, calls = run(tmp_path, {**variables, "storage_layout_state": "absent"},
+                           blkid=f"{UUID} /dev/sdz1 ext4\n", mounts=f"{fs['path']} {UUID}\n")
+    assert code == 0, out
+    assert [c["path"] for c in calls] == [entry["path"], entry["path"], fs["path"], fs["path"]]

@@ -19,8 +19,9 @@ def settings(tmp: Path, device: str, **extra: object) -> dict:
             "disk_image_device_prefixes": [str(tmp / "by-id") + "/"], "disk_image_pkg_names": [], **extra}
 
 
-def images(tmp: Path) -> list[Path]:
-    return sorted((tmp / "backups").glob("*")) if (tmp / "backups").exists() else []
+def images(tmp: Path, folder: str = "disk-images") -> list[Path]:
+    path = tmp / "backups" / folder if folder else tmp / "backups"
+    return sorted(p for p in path.glob("*") if p.is_file()) if path.exists() else []
 
 
 def test_a_confirmed_backup_is_a_verified_img_tar_gz_with_a_record(tmp_path: Path) -> None:
@@ -146,3 +147,35 @@ def test_a_missing_disk_is_refused(tmp_path: Path) -> None:
 def test_the_defaults_name_no_disk() -> None:
     defaults = yaml.safe_load((ROOT / "roles/disk_image/defaults/main.yml").read_text())
     assert defaults["disk_image_device"] == "" and defaults["disk_image_destination"] == ""
+
+
+def test_backups_go_into_the_disk_images_folder(tmp_path: Path) -> None:
+    device, _ = make_disk(tmp_path)
+    rc, out, _ = run(tmp_path, "disk_image", "main", settings(tmp_path, device), answer="SERIAL123")
+    assert rc == 0, out
+    folder = tmp_path / "backups" / "disk-images"
+    assert oct(folder.stat().st_mode & 0o777) == "0o700"
+    assert len([p for p in folder.iterdir() if p.name.endswith(".img.tar.gz")]) == 1
+    assert [p.name for p in (tmp_path / "backups").iterdir()] == ["disk-images"]  # nothing at the top
+
+
+def test_another_or_no_subdirectory(tmp_path: Path) -> None:
+    device, _ = make_disk(tmp_path)
+    rc, out, _ = run(tmp_path, "disk_image", "main",
+                     settings(tmp_path, device, disk_image_subdirectory="old-drives"), answer="SERIAL123")
+    assert rc == 0, out
+    assert len([p for p in images(tmp_path, "old-drives") if p.name.endswith(".img.tar.gz")]) == 1
+    rc, out, _ = run(tmp_path, "disk_image", "main",
+                     settings(tmp_path, device, disk_image_subdirectory=""), answer="SERIAL123")
+    assert rc == 0, out
+    assert len([p for p in images(tmp_path, "") if p.name.endswith(".img.tar.gz")]) == 1
+
+
+@pytest.mark.parametrize("bad", ["../etc", "a/b", "..", ".hidden", "a b"])
+def test_a_subdirectory_must_be_one_plain_folder_name(tmp_path: Path, bad: str) -> None:
+    device, _ = make_disk(tmp_path)
+    rc, out, _ = run(tmp_path, "disk_image", "main", settings(tmp_path, device, disk_image_subdirectory=bad),
+                     answer="SERIAL123")
+    assert rc != 0, out
+    assert not (tmp_path / "backups" / "etc").exists()
+    assert images(tmp_path, "") == []

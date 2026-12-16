@@ -9,6 +9,7 @@ can afford for it to fail on any part of the run".)
 
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -56,6 +57,51 @@ case "$1" in
   *) line=$(grep -E " $last " "$FAKE_BLKID" 2>/dev/null); [ -n "$line" ] || exit 2; echo "$line" | cut -d' ' -f3;;
 esac
 """
+# Used where the machine has no rsync (the CI image), or with STORAGE_LAYOUT_TEST_RSYNC_STANDIN=1: the same two
+# calls the role makes, done in Python.
+#   rsync -aHAX --sparse --numeric-ids SRC/ DST/     -> copy (hard links, sparse files and modes kept)
+#   rsync -aHAXn --checksum --delete ... SRC/ DST/   -> print every difference (nothing when identical)
+RSYNC_STANDIN = """#!/usr/bin/env python3
+import filecmp, os, shutil, sys
+args = sys.argv[1:]
+src, dst = args[-2].rstrip("/"), args[-1].rstrip("/")
+if any(a.startswith("-") and "n" in a.lstrip("-") and not a.startswith("--") for a in args):
+    for base, _, files in os.walk(src):
+        for name in files:
+            rel = os.path.relpath(os.path.join(base, name), src)
+            other = os.path.join(dst, rel)
+            if not os.path.exists(other) or not filecmp.cmp(os.path.join(base, name), other, shallow=False):
+                print(">f " + rel)
+    for base, _, files in os.walk(dst):
+        for name in files:
+            rel = os.path.relpath(os.path.join(base, name), dst)
+            if not os.path.exists(os.path.join(src, rel)):
+                print("*deleting " + rel)
+    sys.exit(0)
+seen = {}
+for base, dirs, files in os.walk(src):
+    target = os.path.join(dst, os.path.relpath(base, src))
+    os.makedirs(target, exist_ok=True)
+    shutil.copystat(base, target)
+    for name in files:
+        path, out = os.path.join(base, name), os.path.join(target, name)
+        st = os.stat(path)
+        if (st.st_dev, st.st_ino) in seen:
+            os.link(seen[(st.st_dev, st.st_ino)], out)
+            continue
+        with open(path, "rb") as fin, open(out, "wb") as fout:
+            while True:
+                block = fin.read(65536)
+                if not block:
+                    break
+                if block.count(0) == len(block):
+                    fout.seek(len(block), 1)
+                else:
+                    fout.write(block)
+            fout.truncate()
+        shutil.copystat(path, out)
+        seen[(st.st_dev, st.st_ino)] = out
+"""
 SUDO = """#!/bin/sh
 while [ $# -gt 0 ]; do
   case "$1" in -u|-p) shift 2;; -*) shift;; *) break;; esac
@@ -85,6 +131,8 @@ def run(tmp: Path, variables: dict[str, Any], mounts: str = "", df: str = "", bu
     for name, text in (("findmnt", FINDMNT), ("df", DF), ("fuser", FUSER), ("sudo", SUDO), ("lsof", LSOF),
                        ("blkid", BLKID)):
         executable(bindir / name, text)
+    if shutil.which("rsync") is None or os.environ.get("STORAGE_LAYOUT_TEST_RSYNC_STANDIN") == "1":
+        executable(bindir / "rsync", RSYNC_STANDIN)
     modules = tmp / "coll/ansible_collections/ansible/posix/plugins/modules"
     modules.mkdir(parents=True, exist_ok=True)
     (modules / "mount.py").write_text(MOUNT_MODULE)

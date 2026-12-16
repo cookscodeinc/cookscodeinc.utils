@@ -4,6 +4,7 @@
 write no image and no record. Never skips."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -22,20 +23,38 @@ def images(tmp: Path) -> list[Path]:
     return sorted((tmp / "backups").glob("*")) if (tmp / "backups").exists() else []
 
 
-def test_a_confirmed_backup_is_an_identical_image_with_a_record(tmp_path: Path) -> None:
+def test_a_confirmed_backup_is_a_verified_img_tar_gz_with_a_record(tmp_path: Path) -> None:
     device, real = make_disk(tmp_path)
     rc, out, log = run(tmp_path, "disk_image", "main", settings(tmp_path, device), answer="SERIAL123")
     assert rc == 0, out
     assert "About to copy this whole disk" in out and "SERIAL123" in out
-    image = [p for p in images(tmp_path) if p.suffix == ".img"]
-    assert len(image) == 1
-    assert image[0].read_bytes() == Path(real).read_bytes()
-    record = json.loads(Path(str(image[0]) + ".record.json").read_text())
+    files = images(tmp_path)
+    archives = [p for p in files if p.name.endswith(".img.tar.gz")]
+    assert len(archives) == 1
+    assert [p for p in files if p.suffix == ".img"] == []  # the temporary image is gone; the archive holds it
+    member = archives[0].name[: -len(".tar.gz")]
+    unpacked = subprocess.run(["tar", "--extract", "--to-stdout", "--gzip", "--file", str(archives[0]), member],
+                              capture_output=True, check=True).stdout
+    assert unpacked == Path(real).read_bytes()
+    record = json.loads(Path(str(archives[0]) + ".record.json").read_text())
     assert record["serial"] == "SERIAL123"
     assert record["size_bytes"] == 1 << 20
     assert record["verified"] == "cmp"
-    assert record["image"] == str(image[0])
-    assert any(line.startswith("cmp ") for line in log)
+    assert record["image"] == str(archives[0])
+    assert record["image_member"] == member
+    assert record["image_bytes"] == archives[0].stat().st_size
+    assert len([line for line in log if line.startswith("cmp ")]) == 2  # the image, then the archive
+
+
+def test_a_mostly_empty_disk_makes_a_small_archive(tmp_path: Path) -> None:
+    device, real = make_disk(tmp_path, size=8 << 20)
+    data = bytearray(8 << 20)
+    data[:4096] = b"x" * 4096
+    Path(real).write_bytes(bytes(data))
+    rc, out, _ = run(tmp_path, "disk_image", "main", settings(tmp_path, device), answer="SERIAL123")
+    assert rc == 0, out
+    archive = [p for p in images(tmp_path) if p.name.endswith(".img.tar.gz")][0]
+    assert archive.stat().st_size < 1 << 20
 
 
 @pytest.mark.parametrize("answer", ["", "yes", "serial123", "SERIAL12"])
@@ -55,13 +74,13 @@ def test_a_run_with_no_terminal_copies_nothing(tmp_path: Path) -> None:
     assert images(tmp_path) == []
 
 
-def test_a_copy_that_differs_writes_no_record(tmp_path: Path) -> None:
+def test_a_copy_that_differs_leaves_no_files_and_no_record(tmp_path: Path) -> None:
     device, _ = make_disk(tmp_path)
     rc, out, _ = run(tmp_path, "disk_image", "main", settings(tmp_path, device), answer="SERIAL123",
                      env_extra={"FAKE_CMP_FAIL": "1"})
     assert rc != 0, out
-    assert "is NOT identical" in out
-    assert [p for p in images(tmp_path) if p.name.endswith(".record.json")] == []
+    assert "FAILED" in out and "partial" in out
+    assert images(tmp_path) == []
 
 
 @pytest.mark.parametrize("case", ["mounted", "array", "lvm", "partition_mounted", "not_a_disk", "no_serial",
@@ -88,7 +107,7 @@ def test_an_unsafe_disk_or_destination_is_refused(tmp_path: Path, case: str) -> 
     elif case == "dest_on_partition":
         env["FAKE_DEST_SOURCE"] = real + "1"
     elif case == "no_space":
-        env["FAKE_DF"] = f"{10 << 20} {1 << 20}"
+        env["FAKE_DF"] = f"{100 << 20} {(1 << 20) + (1 << 19)}"  # room for the image, not image + archive
     device, _ = make_disk(tmp_path, **kwargs)
     rc, out, _ = run(tmp_path, "disk_image", "main", settings(tmp_path, device), answer="SERIAL123", env_extra=env)
     assert rc != 0, out

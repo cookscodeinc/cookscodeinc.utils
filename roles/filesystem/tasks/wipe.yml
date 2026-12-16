@@ -64,7 +64,7 @@
 - name: "WIPE: find the backup records in {{ filesystem_wipe_records }}"
   ansible.builtin.find:
     paths: "{{ filesystem_wipe_records }}"
-    patterns: "*.img.record.json"
+    patterns: "*.img.tar.gz.record.json"
   register: filesystem_wipe_record_files
 
 - name: "WIPE: read the backup records"
@@ -108,15 +108,17 @@
       - filesystem_wipe_types | reject('in', ['disk', 'part']) | list | length == 0
       - filesystem_wipe_backups | length > 0
       - filesystem_wipe_image.stat.exists | default(false)
-      - filesystem_wipe_image.stat.size | default(0) | int == filesystem_wipe_size | int
+      - >-
+        filesystem_wipe_image.stat.size | default(-1) | int
+        == (filesystem_wipe_backups[-1].image_bytes | default(-2) | int if filesystem_wipe_backups | length > 0 else -2)
     fail_msg: >-
       Not safe to wipe {{ filesystem_wipe_device }}: type '{{ filesystem_wipe_type }}' (must be a whole disk), serial
       '{{ filesystem_wipe_serial }}' (must be known), mounted at [{{ filesystem_wipe_mounts | join(', ') }}] (must be
       none; the root disk always is), in use as
       [{{ filesystem_wipe_types | reject('in', ['disk', 'part']) | unique | join(', ') }}] (must be none),
       {{ filesystem_wipe_backups | length }} verified backup record(s) for this serial and size in
-      {{ filesystem_wipe_records }} (needs one, from cookscodeinc.utils.disk_image, with its image file still there
-      at full size). Nothing was changed.
+      {{ filesystem_wipe_records }} (needs one, from cookscodeinc.utils.disk_image, with its archive still there at
+      the size the record names). Nothing was changed.
     quiet: true
 
 # The last stop. A run with no terminal gets no answer, so it stops here too.

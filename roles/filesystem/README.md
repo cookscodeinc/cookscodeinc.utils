@@ -71,7 +71,7 @@ disk is blank for `cookscodeinc.pkgs.mdadm` or this role. Run it only from ansib
 
 It refuses, changing nothing, unless the disk is a whole disk with a known serial, nothing on it is mounted (so never
 the root disk), nothing is assembled from it (no running array, LVM or crypt), and a **verified backup record for the
-same serial and size** exists with its image file still there at full size. Then it **pauses with a DANGER notice**
+same serial and size** exists with its `.img.tar.gz` archive still there at the size the record names. Then it **pauses with a DANGER notice**
 (disk, model, serial, size, what it holds, the backup) and waits for you to **type the serial**; any other answer, or
 no terminal, stops the run.
 

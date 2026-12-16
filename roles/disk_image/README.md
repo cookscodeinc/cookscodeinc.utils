@@ -24,15 +24,26 @@ backup of the same serial and size, no wipe.
 1. Checks the settings, then finds the disk (`readlink -e`) and reads its type, size, serial and model (`lsblk`).
 2. Refuses, changing nothing, unless: it is a whole disk with a known serial; nothing on it or its partitions is
    mounted; nothing is assembled from it (no running array, LVM or crypt); the destination exists, is not on this
-   disk, and keeps `disk_image_min_free_percent` free after a full-size copy; no image of the same name exists.
-3. **Pauses with a DANGER notice** (disk, real device, model, serial, size, image path, free space) and waits for you
-   to **type the serial**. Any other answer stops the run; so does a run with no terminal (AWX, cron, a timer).
-4. Copies: `dd if=<disk> of=<destination>/<by-id name>-<UTC time>.img bs=4M iflag=fullblock conv=sparse,fsync`
-   (empty blocks stay sparse, so a mostly empty disk takes little room). A large disk takes a long time; nothing is
-   shown until it finishes.
-5. Proves the image identical to the disk (`cmp`). If it differs, the run stops and **no record is written**.
-6. Writes `<image>.record.json`: device, serial, model, size, image path, `verified: cmp`, time.
+   disk, and keeps `disk_image_min_free_percent` free with room for twice the disk (the temporary image and the
+   archive, at worst, while both exist); no image or archive of the same name exists.
+3. **Pauses with a DANGER notice** (disk, real device, model, serial, size, archive path, free space) and waits for
+   you to **type the serial**. Any other answer stops the run; so does a run with no terminal (AWX, cron, a timer).
+4. Copies the disk to a sparse image: `dd ... of=<destination>/<by-id name>-<UTC time>.img bs=4M iflag=fullblock
+   conv=sparse,fsync` (empty blocks take no room). A large disk takes a long time; nothing is shown until it ends.
+5. Proves the image identical to the disk (`cmp`).
+6. Packs it: `tar --sparse --create --gzip --file <name>.img.tar.gz` (holes are skipped, data is gzipped).
+7. Proves the archive identical to the disk too (unpacked to a stream and compared with `cmp`), then removes the
+   temporary `.img`.
+8. Writes `<name>.img.tar.gz.record.json`: device, serial, model, disk size, archive path, member name, archive
+   size, `verified: cmp`, time.
 
-Restore: `dd if=<image> of=<disk> bs=4M conv=fsync` (by hand, after checking the target disk twice).
+If anything fails after the copy starts, this run's own partial files are removed and no record is written, so a
+broken backup is never left behind or mistaken for a good one.
+
+Restore (by hand, after checking the target disk twice):
+
+```bash
+tar --extract --to-stdout --gzip --file <name>.img.tar.gz <name>.img | sudo dd of=<disk> bs=4M conv=fsync
+```
 
 Check mode reads the disk and the destination but never pauses, copies or writes.

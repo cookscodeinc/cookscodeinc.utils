@@ -13,14 +13,18 @@ from disk_standins import make_disk, run
 SIZE = 1 << 20
 
 
-def backup(tmp: Path, serial: str = "SERIAL123", size: int = SIZE, image_size: int = SIZE, verified: str = "cmp",
-           image: bool = True) -> None:
+ARCHIVE_BYTES = 4321
+
+
+def backup(tmp: Path, serial: str = "SERIAL123", size: int = SIZE, image_size: int = ARCHIVE_BYTES,
+           verified: str = "cmp", image: bool = True) -> None:
     (tmp / "backups").mkdir(exist_ok=True)
-    path = tmp / "backups" / f"ata-MODEL_{serial}-20261216T000000Z.img"
+    path = tmp / "backups" / f"ata-MODEL_{serial}-20261216T000000Z.img.tar.gz"
     if image:
         path.write_bytes(b"\0" * image_size)
     record = {"device": "x", "serial": serial, "model": "MODEL", "size_bytes": size, "image": str(path),
-              "verified": verified, "created": "2026-12-16T00:00:00Z"}
+              "image_member": path.name[: -len(".tar.gz")], "image_bytes": ARCHIVE_BYTES,
+              "format": "tar.gz (sparse)", "verified": verified, "created": "2026-12-16T00:00:00Z"}
     Path(str(path) + ".record.json").write_text(json.dumps(record))
 
 
@@ -62,13 +66,13 @@ def test_no_verified_backup_of_this_disk_means_no_wipe(tmp_path: Path, case: str
     if case == "other_serial":
         backup(tmp_path, serial="OTHER999")
     elif case == "other_size":
-        backup(tmp_path, size=SIZE * 2, image_size=SIZE * 2)
+        backup(tmp_path, size=SIZE * 2)
     elif case == "not_verified":
         backup(tmp_path, verified="none")
     elif case == "image_gone":
         backup(tmp_path, image=False)
     elif case == "image_short":
-        backup(tmp_path, image_size=SIZE // 2)
+        backup(tmp_path, image_size=ARCHIVE_BYTES - 1)
     else:
         (tmp_path / "backups").mkdir()
     rc, out, log = wipe(tmp_path, device)

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Validate Windows PXE inputs
+  ansible.builtin.assert:
+    that:
+      - pxe_windows_web_root is match('^/[^/]+/.+')
+      - "'..' not in pxe_windows_web_root.split('/')"
+      - "'..' not in pxe_windows_image_path.split('/')"
+      - pxe_windows_menu_timeout | int >= 1
+      - pxe_windows_disk_choices | int >= 1 and pxe_windows_disk_choices | int <= 32
+      - pxe_windows_disk_id | int >= 0
+      - pxe_windows_state != 'present' or pxe_windows_boot_url is match('^https?://[^/]+')
+      - pxe_windows_state != 'present' or pxe_windows_install_share is match('^\\\\\\\\[^\\\\]+\\\\.+')
+      - pxe_windows_drivers_share == '' or pxe_windows_drivers_share is match('^\\\\\\\\[^\\\\]+\\\\.+')
+      - pxe_windows_state != 'present' or pxe_windows_admin_password | length > 0
+      - pxe_windows_share_user == '' or pxe_windows_share_password | length > 0
+      - "'\"' not in pxe_windows_share_password"
+    fail_msg: >-
+      Set pxe_windows_boot_url (http://host/path), pxe_windows_install_share (\\host\share) and
+      pxe_windows_admin_password (Vault); a share user needs pxe_windows_share_password, which may not contain a
+      double quote.
+  no_log: true

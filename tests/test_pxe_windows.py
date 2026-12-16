@@ -103,9 +103,9 @@ def test_winpe_files_use_crlf(name: str, newline: str) -> None:
 
 def test_secret_tasks_are_not_logged() -> None:
     """Tasks that handle passwords never print them."""
-    main = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+    inputs = yaml.safe_load((ROLE / "tasks/preflight/02_inputs.yml").read_text())
     install = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
-    assert next(t for t in main if "ansible.builtin.assert" in t)["no_log"] is True
+    assert next(t for t in inputs if "ansible.builtin.assert" in t)["no_log"] is True
     assert next(t for t in install if t.get("loop") and "newline_sequence" in t["ansible.builtin.template"])["no_log"]
     specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text())["argument_specs"]["main"]["options"]
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())

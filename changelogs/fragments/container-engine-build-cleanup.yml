@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    container_engine - after every Docker present run, the compose project's dangling images (the builds a rebuild
+    replaced) are removed, scoped to the project's label, so old builds never pile up on the disk (card 906).

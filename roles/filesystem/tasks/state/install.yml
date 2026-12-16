@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Install the filesystem tools the targets need
+  ansible.builtin.package:
+    name: "{{ filesystem_pkg_names }}"
+    state: present
+  become: true
+  when: filesystem_pkg_names | length > 0
+
+- name: Keep each listed filesystem
+  ansible.builtin.include_tasks: configure/01_target.yml
+  loop: "{{ filesystem_targets }}"
+  loop_control:
+    loop_var: filesystem_target
+    label: "{{ filesystem_target.device }}"

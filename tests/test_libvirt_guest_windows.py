@@ -19,6 +19,8 @@ VARS = {
     "libvirt_guest_name": "example-vm",
     "libvirt_guest_windows_admin_password": "S3cret<&>pass!",
     "libvirt_guest_windows_proxy": "http://192.0.2.113:3128",
+    "libvirt_guest_windows_image_name": "Windows 11 Pro",
+    "libvirt_guest_windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T",
     "libvirt_network_verified": {
         "mac": "52:54:00:00:00:72",
         "addresses": {
@@ -55,6 +57,8 @@ def test_inputs_are_declared_with_safe_defaults() -> None:
         "libvirt_guest_windows_openssh_msi",
         "libvirt_guest_windows_openssh_msi_sha256",
         "libvirt_guest_windows_proxy",
+        "libvirt_guest_windows_image_name",
+        "libvirt_guest_windows_product_key",
     )
     for name in names:
         assert options[name]["default"] == defaults[name]
@@ -158,3 +162,36 @@ def test_first_logon_installs_openssh_and_sets_the_proxy() -> None:
     assert 'proxy-server="192.0.2.113:3128"' in script
     assert "Set-MpPreference -ProxyServer 'http://192.0.2.113:3128'" in script
     assert "winhttp" not in render("setup.ps1.j2", libvirt_guest_windows_proxy="")
+
+
+def test_edition_and_key_are_settings_and_evaluation_media_take_no_key() -> None:
+    pro = ET.fromstring(render("autounattend.xml.j2"))
+    assert pro.find(".//u:InstallFrom//u:Value", NS).text == "Windows 11 Pro"
+    assert pro.find(".//u:ProductKey/u:Key", NS).text == "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+    evaluation = ET.fromstring(
+        render(
+            "autounattend.xml.j2",
+            libvirt_guest_windows_image_name="Windows 11 Enterprise Evaluation",
+            libvirt_guest_windows_product_key="",
+        )
+    )
+    value = evaluation.find(".//u:InstallFrom//u:Value", NS).text
+    assert value == "Windows 11 Enterprise Evaluation"
+    assert evaluation.find(".//u:ProductKey", NS) is None
+
+
+def test_isos_are_attached_in_place_and_copies_checked_by_sha256() -> None:
+    """The installation ISOs are attached from libvirt_guest_install_isos without relabelling, never copied into the
+    guest directory (decided, option B: saves a second multi-GB copy). Files that are copied (the OpenSSH
+    installer) are read back by SHA-256, because copy's checksum parameter is SHA-1 only."""
+    tasks = load("tasks/state/install_windows.yml")
+    copies = [t for t in tasks if "ansible.builtin.copy" in t]
+    assert all("checksum" not in t["ansible.builtin.copy"] for t in copies)
+    assert not any(".iso" in str(t["ansible.builtin.copy"].get("dest", "")) for t in copies)
+    reads = [t for t in tasks if "ansible.builtin.stat" in t]
+    assert reads and all(t["ansible.builtin.stat"].get("checksum_algorithm") == "sha256" for t in reads)
+    create = next(t for t in tasks if "virt-install" in t.get("ansible.builtin.command", {}).get("argv", []))
+    argv = create["ansible.builtin.command"]["argv"]
+    for index in (0, 1):
+        disk = next(a for a in argv if a.startswith(f"path={{{{ libvirt_guest_install_isos[{index}] }}}}"))
+        assert "readonly=on" in disk and "seclabel.relabel=no" in disk

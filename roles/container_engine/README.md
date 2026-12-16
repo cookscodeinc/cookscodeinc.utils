@@ -63,3 +63,10 @@ when executed; Podman runtime idempotence is not inferred from text output.
 ## Author Information
 
 Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.
+
+## Old builds (Docker)
+
+After every present run the project's dangling images are removed (`docker image prune --force --filter
+label=com.docker.compose.project=<project>`): when a compose project rebuilds an image, the image it replaced is left
+untagged but keeps the project's label. Only those are removed; images of other projects, tagged images and images in
+use are never touched. (Podman Compose projects are not pruned by this role.)

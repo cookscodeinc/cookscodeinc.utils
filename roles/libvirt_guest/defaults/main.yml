@@ -47,3 +47,9 @@ libvirt_guest_windows_openssh_msi_sha256: ""
 # Windows only: proxy Windows Update and Defender use (for example http://192.0.2.113:3128, the
 # cookscodeinc.utils.egress_proxy on the guest's bridge). Empty: no proxy.
 libvirt_guest_windows_proxy: ""
+# Windows only: the edition installed (the image name inside the ISO's install.wim) and the key written into the
+# answer file. The defaults install Windows 11 Pro with Microsoft's generic installation key, which selects the edition
+# and does not activate. Evaluation media (for example "Windows 11 Enterprise Evaluation") need no key: leave the key
+# empty and no ProductKey is written.
+libvirt_guest_windows_image_name: "Windows 11 Pro"
+libvirt_guest_windows_product_key: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"

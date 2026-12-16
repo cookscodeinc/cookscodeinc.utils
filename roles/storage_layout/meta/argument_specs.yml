@@ -1,0 +1,87 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Bind mounts from a backing disk under standard paths, and free-space checks."
+    options:
+      storage_layout_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: >-
+          present mounts the listed bind mounts and keeps their fstab lines; absent and teardown unmount them and
+          remove their fstab lines. Data on the backing disk is never deleted.
+      storage_layout_debug:
+        type: "bool"
+        default: false
+        description: "Show the state, the mounts and the watched paths."
+      storage_layout_filesystems:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Backing filesystems mounted by UUID (fstab line kept) before the bind mounts. Never formatted by this role.
+        options:
+          path:
+            type: "str"
+            required: true
+            description: "Mount point (absolute, empty)."
+          uuid:
+            type: "str"
+            required: true
+            description: "Filesystem UUID, as blkid shows it."
+          fstype:
+            type: "str"
+            required: true
+            choices: ["ext4", "xfs", "btrfs"]
+            description: "The filesystem's type; the run stops when the disk has another one."
+          opts:
+            type: "str"
+            default: "defaults"
+            description: "Mount options."
+      storage_layout_mounts:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Bind mounts; a path that already holds data and is not mounted stops the run (no data moves)."
+        options:
+          path:
+            type: "str"
+            required: true
+            description: "The standard path the services use (absolute), for example /opt."
+          source:
+            type: "str"
+            required: true
+            description: "The folder on the backing disk that holds the data (absolute, under backing)."
+          backing:
+            type: "str"
+            required: true
+            description: "The mount point of the backing disk; it must be mounted, and the fstab line waits for it."
+          move:
+            type: "bool"
+            default: false
+            description: >-
+              When the path holds data and is not mounted yet: copy it to the empty source, prove the copy identical
+              (checksums), rename the original to <path>.premove and mount. Stops before any change when the path is
+              in use, the source is not empty, <path>.premove exists, or the backing disk would drop below
+              storage_layout_min_free_percent free. The original is never deleted by this role.
+          over_existing:
+            type: "bool"
+            default: false
+            description: >-
+              Mount even though the path holds data, which stays hidden underneath as an extra copy. Without it, a
+              path that holds data stops the run with the move procedure.
+      storage_layout_watch_paths:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Paths whose filesystems are checked for free space on every present run."
+      storage_layout_min_free_percent:
+        type: "int"
+        default: 15
+        description: "Free space (percent) below which a watched path is reported."
+      storage_layout_fail_on_low_space:
+        type: "bool"
+        default: false
+        description: "Stop the run instead of only reporting when a watched path is below the threshold."

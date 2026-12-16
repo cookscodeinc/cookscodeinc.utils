@@ -32,14 +32,17 @@
       </DiskConfiguration>
       <ImageInstall>
         <OSImage>
-          <InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/NAME</Key><Value>Windows 11 Pro</Value></MetaData></InstallFrom>
+          <InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/NAME</Key><Value>{{ libvirt_guest_windows_image_name | e }}</Value></MetaData></InstallFrom>
           <InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo>
         </OSImage>
       </ImageInstall>
       <UserData>
         <AcceptEula>true</AcceptEula>
-        <!-- Microsoft's generic Windows 11 Pro installation key: it selects the edition and does not activate. -->
-        <ProductKey><Key>VK7JG-NPHTM-C97JM-9MPGT-3V66T</Key><WillShowUI>Never</WillShowUI></ProductKey>
+{% if libvirt_guest_windows_product_key | length > 0 %}
+        <!-- The installation key (the default is Microsoft's generic Windows 11 Pro key: it selects the edition and
+             does not activate). Evaluation media take none. -->
+        <ProductKey><Key>{{ libvirt_guest_windows_product_key | e }}</Key><WillShowUI>Never</WillShowUI></ProductKey>
+{% endif %}
       </UserData>
     </component>
   </settings>

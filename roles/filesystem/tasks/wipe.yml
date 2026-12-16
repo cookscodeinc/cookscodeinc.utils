@@ -1,0 +1,174 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# DANGER tool (tasks_from: wipe): erases every signature on one whole disk and its partitions, so the disk is blank
+# for cookscodeinc.pkgs.mdadm or this role. Run only from a dedicated play, for one disk given on the command line
+# (filesystem_wipe_device); never from host_vars. It refuses unless the disk is unmounted, unused and has a verified
+# backup made by cookscodeinc.utils.disk_image for the same serial and size, and it waits for the serial to be typed.
+- name: "WIPE: require usable settings"
+  ansible.builtin.assert:
+    that:
+      - filesystem_wipe_device | default('') is string
+      - >-
+        filesystem_wipe_device | default('')
+        is match('^' ~ (filesystem_wipe_device_prefix | regex_escape) ~ '[^/]+$')
+      - filesystem_wipe_device | default('') is not search('-part[0-9]+$')
+      - filesystem_wipe_records | default('') is match('^/')
+      - "'..' not in (filesystem_wipe_records | default('')).split('/')"
+    fail_msg: >-
+      Set filesystem_wipe_device to a whole disk under {{ filesystem_wipe_device_prefix }} (never /dev/sdX, never a
+      -partN link) and
+      filesystem_wipe_records to the folder that holds its disk_image backup record. Nothing was changed.
+    quiet: true
+
+- name: "WIPE: find {{ filesystem_wipe_device }}"
+  ansible.builtin.command:
+    argv: ["readlink", "-e", "{{ filesystem_wipe_device }}"]
+  register: filesystem_wipe_real
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "WIPE: require {{ filesystem_wipe_device }} to exist"
+  ansible.builtin.assert:
+    that:
+      - filesystem_wipe_real.rc == 0
+    fail_msg: >-
+      {{ filesystem_wipe_device }} does not exist. Check the name (ls -l /dev/disk/by-id/). Nothing was changed.
+    quiet: true
+
+- name: "WIPE: read the type, size and serial of {{ filesystem_wipe_device }}"
+  ansible.builtin.command:
+    argv: ["lsblk", "--nodeps", "--noheadings", "--bytes", "--output", "{{ filesystem_wipe_column }}",
+           "{{ filesystem_wipe_real.stdout | trim }}"]
+  loop: ["TYPE", "SIZE", "SERIAL", "MODEL"]
+  loop_control:
+    loop_var: filesystem_wipe_column
+  register: filesystem_wipe_info
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "WIPE: list everything on and under {{ filesystem_wipe_device }}"
+  ansible.builtin.command:
+    argv: ["lsblk", "--noheadings", "--list", "--paths", "--output", "{{ filesystem_wipe_list }}",
+           "{{ filesystem_wipe_real.stdout | trim }}"]
+  loop: ["NAME", "TYPE", "MOUNTPOINTS"]
+  loop_control:
+    loop_var: filesystem_wipe_list
+  register: filesystem_wipe_tree
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "WIPE: find the backup records in {{ filesystem_wipe_records }}"
+  ansible.builtin.find:
+    paths: "{{ filesystem_wipe_records }}"
+    patterns: "*.img.tar.gz.record.json"
+  register: filesystem_wipe_record_files
+
+- name: "WIPE: read the backup records"
+  ansible.builtin.slurp:
+    src: "{{ filesystem_wipe_record_file.path }}"
+  loop: "{{ filesystem_wipe_record_files.files }}"
+  loop_control:
+    loop_var: filesystem_wipe_record_file
+    label: "{{ filesystem_wipe_record_file.path }}"
+  register: filesystem_wipe_records_read
+
+- name: "WIPE: work out what is on {{ filesystem_wipe_device }}"
+  ansible.builtin.set_fact:
+    filesystem_wipe_type: "{{ filesystem_wipe_info.results[0].stdout | trim }}"
+    filesystem_wipe_size: "{{ filesystem_wipe_info.results[1].stdout | trim | int }}"
+    filesystem_wipe_serial: "{{ filesystem_wipe_info.results[2].stdout | trim }}"
+    filesystem_wipe_model: "{{ filesystem_wipe_info.results[3].stdout | trim }}"
+    filesystem_wipe_names: "{{ filesystem_wipe_tree.results[0].stdout_lines | map('trim') | list }}"
+    filesystem_wipe_types: "{{ filesystem_wipe_tree.results[1].stdout_lines | map('trim') | list }}"
+    filesystem_wipe_mounts: "{{ filesystem_wipe_tree.results[2].stdout_lines | map('trim') | select | list }}"
+    filesystem_wipe_backups: >-
+      {{ filesystem_wipe_records_read.results | map(attribute='content') | map('b64decode') | map('from_json')
+         | selectattr('verified', 'equalto', 'cmp')
+         | selectattr('serial', 'equalto', filesystem_wipe_info.results[2].stdout | trim)
+         | selectattr('size_bytes', 'equalto', filesystem_wipe_info.results[1].stdout | trim | int)
+         | list }}
+
+- name: "WIPE: check the backup image of {{ filesystem_wipe_device }} is still there"
+  ansible.builtin.stat:
+    path: "{{ filesystem_wipe_backups[-1].image }}"
+    get_checksum: false
+  register: filesystem_wipe_image
+  when: filesystem_wipe_backups | length > 0
+
+- name: "WIPE: check {{ filesystem_wipe_device }} before erasing"
+  ansible.builtin.assert:
+    that:
+      - filesystem_wipe_type == 'disk'
+      - filesystem_wipe_serial | length > 0
+      - filesystem_wipe_mounts | length == 0
+      - filesystem_wipe_types | reject('in', ['disk', 'part']) | list | length == 0
+      - filesystem_wipe_backups | length > 0
+      - filesystem_wipe_image.stat.exists | default(false)
+      - >-
+        filesystem_wipe_image.stat.size | default(-1) | int
+        == (filesystem_wipe_backups[-1].image_bytes | default(-2) | int if filesystem_wipe_backups | length > 0 else -2)
+    fail_msg: >-
+      Not safe to wipe {{ filesystem_wipe_device }}: type '{{ filesystem_wipe_type }}' (must be a whole disk), serial
+      '{{ filesystem_wipe_serial }}' (must be known), mounted at [{{ filesystem_wipe_mounts | join(', ') }}] (must be
+      none; the root disk always is), in use as
+      [{{ filesystem_wipe_types | reject('in', ['disk', 'part']) | unique | join(', ') }}] (must be none),
+      {{ filesystem_wipe_backups | length }} verified backup record(s) for this serial and size in
+      {{ filesystem_wipe_records }} (needs one, from cookscodeinc.utils.disk_image, with its archive still there at
+      the size the record names). Nothing was changed.
+    quiet: true
+
+# The last stop. A run with no terminal gets no answer, so it stops here too.
+- name: "DANGER: confirm wiping {{ filesystem_wipe_device }}"
+  ansible.builtin.pause:
+    prompt: |-
+
+      ======================================== DANGER ========================================
+      About to ERASE every signature on this disk and its partitions. Its data becomes unreachable.
+        disk:      {{ filesystem_wipe_device }}
+        resolves:  {{ filesystem_wipe_real.stdout | trim }}
+        model:     {{ filesystem_wipe_model }}
+        serial:    {{ filesystem_wipe_serial }}
+        size:      {{ filesystem_wipe_size }} bytes
+        holds:     {{ filesystem_wipe_names | join(', ') }}
+        backup:    {{ filesystem_wipe_backups[-1].image }} ({{ filesystem_wipe_backups[-1].created }})
+      Type the serial {{ filesystem_wipe_serial }} and press Enter to wipe; anything else stops the run
+  register: filesystem_wipe_confirm
+  when: not ansible_check_mode
+
+- name: "WIPE: require the typed serial"
+  ansible.builtin.assert:
+    that:
+      - filesystem_wipe_confirm.user_input | default('') | trim == filesystem_wipe_serial
+    fail_msg: >-
+      Wiping {{ filesystem_wipe_device }} was not confirmed (no terminal, or a different answer). Nothing was
+      changed.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: "WIPE: erase the signatures of each partition of {{ filesystem_wipe_device }}"
+  ansible.builtin.command:
+    argv: ["wipefs", "--all", "{{ filesystem_wipe_part }}"]
+  loop: >-
+    {{ filesystem_wipe_names | zip(filesystem_wipe_types) | selectattr(1, 'equalto', 'part') | map(attribute=0)
+       | list }}
+  loop_control:
+    loop_var: filesystem_wipe_part
+  changed_when: true
+  become: true
+
+- name: "WIPE: erase the signatures of {{ filesystem_wipe_device }}"
+  ansible.builtin.command:
+    argv: ["wipefs", "--all", "{{ filesystem_wipe_real.stdout | trim }}"]
+  changed_when: true
+  become: true
+
+- name: "WIPE: report"
+  ansible.builtin.debug:
+    msg: >-
+      {{ filesystem_wipe_device }} (serial {{ filesystem_wipe_serial }}) is blank. Its backup is
+      {{ filesystem_wipe_backups[-1].image | default('-') }}.
+  when: not ansible_check_mode

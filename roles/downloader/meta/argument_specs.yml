@@ -30,3 +30,11 @@ argument_specs:
         type: "str"
         description: "Filename ending in .iso or .msi, without directory components."
         default: ""
+      downloader_url_username:
+        type: "str"
+        description: "Optional login name for a private mirror; set together with downloader_url_password_file."
+        default: ""
+      downloader_url_password_file:
+        type: "str"
+        description: "Absolute path, on the target host, of a root-only file holding that login's password."
+        default: ""

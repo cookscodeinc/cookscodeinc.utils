@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require usable filesystem targets
+  ansible.builtin.assert:
+    that:
+      - filesystem_target.device | default('') is string
+      - filesystem_target.device | default('') not in filesystem_device_prefixes
+      - >-
+        filesystem_target.device | default('')
+        is match('^(' ~ (filesystem_device_prefixes | map('regex_escape') | join('|')) ~ ')[^/]+$')
+      - "'..' not in (filesystem_target.device | default('')).split('/')"
+      - filesystem_target.type | default('') in filesystem_types
+      - filesystem_target.label | default('') is match('^[A-Za-z0-9_-]{1,12}$')
+      - filesystem_target.expected_size_bytes is not defined or filesystem_target.expected_size_bytes | int > 0
+    fail_msg: >-
+      {{ filesystem_target.device | default('(no device)') }}: a target needs a device under
+      {{ filesystem_device_prefixes | join(' or ') }} (never /dev/sdX), a type of {{ filesystem_types | join(' or ') }},
+      a label of up to 12 letters, digits, _ or -, and a positive expected_size_bytes when given.
+    quiet: true
+  loop: "{{ filesystem_targets }}"
+  loop_control:
+    loop_var: filesystem_target
+    label: "{{ filesystem_target.device | default('?') }}"
+
+- name: Require every device and every label to be listed once
+  ansible.builtin.assert:
+    that:
+      - filesystem_targets | map(attribute='device') | unique | list | length == filesystem_targets | length
+      - filesystem_targets | map(attribute='label') | unique | list | length == filesystem_targets | length
+    fail_msg: "Each device and each label may appear only once in filesystem_targets."
+    quiet: true

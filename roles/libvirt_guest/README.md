@@ -35,11 +35,13 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_stop_on_reboot` | `false` | Stop an ordinary connected guest on reboot; no automatic restart. |
 | `libvirt_guest_nested_virtualization` | `false` | Trusted nested hypervisor lab only. |
 | `libvirt_guest_os` | `"ubuntu"` | `ubuntu` (cloud image + cloud-init) or `windows` (installed from ISOs). |
-| `libvirt_guest_install_isos` | `[]` | Windows only: the Windows ISO, then the VirtIO driver ISO. |
+| `libvirt_guest_install_isos` | `[]` | Windows only: the Windows ISO, then the VirtIO driver ISO. Attached in place, read-only and without relabelling (no copy in the guest directory), so keep them while the guest exists. |
 | `libvirt_guest_windows_admin_password` | `""` | Windows only: local Administrator password (Vault; never logged). |
 | `libvirt_guest_windows_openssh_msi` | `""` | Windows only: the official Win32-OpenSSH MSI on the host. |
 | `libvirt_guest_windows_openssh_msi_sha256` | `""` | Windows only: pinned SHA-256 of that MSI. |
 | `libvirt_guest_windows_proxy` | `""` | Windows only: `http://address:port` of the egress proxy for updates. |
+| `libvirt_guest_windows_image_name` | `"Windows 11 Pro"` | Windows only: the edition installed (image name in the ISO's `install.wim`), for example `Windows 11 Enterprise Evaluation`. |
+| `libvirt_guest_windows_product_key` | Microsoft's generic Windows 11 Pro key | Windows only: the key in the answer file; it selects the edition and does not activate. Empty for evaluation media (no key written). |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.

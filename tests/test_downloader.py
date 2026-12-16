@@ -55,3 +55,43 @@ def test_https_and_a_pinned_digest_are_still_required() -> None:
     ]
     rules = " ".join(check["ansible.builtin.assert"]["that"])
     assert "^https://" in rules and "{64}" in rules
+
+
+def rules() -> list[str]:
+    (check,) = [
+        t
+        for t in yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+        if "ansible.builtin.assert" in t
+    ]
+    return check["ansible.builtin.assert"]["that"]
+
+
+@pytest.mark.parametrize(
+    ("url", "allowed"),
+    [
+        ("https://example.com/a.iso", True),
+        ("http://127.0.0.1:3300/api/packages/o/generic/p/1/a.iso", True),
+        ("http://localhost/a.iso", True),
+        ("http://example.com/a.iso", False),
+        ("http://127.0.0.1.example.com/a.iso", False),
+    ],
+)
+def test_plain_http_only_on_loopback(url: str, allowed: bool) -> None:
+    (rule,) = [r for r in rules() if "downloader_url is match" in r]
+    patterns = re.findall(r"match\('([^']+)'\)", rule)
+    assert any(re.match(p, url) for p in patterns) is allowed
+
+
+def test_the_login_is_optional_paired_and_never_logged() -> None:
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
+    assert defaults["downloader_url_username"] == ""
+    assert defaults["downloader_url_password_file"] == ""
+    assert any("downloader_url_username | length > 0) ==" in r for r in rules())
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
+    (read,) = [t for t in tasks if "ansible.builtin.slurp" in t]
+    (fetch,) = [t for t in tasks if "ansible.builtin.get_url" in t]
+    assert read["no_log"] is True
+    assert fetch["no_log"] == "{{ downloader_url_username | length > 0 }}"
+    assert fetch["ansible.builtin.get_url"]["force_basic_auth"] == (
+        "{{ downloader_url_username | length > 0 }}"
+    )

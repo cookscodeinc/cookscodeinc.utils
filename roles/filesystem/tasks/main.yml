@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Display filesystem settings
+  ansible.builtin.debug:
+    msg:
+      - "filesystem_state: {{ filesystem_state }}"
+      - "filesystem_targets: {{ filesystem_targets | map(attribute='device') | list }}"
+  when: filesystem_debug | bool
+
+- name: Load filesystem OS-specific variables
+  ansible.builtin.include_vars: "{{ filesystem_vars_file }}"
+  with_first_found:
+    - "{{ ansible_facts['os_family'] | lower }}.yml"
+  loop_control:
+    loop_var: filesystem_vars_file
+    label: "{{ filesystem_vars_file }}"
+
+- name: Check the filesystem settings
+  ansible.builtin.include_tasks: configure/00_validate.yml
+
+- name: Keep the listed filesystems
+  ansible.builtin.include_tasks: state/install.yml
+  when: filesystem_state | default('present') == 'present'
+
+- name: Report that removal changes nothing
+  ansible.builtin.include_tasks: state/uninstall.yml
+  when: filesystem_state | default('present') in ['absent', 'teardown']

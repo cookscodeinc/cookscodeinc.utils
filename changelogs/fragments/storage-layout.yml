@@ -1,0 +1,8 @@
+---
+major_changes:
+  - >-
+    storage_layout: new role. Where data lives on a host, declared in its host_vars: backing filesystems mounted by
+    UUID (never formatted), bind mounts from a backing disk under standard paths (ansible.posix.mount,
+    x-systemd.requires), and per entry either the move procedure printed and the run stopped (default), move: true
+    (copy, prove by checksums, rename the original to <path>.premove, mount; never deleted) or over_existing.
+    absent/teardown refuse a busy mount and never delete data; a free-space check of the watched paths on every run.

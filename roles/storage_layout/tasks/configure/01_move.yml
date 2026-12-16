@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# move: true on a mount whose path holds data: copy it to the empty source on the backing disk, prove the copy, then
+# set the original aside as <path>.premove (a rename on the same disk) and leave <path> empty for the bind mount.
+# Every check runs before anything is written; any failure leaves the original where it was. The original is never
+# deleted by this role: remove <path>.premove by hand once the services work from the new disk.
+- name: "Stop if {{ storage_layout_mount.path }} is in use"
+  ansible.builtin.command:
+    argv: ["lsof", "-t", "+D", "{{ storage_layout_mount.path }}"]
+  register: storage_layout_move_busy
+  changed_when: false
+  failed_when: storage_layout_move_busy.stdout | trim | length > 0
+  become: true
+
+- name: "Look at {{ storage_layout_mount.source }} and {{ storage_layout_mount.path }}.premove"
+  ansible.builtin.find:
+    paths: "{{ storage_layout_mount.source }}"
+    file_type: any
+    hidden: true
+  register: storage_layout_move_target
+  become: true
+
+- name: "Read {{ storage_layout_mount.path }}.premove"
+  ansible.builtin.stat:
+    path: "{{ storage_layout_mount.path }}.premove"
+  register: storage_layout_move_premove
+  become: true
+
+- name: "Measure {{ storage_layout_mount.path }} and the space on {{ storage_layout_mount.backing }}"
+  ansible.builtin.command:
+    argv: ["sh", "-c", "du -s -B1 -- \"$1\" | cut -f1; df -B1 --output=size,avail -- \"$2\" | tail -n 1",
+           "sh", "{{ storage_layout_mount.path }}", "{{ storage_layout_mount.backing }}"]
+  register: storage_layout_move_sizes
+  changed_when: false
+  become: true
+
+- name: "Require an empty target and room on {{ storage_layout_mount.backing }}"
+  ansible.builtin.assert:
+    that:
+      - storage_layout_move_target.matched | int == 0
+      - not storage_layout_move_premove.stat.exists
+      - __used | int + (__size | int * storage_layout_min_free_percent | int // 100) <= __avail | int
+    fail_msg: >-
+      Not moving {{ storage_layout_mount.path }}: the target {{ storage_layout_mount.source }} must be empty
+      ({{ storage_layout_move_target.matched }} entries), {{ storage_layout_mount.path }}.premove must not exist
+      ({{ storage_layout_move_premove.stat.exists }}), and {{ storage_layout_mount.backing }} must keep
+      {{ storage_layout_min_free_percent }}% free after the copy (needs {{ __used }} bytes, has {{ __avail }} of
+      {{ __size }}). Nothing was changed.
+    quiet: true
+  vars:
+    __used: "{{ storage_layout_move_sizes.stdout_lines[0] }}"
+    __size: "{{ storage_layout_move_sizes.stdout_lines[1].split()[0] }}"
+    __avail: "{{ storage_layout_move_sizes.stdout_lines[1].split()[1] }}"
+
+- name: "Copy {{ storage_layout_mount.path }} to {{ storage_layout_mount.source }} (sparse files stay sparse)"
+  ansible.builtin.command:
+    argv: ["rsync", "-aHAX", "--sparse", "--numeric-ids", "{{ storage_layout_mount.path }}/",
+           "{{ storage_layout_mount.source }}/"]
+  changed_when: true
+  become: true
+
+- name: "Prove the copy is identical (contents compared, not only sizes)"
+  ansible.builtin.command:
+    argv: ["rsync", "-aHAXn", "--checksum", "--delete", "--numeric-ids", "--itemize-changes",
+           "{{ storage_layout_mount.path }}/", "{{ storage_layout_mount.source }}/"]
+  register: storage_layout_move_verify
+  changed_when: false
+  failed_when: storage_layout_move_verify.rc != 0 or storage_layout_move_verify.stdout | trim | length > 0
+  become: true
+
+- name: "Read the owner and mode of {{ storage_layout_mount.path }}"
+  ansible.builtin.stat:
+    path: "{{ storage_layout_mount.path }}"
+  register: storage_layout_move_original
+  become: true
+
+- name: "Set the original aside as {{ storage_layout_mount.path }}.premove (same disk, a rename)"
+  ansible.builtin.command:
+    argv: ["mv", "--no-target-directory", "{{ storage_layout_mount.path }}", "{{ storage_layout_mount.path }}.premove"]
+  changed_when: true
+  become: true
+
+- name: "Leave {{ storage_layout_mount.path }} empty for the bind mount, with its owner and mode"
+  ansible.builtin.file:
+    path: "{{ storage_layout_mount.path }}"
+    state: directory
+    owner: "{{ storage_layout_move_original.stat.uid }}"
+    group: "{{ storage_layout_move_original.stat.gid }}"
+    mode: "{{ storage_layout_move_original.stat.mode }}"
+  become: true
+
+- name: "Report the move"
+  ansible.builtin.debug:
+    msg: >-
+      Moved {{ storage_layout_mount.path }} to {{ storage_layout_mount.source }} (copy proven identical). The original
+      is at {{ storage_layout_mount.path }}.premove: start the services, check them, then remove it by hand.

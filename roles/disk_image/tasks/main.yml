@@ -140,6 +140,8 @@
   loop_control:
     loop_var: disk_image_existing_path
   register: disk_image_existing
+  # The backup folder is root-only (created 0700 by this role).
+  become: true
 
 - name: "DISK IMAGE: refuse to overwrite an existing image"
   ansible.builtin.assert:

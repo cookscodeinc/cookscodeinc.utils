@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# DANGER tool: copies one whole disk into an image file, then proves the copy identical. It reads the disk and only
+# writes the image file, but it is run on purpose (from a dedicated play), one disk at a time, after a typed
+# confirmation of the disk's serial number.
+
+# The disk to back up, by a stable path under disk_image_device_prefixes (never /dev/sdX). Required.
+disk_image_device: ""
+
+# The folder the image and its record go into (for example a backup disk's mount point). It must exist and must not be
+# on the disk being copied. Required.
+disk_image_destination: ""
+
+# Free space (percent) the destination must still have after the copy.
+disk_image_min_free_percent: 10
+
+# Stable paths a device may use.
+disk_image_device_prefixes:
+  - "/dev/disk/by-id/"
+
+# Block size for dd.
+disk_image_block_size: "4M"

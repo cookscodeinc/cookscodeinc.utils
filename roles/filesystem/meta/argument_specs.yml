@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Filesystems on listed devices: made only with approval on blank devices, adopted when present."
+    options:
+      filesystem_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: >-
+          present keeps the listed filesystems; absent and teardown change nothing on any device (a filesystem is never
+          erased by this role) and leave the tools installed.
+      filesystem_debug:
+        type: "bool"
+        default: false
+        description: "Show the state and the listed devices."
+      filesystem_targets:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Filesystems to keep. One of the wanted type already there is adopted and reported; another type stops the
+          run; a blank device is formatted only with format_approved.
+        options:
+          device:
+            type: "str"
+            required: true
+            description: "The device by a stable path, under one of filesystem_device_prefixes."
+          type:
+            type: "str"
+            required: true
+            choices: ["ext4", "xfs"]
+            description: "Filesystem type."
+          label:
+            type: "str"
+            required: true
+            description: "Filesystem label (up to 12 letters, digits, _ or -)."
+          expected_size_bytes:
+            type: "int"
+            description: "When set, the device must be exactly this size (blockdev --getsize64) before formatting."
+          format_approved:
+            type: "bool"
+            default: false
+            description: "Allow formatting this device when it is blank. Back it up first."
+      filesystem_format_allowed:
+        type: "bool"
+        default: false
+        description: >-
+          Whether this play may format. false only adopts existing filesystems and warns about blank devices; a
+          dedicated disk setup play sets true (each target still needs format_approved and the typed DANGER
+          confirmation).
+      filesystem_wipe_device_prefix:
+        type: "str"
+        default: "/dev/disk/by-id/"
+        description: "Used only by tasks_from wipe: the stable path a wiped disk must be named under."
+      filesystem_device_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["/dev/disk/by-id/", "/dev/md/"]
+        description: "Stable device paths a target may use."
+  wipe:
+    short_description: >-
+      DANGER tool: erase every signature on one whole disk and its partitions, only with a verified disk_image backup
+      of the same serial and a typed confirmation.
+    options:
+      filesystem_wipe_device:
+        type: "str"
+        required: true
+        description: "The whole disk, under /dev/disk/by-id/ (never /dev/sdX, never a -partN link)."
+      filesystem_wipe_records:
+        type: "str"
+        required: true
+        description: "The folder holding the disk's cookscodeinc.utils.disk_image record (<image>.record.json)."
+      filesystem_wipe_device_prefix:
+        type: "str"
+        default: "/dev/disk/by-id/"
+        description: "The stable path a wiped disk must be named under."

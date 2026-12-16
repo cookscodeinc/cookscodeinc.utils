@@ -15,6 +15,7 @@ ROLES = (
     "libvirt_guest",
     "cloud_image",
     "libvirt_network",
+    "filesystem",
 )
 TYPES = {
     str: "str",

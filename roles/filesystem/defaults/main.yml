@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+filesystem_state: "present"
+
+filesystem_debug: false
+
+# Filesystems to keep (items: device, type ext4|xfs, label, optional expected_size_bytes, optional format_approved).
+# An existing filesystem of the wanted type is adopted and reported, never reformatted. A device with nothing on it is
+# formatted only with format_approved: true; anything else on the device stops the run.
+filesystem_targets: []
+
+# Every device must start with one of these stable paths (never /dev/sdX, which can change between boots).
+filesystem_device_prefixes:
+  - "/dev/disk/by-id/"
+  - "/dev/md/"

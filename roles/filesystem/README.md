@@ -1,0 +1,58 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+# cookscodeinc.utils.filesystem
+
+Makes filesystems (ext4 or xfs) on listed devices. It does nothing else, so the one dangerous step stays small and
+easy to check:
+
+- a filesystem of the wanted type already on the device is **adopted** and reported, never reformatted or relabelled;
+- a **blank** device is formatted only with `format_approved: true`;
+- **anything else** on the device (another filesystem, a RAID member, LUKS, swap, a partition table or any signature
+  `wipefs` sees) stops the run. The role never erases anything: clearing a reused disk is a manual
+  `wipefs --all` after a backup.
+
+Arrays are made by `cookscodeinc.pkgs.mdadm`; mounting is done by `cookscodeinc.utils.storage_layout` (by the UUID this
+role reports).
+
+## Variables
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `filesystem_state` | `present` | `present` keeps the listed filesystems. `absent` and `teardown` change nothing on any device and leave the tools installed. |
+| `filesystem_debug` | `false` | Show the state and the listed devices. |
+| `filesystem_targets` | `[]` | Items: `device`, `type` (`ext4` or `xfs`), `label` (up to 12 letters, digits, `_` or `-`), optional `expected_size_bytes`, optional `format_approved` (`false`). |
+| `filesystem_device_prefixes` | `["/dev/disk/by-id/", "/dev/md/"]` | Stable paths a device must use. `/dev/sdX` is refused: it can change between boots. |
+
+After a run, `filesystem_results` holds `{device: {type, label, uuid}}` for each target.
+
+## Example
+
+```yaml
+filesystem_state: present
+filesystem_targets:
+  - device: "/dev/md/vmstore"
+    type: "ext4"
+    label: "vmstore"
+    format_approved: true
+```
+
+## How a target is handled
+
+1. Settings are checked first: a device under a stable prefix (no `..`), a known type, a valid label, a positive size
+   when given, each device and label listed once.
+2. The device must exist (`readlink -e`).
+3. `blkid --probe` and `wipefs --no-act` read what is on it.
+4. **The wanted type is there:** adopted. A different label gives a warning and is kept.
+5. **Something else is there:** the run stops, naming what was found. Nothing is changed.
+6. **Blank:** formatting needs `format_approved`, and then the device must be a disk, partition, md array, LVM volume
+   or crypt mapping (`lsblk TYPE`), not mounted, with nothing under it, and exactly `expected_size_bytes` when set.
+   Then `mkfs.<type> -q -L <label> <device>` runs. Check mode never formats.
+7. The type, label and UUID are reported; put the UUID in `storage_layout_filesystems`.
+
+The tools (`e2fsprogs`, `xfsprogs`) are installed for the types listed and never removed: `fsck` for mounted
+filesystems needs them.
+
+## Retiring a disk
+
+Unmount it with `cookscodeinc.utils.storage_layout` (state absent for that entry), take it out of
+`filesystem_targets`, back it up, then clear it by hand with `wipefs --all <device>`.

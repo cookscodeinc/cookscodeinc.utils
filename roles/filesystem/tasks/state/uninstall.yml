@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A filesystem is never erased by this role, and its tools are system tools that other software needs.
+- name: Report that nothing is removed
+  ansible.builtin.debug:
+    msg: >-
+      filesystem_state {{ filesystem_state }}: no filesystem is erased and no tool is removed. To retire a disk,
+      unmount it (cookscodeinc.utils.storage_layout absent) and clear it by hand after a backup.

@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Filesystems on listed devices: made only with approval on blank devices, adopted when present."
+    options:
+      filesystem_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: >-
+          present keeps the listed filesystems; absent and teardown change nothing on any device (a filesystem is never
+          erased by this role) and leave the tools installed.
+      filesystem_debug:
+        type: "bool"
+        default: false
+        description: "Show the state and the listed devices."
+      filesystem_targets:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: >-
+          Filesystems to keep. One of the wanted type already there is adopted and reported; another type stops the
+          run; a blank device is formatted only with format_approved.
+        options:
+          device:
+            type: "str"
+            required: true
+            description: "The device by a stable path, under one of filesystem_device_prefixes."
+          type:
+            type: "str"
+            required: true
+            choices: ["ext4", "xfs"]
+            description: "Filesystem type."
+          label:
+            type: "str"
+            required: true
+            description: "Filesystem label (up to 12 letters, digits, _ or -)."
+          expected_size_bytes:
+            type: "int"
+            description: "When set, the device must be exactly this size (blockdev --getsize64) before formatting."
+          format_approved:
+            type: "bool"
+            default: false
+            description: "Allow formatting this device when it is blank. Back it up first."
+      filesystem_device_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["/dev/disk/by-id/", "/dev/md/"]
+        description: "Stable device paths a target may use."

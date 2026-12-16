@@ -62,10 +62,21 @@
     - filesystem_found.TYPE != filesystem_target.type
     - filesystem_found.TYPE | length > 0 or filesystem_found_signatures | length > 0
 
+- name: "Skip the blank {{ filesystem_target.device }}: formatting is not allowed in this play"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ filesystem_target.device }} is blank. This play does not format (filesystem_format_allowed is
+      false); run the dedicated disk setup play for this one host. Nothing was changed.
+  when:
+    - filesystem_found.TYPE | length == 0
+    - filesystem_found_signatures | length == 0
+    - not filesystem_format_allowed | bool
+
 - name: "Format the blank {{ filesystem_target.device }}"
   when:
     - filesystem_found.TYPE | length == 0
     - filesystem_found_signatures | length == 0
+    - filesystem_format_allowed | bool
   block:
     - name: "Require approval to format {{ filesystem_target.device }}"
       ansible.builtin.assert:
@@ -114,6 +125,33 @@
           (expected {{ filesystem_target.expected_size_bytes | default('any') }}). Nothing was changed.
         quiet: true
 
+    # The last stop before an erase. A run with no terminal gets no answer, so it stops here too.
+    - name: "DANGER: confirm formatting {{ filesystem_target.device }}"
+      ansible.builtin.pause:
+        prompt: |-
+
+          ======================================== DANGER ========================================
+          About to ERASE and format this device. Everything on it will be lost.
+            device:     {{ filesystem_target.device }}
+            resolves:   {{ filesystem_real.stdout | trim }}
+            block type: {{ filesystem_lsblk.results[0].stdout | trim }}
+            size:       {{ filesystem_lsblk.results[1].stdout | trim }} bytes
+            new:        {{ filesystem_target.type }}, label {{ filesystem_target.label }}
+          Check this is the right disk and that it is backed up.
+          Type the label {{ filesystem_target.label }} and press Enter to format; anything else stops the run
+      register: filesystem_confirm
+      when: not ansible_check_mode
+
+    - name: "Require the typed label for {{ filesystem_target.device }}"
+      ansible.builtin.assert:
+        that:
+          - filesystem_confirm.user_input | default('') | trim == filesystem_target.label
+        fail_msg: >-
+          Formatting {{ filesystem_target.device }} was not confirmed (no terminal, or a different answer). Nothing was
+          changed.
+        quiet: true
+      when: not ansible_check_mode
+
     - name: "Make the {{ filesystem_target.type }} filesystem on {{ filesystem_target.device }}"
       ansible.builtin.command:
         argv: ["mkfs.{{ filesystem_target.type }}", "-q", "-L", "{{ filesystem_target.label }}",
@@ -149,6 +187,6 @@
 - name: "Report {{ filesystem_target.device }}"
   ansible.builtin.debug:
     msg: >-
-      {{ filesystem_target.device }}: {{ filesystem_found.TYPE or '(check mode: not made)' }} filesystem,
+      {{ filesystem_target.device }}: {{ filesystem_found.TYPE or '(none made)' }} filesystem,
       label {{ filesystem_found.LABEL or '-' }}, UUID {{ filesystem_found.UUID or '-' }}
       (put the UUID in storage_layout_filesystems).

@@ -2,7 +2,8 @@
 minor_changes:
   - >-
     filesystem - new role that makes ext4 or xfs filesystems on listed devices (stable by-id or /dev/md paths only).
-    An existing filesystem of the wanted type is adopted and reported with its UUID; a blank device is formatted only
-    with format_approved and only when it is unmounted, has nothing under it and matches an optional exact size;
-    anything else on a device stops the run. The role never erases or reformats anything; absent and teardown change
-    no device.
+    An existing filesystem of the wanted type is adopted and reported with its UUID. A blank device is formatted only
+    in a play that sets filesystem_format_allowed (default false: warn only), with format_approved and a typed
+    confirmation at a DANGER pause, and only when it is unmounted, has nothing under it and matches an optional exact
+    size. Anything else on a device stops the run. The role never erases or reformats; absent and teardown change no
+    device.

@@ -7,10 +7,13 @@ files reached through a by-id style folder. Formatting erases a disk, so every r
 """
 
 import os
+import pty
+import select
 import shutil
 import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -69,6 +72,34 @@ def executable(path: Path, text: str) -> None:
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
 
 
+def at_a_terminal(argv: list[str], cwd: Path, env: dict, answer: str) -> tuple[int, str]:
+    """Run argv on a pseudo-terminal and type answer once the DANGER prompt appears, like a person would."""
+    pid, fd = pty.fork()
+    if pid == 0:  # child
+        os.chdir(cwd)
+        os.execvpe(argv[0], argv, env)
+    out, typed = b"", False
+    while True:
+        ready, _, _ = select.select([fd], [], [], 120)
+        if not ready:
+            os.kill(pid, 9)
+            break
+        try:
+            chunk = os.read(fd, 65536)
+        except OSError:
+            break
+        if not chunk:
+            break
+        out += chunk
+        if not typed and b"press Enter" in out:
+            # Ansible clears typed-ahead input when the prompt opens; type after it is ready, as a person would.
+            time.sleep(1.5)
+            os.write(fd, answer.encode() + b"\r")
+            typed = True
+    _, status = os.waitpid(pid, 0)
+    return os.waitstatus_to_exitcode(status), out.decode(errors="replace").replace("\r\n", "\n")
+
+
 def disk(tmp: Path, name: str = "sdz") -> str:
     """A disk file (tmp/dev/<name>) reached through a by-id link (tmp/by-id/ata-DISK_<name>)."""
     (tmp / "dev").mkdir(exist_ok=True)
@@ -86,7 +117,7 @@ def target(device: str, **extra: object) -> dict:
 
 def run(tmp: Path, tasks_from: str, variables: dict, *, fs: dict | None = None, sigs: str = "", types: str = "",
         sizes: str = "", mounted: str = "", parts: str = "", check: bool = False,
-        facts: bool = False) -> tuple[int, str, list[str]]:
+        facts: bool = False, answer: str | None = None) -> tuple[int, str, list[str]]:
     bindir = tmp / "bin"
     bindir.mkdir(exist_ok=True)
     for name, text in (("sudo", SUDO), ("blkid", BLKID), ("wipefs", WIPEFS), ("lsblk", LSBLK),
@@ -102,7 +133,7 @@ def run(tmp: Path, tasks_from: str, variables: dict, *, fs: dict | None = None, 
     play = [{"hosts": "localhost", "gather_facts": facts,
              "tasks": [{"ansible.builtin.include_role": {"name": "filesystem", "tasks_from": tasks_from}}]}]
     (tmp / "play.yml").write_text(yaml.safe_dump(play))
-    extra = {"filesystem_device_prefixes": [str(tmp / "by-id") + "/"], **variables}
+    extra = {"filesystem_device_prefixes": [str(tmp / "by-id") + "/"], "filesystem_format_allowed": True, **variables}
     env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "ANSIBLE_ROLES_PATH": str(ROOT / "roles"),
            "ANSIBLE_BECOME_EXE": str(bindir / "sudo"), "ANSIBLE_LOCALHOST_WARNING": "False", "ANSIBLE_NOCOLOR": "1",
            "FAKE_LOG": str(log), "FAKE_FS": str(tmp / "fs"), "FAKE_SIGS": str(tmp / "sigs"),
@@ -112,7 +143,11 @@ def run(tmp: Path, tasks_from: str, variables: dict, *, fs: dict | None = None, 
             "-e", yaml.safe_dump(extra, default_flow_style=True).strip(), str(tmp / "play.yml")]
     if check:
         argv.append("--check")
-    result = subprocess.run(argv, cwd=tmp, env=env, capture_output=True, text=True, check=False)
+    if answer is not None:
+        rc, out = at_a_terminal(argv, tmp, env, answer)
+        return rc, out, log.read_text().splitlines()
+    result = subprocess.run(argv, cwd=tmp, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                            check=False)
     return result.returncode, result.stdout + result.stderr, log.read_text().splitlines()
 
 
@@ -124,6 +159,11 @@ def one(tmp: Path, device_target: dict, **kwargs: object) -> tuple[int, str, lis
     return run(tmp, "configure/01_target", {"filesystem_target": device_target}, **kwargs)
 
 
+def confirmed(tmp: Path, device_target: dict, **kwargs: object) -> tuple[int, str, list[str]]:
+    """One target, with the label typed at the DANGER pause."""
+    return one(tmp, device_target, answer=device_target["label"], **kwargs)
+
+
 def test_a_blank_disk_is_not_formatted_without_approval(tmp_path: Path) -> None:
     device = disk(tmp_path)
     rc, out, log = one(tmp_path, target(device))
@@ -132,29 +172,48 @@ def test_a_blank_disk_is_not_formatted_without_approval(tmp_path: Path) -> None:
     assert mkfs_runs(log) == []
 
 
-def test_an_approved_blank_disk_is_formatted_and_its_uuid_reported(tmp_path: Path) -> None:
+def test_an_approved_blank_disk_is_formatted_after_the_label_is_typed(tmp_path: Path) -> None:
     device = disk(tmp_path)
-    rc, out, log = one(tmp_path, target(device, format_approved=True))
+    rc, out, log = confirmed(tmp_path, target(device, format_approved=True))
     assert rc == 0, out
     assert mkfs_runs(log) == [f"mkfs.ext4 -q -L vmstore {device}"]
+    assert "DANGER" in out and "resolves:" in out and "1000204886016 bytes" in out
     assert "UUID f00dfeed-0000-4000-8000-000000000001" in out
     assert "storage_layout_filesystems" in out
 
 
+@pytest.mark.parametrize("answer", ["", "yes", "y", "VMSTORE", "vmstor"])
+def test_any_other_answer_formats_nothing(tmp_path: Path, answer: str) -> None:
+    device = disk(tmp_path)
+    rc, out, log = one(tmp_path, target(device, format_approved=True), answer=answer)
+    assert rc != 0, out
+    assert "was not confirmed" in out
+    assert mkfs_runs(log) == []
+
+
+def test_a_run_with_no_terminal_formats_nothing(tmp_path: Path) -> None:
+    device = disk(tmp_path)
+    rc, out, log = one(tmp_path, target(device, format_approved=True))
+    assert rc != 0, out
+    assert "was not confirmed" in out
+    assert mkfs_runs(log) == []
+
+
 def test_xfs_is_made_with_mkfs_xfs(tmp_path: Path) -> None:
     device = disk(tmp_path)
-    rc, out, log = one(tmp_path, target(device, type="xfs", format_approved=True))
+    rc, out, log = confirmed(tmp_path, target(device, type="xfs", format_approved=True))
     assert rc == 0, out
     assert mkfs_runs(log) == [f"mkfs.xfs -q -L vmstore {device}"]
 
 
 def test_a_second_run_adopts_the_filesystem_and_changes_nothing(tmp_path: Path) -> None:
     device = disk(tmp_path)
-    assert one(tmp_path, target(device, format_approved=True))[0] == 0
-    rc, out, log = one(tmp_path, target(device, format_approved=True))
+    assert confirmed(tmp_path, target(device, format_approved=True))[0] == 0
+    rc, out, log = one(tmp_path, target(device, format_approved=True))  # no terminal: adopting never pauses
     assert rc == 0, out
     assert mkfs_runs(log) == []
     assert "changed=0" in out
+    assert "About to ERASE" not in out
     assert "UUID f00dfeed-0000-4000-8000-000000000001" in out
 
 
@@ -205,14 +264,14 @@ def test_the_expected_size_must_match(tmp_path: Path) -> None:
     assert rc != 0, out
     assert "expected 2000398934016" in out
     assert mkfs_runs(log) == []
-    rc, out, log = one(tmp_path, target(device, format_approved=True, expected_size_bytes=1000204886016))
+    rc, out, log = confirmed(tmp_path, target(device, format_approved=True, expected_size_bytes=1000204886016))
     assert rc == 0, out
     assert len(mkfs_runs(log)) == 1
 
 
 def test_an_md_array_can_be_formatted(tmp_path: Path) -> None:
     device = disk(tmp_path, "md127")
-    rc, out, log = one(tmp_path, target(device, format_approved=True), types="md127 raid1")
+    rc, out, log = confirmed(tmp_path, target(device, format_approved=True), types="md127 raid1")
     assert rc == 0, out
     assert len(mkfs_runs(log)) == 1
 
@@ -230,6 +289,7 @@ def test_check_mode_never_formats(tmp_path: Path) -> None:
     rc, out, log = one(tmp_path, target(device, format_approved=True), check=True)
     assert rc == 0, out
     assert mkfs_runs(log) == []
+    assert "About to ERASE" not in out
 
 
 @pytest.mark.parametrize("bad", [
@@ -274,3 +334,18 @@ def test_absent_and_teardown_touch_no_device(tmp_path: Path, state: str) -> None
     # Fact gathering runs its own lsblk and blkid; the role itself reads and writes no device.
     assert [line for line in log if "--probe" in line or line.startswith(("wipefs", "mkfs."))] == []
     assert "no filesystem is erased" in out
+
+
+def test_a_play_that_does_not_allow_formatting_only_warns(tmp_path: Path) -> None:
+    device = disk(tmp_path)
+    rc, out, log = run(tmp_path, "configure/01_target",
+                       {"filesystem_target": target(device, format_approved=True), "filesystem_format_allowed": False})
+    assert rc == 0, out
+    assert "is blank. This play does not format" in out
+    assert "About to ERASE" not in out
+    assert mkfs_runs(log) == []
+
+
+def test_the_default_play_never_formats() -> None:
+    defaults = yaml.safe_load((ROOT / "roles/filesystem/defaults/main.yml").read_text())
+    assert defaults["filesystem_format_allowed"] is False

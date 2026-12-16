@@ -44,6 +44,13 @@ argument_specs:
             type: "bool"
             default: false
             description: "Allow formatting this device when it is blank. Back it up first."
+      filesystem_format_allowed:
+        type: "bool"
+        default: false
+        description: >-
+          Whether this play may format. false only adopts existing filesystems and warns about blank devices; a
+          dedicated disk setup play sets true (each target still needs format_approved and the typed DANGER
+          confirmation).
       filesystem_device_prefixes:
         type: "list"
         elements: "str"

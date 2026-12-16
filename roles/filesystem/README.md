@@ -6,7 +6,8 @@ Makes filesystems (ext4 or xfs) on listed devices. It does nothing else, so the 
 easy to check:
 
 - a filesystem of the wanted type already on the device is **adopted** and reported, never reformatted or relabelled;
-- a **blank** device is formatted only with `format_approved: true`;
+- a **blank** device is formatted only in a play that sets `filesystem_format_allowed: true`, with
+  `format_approved: true` on the target **and** a typed confirmation at a DANGER pause;
 - **anything else** on the device (another filesystem, a RAID member, LUKS, swap, a partition table or any signature
   `wipefs` sees) stops the run. The role never erases anything: clearing a reused disk is a manual
   `wipefs --all` after a backup.
@@ -21,6 +22,7 @@ role reports).
 | `filesystem_state` | `present` | `present` keeps the listed filesystems. `absent` and `teardown` change nothing on any device and leave the tools installed. |
 | `filesystem_debug` | `false` | Show the state and the listed devices. |
 | `filesystem_targets` | `[]` | Items: `device`, `type` (`ext4` or `xfs`), `label` (up to 12 letters, digits, `_` or `-`), optional `expected_size_bytes`, optional `format_approved` (`false`). |
+| `filesystem_format_allowed` | `false` | Whether this play may format. `false` only adopts and warns, so a general run (such as `site.yml`) can never erase a disk; a dedicated disk setup play sets `true`. |
 | `filesystem_device_prefixes` | `["/dev/disk/by-id/", "/dev/md/"]` | Stable paths a device must use. `/dev/sdX` is refused: it can change between boots. |
 
 After a run, `filesystem_results` holds `{device: {type, label, uuid}}` for each target.
@@ -44,10 +46,14 @@ filesystem_targets:
 3. `blkid --probe` and `wipefs --no-act` read what is on it.
 4. **The wanted type is there:** adopted. A different label gives a warning and is kept.
 5. **Something else is there:** the run stops, naming what was found. Nothing is changed.
-6. **Blank:** formatting needs `format_approved`, and then the device must be a disk, partition, md array, LVM volume
-   or crypt mapping (`lsblk TYPE`), not mounted, with nothing under it, and exactly `expected_size_bytes` when set.
-   Then `mkfs.<type> -q -L <label> <device>` runs. Check mode never formats.
-7. The type, label and UUID are reported; put the UUID in `storage_layout_filesystems`.
+6. **Blank, in a play with `filesystem_format_allowed: false`** (the default): a warning, nothing else.
+7. **Blank, in a play that allows formatting:** formatting needs `format_approved`, and then the device must be a
+   disk, partition, md array, LVM volume or crypt mapping (`lsblk TYPE`), not mounted, with nothing under it, and
+   exactly `expected_size_bytes` when set. Then the run **pauses with a DANGER notice** showing the device, what it
+   resolves to, its type and size, and the new filesystem, and waits for you to **type the label** and press Enter.
+   Any other answer stops the run; so does a run with no terminal (AWX, cron, a timer), because Ansible gets no answer
+   there. Only then does `mkfs.<type> -q -L <label> <device>` run. Check mode never formats and never pauses.
+8. The type, label and UUID are reported; put the UUID in `storage_layout_filesystems`.
 
 The tools (`e2fsprogs`, `xfsprogs`) are installed for the types listed and never removed: `fsck` for mounted
 filesystems needs them.

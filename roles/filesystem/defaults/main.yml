@@ -10,6 +10,10 @@ filesystem_debug: false
 # formatted only with format_approved: true; anything else on the device stops the run.
 filesystem_targets: []
 
+# Whether this play may format at all. false (the default) only adopts existing filesystems and warns about blank
+# devices, so a general run can never erase a disk; a dedicated disk setup play sets it to true.
+filesystem_format_allowed: false
+
 # Every device must start with one of these stable paths (never /dev/sdX, which can change between boots).
 filesystem_device_prefixes:
   - "/dev/disk/by-id/"

@@ -277,7 +277,7 @@ def test_networkless_definition_rejects_unreviewed_devices(
     ["cloud-localds", "virt-xml-validate", "xmllint", "isoinfo", "xorriso", None],
 )
 def test_definition_tools_preflight(missing: str | None) -> None:
-    tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((ROLE / "tasks/preflight/02_inputs.yml").read_text())
     task = next(
         t
         for t in tasks
@@ -310,7 +310,7 @@ def test_definition_tools_preflight(missing: str | None) -> None:
 
 
 def test_missing_definition_schema_rejected() -> None:
-    tasks = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((ROLE / "tasks/preflight/02_inputs.yml").read_text())
     task = next(
         t
         for t in tasks
@@ -558,7 +558,7 @@ def test_connected_reboot_policy_is_explicit_and_opt_in() -> None:
             )
             == argv + suffix
         )
-    validate = yaml.safe_load((ROLE / "tasks/configure/00_validate.yml").read_text())
+    validate = yaml.safe_load((ROLE / "tasks/preflight/02_inputs.yml").read_text())
     conditions = validate[0]["ansible.builtin.assert"]["that"]
     assert "libvirt_guest_stop_on_reboot is boolean" in conditions
     assert any(

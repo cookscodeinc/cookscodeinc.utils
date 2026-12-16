@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: "Validate cloud image preparation inputs"
-  ansible.builtin.include_tasks: "configure/00_validate.yml"
+- name: "Run the preflight checks"
+  ansible.builtin.include_tasks: "preflight/main.yml"
 
 - name: "Prepare and verify the selected cloud image"
   ansible.builtin.include_tasks: "state/install.yml"

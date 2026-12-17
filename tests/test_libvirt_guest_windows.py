@@ -79,7 +79,7 @@ def test_ubuntu_creation_is_unchanged_and_windows_has_its_own_path() -> None:
     assert 'libvirt_guest_os == "ubuntu"' in ubuntu["when"]
     assert 'libvirt_guest_os == "windows"' in windows["when"]
     assert "libvirt_guest_create_approved | bool" in windows["when"]
-    validate = load("tasks/configure/00_validate.yml")
+    validate = load("tasks/preflight/02_inputs.yml")
     ubuntu_only = [
         t for t in validate if t.get("when") == 'libvirt_guest_os == "ubuntu"'
     ]

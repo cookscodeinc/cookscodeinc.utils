@@ -16,8 +16,8 @@
   loop_control:
     label: "Loading variables file: {{ item }}"
 
-- name: Validate the storage layout
-  ansible.builtin.include_tasks: configure/00_validate.yml
+- name: Run the preflight checks
+  ansible.builtin.include_tasks: preflight/main.yml
 
 - name: Mount the listed bind mounts
   ansible.builtin.include_tasks: state/install.yml

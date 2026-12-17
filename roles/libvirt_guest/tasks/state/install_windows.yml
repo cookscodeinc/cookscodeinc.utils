@@ -148,3 +148,9 @@
       - "0"
   changed_when: true
   become: true
+
+# Windows Setup has to be booted from the ISO without anyone at the console (decided).
+- name: "Boot the Windows installer unattended"
+  ansible.builtin.include_tasks: "state/windows_installer_boot.yml"
+  vars:
+    libvirt_guest_windows_just_created: true

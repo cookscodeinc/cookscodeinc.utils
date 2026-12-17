@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Windows guests: inputs, host support and the installation ISOs. The Ubuntu checks of 00_validate.yml do not apply.
+# Windows guests: inputs, host support and the installation ISOs. Ubuntu checks in preflight/02_inputs.yml do not apply.
 - name: "Require bounded Windows guest inputs"
   ansible.builtin.assert:
     that:

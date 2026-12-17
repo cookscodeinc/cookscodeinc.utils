@@ -120,7 +120,7 @@ def test_guest_static_network_has_no_routes_or_dns() -> None:
     ],
 )
 def test_actual_os_alias_condition(version: str, output: str, expected: bool) -> None:
-    tasks = yaml.safe_load((GUEST / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((GUEST / "tasks/preflight/02_inputs.yml").read_text())
     task = next(
         a
         for a in tasks
@@ -166,7 +166,7 @@ def test_actual_collision_preflight(
     scenario: str, expected: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Execute the actual read-only preflight against synthetic command output."""
-    tasks = yaml.safe_load((NETWORK / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((NETWORK / "tasks/preflight/02_inputs.yml").read_text())
     source = tasks[1]["ansible.builtin.command"]["argv"][2]
     subnet = "8.8.8.0/28" if scenario == "public" else "192.0.2.0/28"
 
@@ -456,7 +456,7 @@ def test_guard_scope_identity(scope: str, bridge: str, expected: str) -> None:
     ],
 )
 def test_guest_checks_exact_guard_identity(table: str | None, expected: bool) -> None:
-    tasks = yaml.safe_load((GUEST / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((GUEST / "tasks/preflight/02_inputs.yml").read_text())
     index = next(
         i
         for i, t in enumerate(tasks)

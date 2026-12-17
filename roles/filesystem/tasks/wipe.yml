@@ -66,6 +66,8 @@
     paths: "{{ filesystem_wipe_records }}"
     patterns: "*.img.tar.gz.record.json"
   register: filesystem_wipe_record_files
+  # The backup folder is root-only (disk_image creates it 0700).
+  become: true
 
 - name: "WIPE: read the backup records"
   ansible.builtin.slurp:
@@ -75,6 +77,7 @@
     loop_var: filesystem_wipe_record_file
     label: "{{ filesystem_wipe_record_file.path }}"
   register: filesystem_wipe_records_read
+  become: true
 
 - name: "WIPE: work out what is on {{ filesystem_wipe_device }}"
   ansible.builtin.set_fact:
@@ -98,6 +101,7 @@
     get_checksum: false
   register: filesystem_wipe_image
   when: filesystem_wipe_backups | length > 0
+  become: true
 
 - name: "WIPE: check {{ filesystem_wipe_device }} before erasing"
   ansible.builtin.assert:

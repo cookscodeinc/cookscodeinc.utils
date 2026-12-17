@@ -174,7 +174,7 @@
   when: libvirt_guest_os == "ubuntu"
 
 - name: "Resolve explicit host CPU virtualization policy"
-  ansible.builtin.include_tasks: "01_cpu_policy.yml"
+  ansible.builtin.include_tasks: "configure/01_cpu_policy.yml"
 
 - name: "List existing guests without changing their state"
   ansible.builtin.command:

@@ -16,8 +16,8 @@
     loop_var: filesystem_vars_file
     label: "{{ filesystem_vars_file }}"
 
-- name: Check the filesystem settings
-  ansible.builtin.include_tasks: configure/00_validate.yml
+- name: Run the preflight checks
+  ansible.builtin.include_tasks: preflight/main.yml
 
 - name: Keep the listed filesystems
   ansible.builtin.include_tasks: state/install.yml

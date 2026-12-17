@@ -1,0 +1,13 @@
+# Roles written before tests/test_role_preflight.py (2026-12-16) that do not have tasks/preflight yet.
+# This list only shrinks: give a role its tasks/preflight (see the test's docstring) and delete its lines.
+# Never add a line.
+autobuild: no tasks/preflight
+container_engine: no tasks/preflight
+disk_image: no tasks/preflight
+downloader: no tasks/preflight
+egress_proxy: no tasks/preflight
+general: no tasks/preflight
+libvirt_ssh_transport: no tasks/preflight
+pkg_manager: no tasks/preflight
+repo_add: no tasks/preflight
+user: no tasks/preflight

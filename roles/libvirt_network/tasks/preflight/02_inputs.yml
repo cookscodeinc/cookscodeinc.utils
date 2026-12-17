@@ -119,7 +119,7 @@
     libvirt_network_addresses: "{{ libvirt_network_plan.stdout | from_json }}"
 
 - name: "Verify existing guard without changing its rules"
-  ansible.builtin.include_tasks: "01_verify_guard.yml"
+  ansible.builtin.include_tasks: "configure/01_verify_guard.yml"
   when: libvirt_network_reuse_guard_approved
 
 - name: "Display dedicated test network plan"

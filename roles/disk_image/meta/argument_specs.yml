@@ -13,6 +13,12 @@ argument_specs:
         type: "str"
         default: ""
         description: "Existing folder for the image and its record; must not be on the disk being copied."
+      disk_image_subdirectory:
+        type: "str"
+        default: "disk-images"
+        description: >-
+          Folder under the destination the images and records go into, created by the role (root, 0700). One folder
+          name; empty writes straight into the destination.
       disk_image_min_free_percent:
         type: "int"
         default: 10

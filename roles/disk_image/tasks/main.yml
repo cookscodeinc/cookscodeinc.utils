@@ -12,11 +12,14 @@
       - disk_image_destination is string
       - disk_image_destination is match('^/')
       - "'..' not in disk_image_destination.split('/')"
+      - disk_image_subdirectory is string
+      - disk_image_subdirectory is match('^([A-Za-z0-9_][A-Za-z0-9._-]*)?$')
       - disk_image_min_free_percent | int >= 0 and disk_image_min_free_percent | int < 100
       - disk_image_block_size is match('^[0-9]+[KMG]?$')
     fail_msg: >-
       Set disk_image_device to a whole disk under {{ disk_image_device_prefixes | join(' or ') }} (never /dev/sdX, never
-      a -partN link), disk_image_destination to an absolute folder, a free-space percent from 0 to 99 and a block size
+      a -partN link), disk_image_destination to an absolute folder, disk_image_subdirectory to one folder name (or
+      empty), a free-space percent from 0 to 99 and a block size
       like 4M. Nothing was changed.
     quiet: true
 
@@ -93,7 +96,9 @@
     disk_image_serial: "{{ disk_image_info.results[2].stdout | trim }}"
     disk_image_model: "{{ disk_image_info.results[3].stdout | trim }}"
     disk_image_name: "{{ disk_image_device | basename }}-{{ now(utc=true, fmt='%Y%m%dT%H%M%SZ') }}.img"
-    disk_image_dir: "{{ disk_image_destination | regex_replace('/+$', '') }}"
+    disk_image_dir: >-
+      {{ disk_image_destination | regex_replace('/+$', '') }}{{
+         ('/' ~ disk_image_subdirectory) if disk_image_subdirectory | length > 0 else '' }}
     disk_image_dest_size: "{{ (disk_image_df.stdout_lines[-1] | default('0 0')).split()[0] | int }}"
     disk_image_dest_avail: "{{ (disk_image_df.stdout_lines[-1] | default('0 0')).split()[1] | int }}"
 
@@ -135,6 +140,8 @@
   loop_control:
     loop_var: disk_image_existing_path
   register: disk_image_existing
+  # The backup folder is root-only (created 0700 by this role).
+  become: true
 
 - name: "DISK IMAGE: refuse to overwrite an existing image"
   ansible.builtin.assert:
@@ -178,6 +185,15 @@
   when: not ansible_check_mode
   become: true
   block:
+    - name: "DISK IMAGE: create the backup folder {{ disk_image_dir }}"
+      ansible.builtin.file:
+        path: "{{ disk_image_dir }}"
+        state: "directory"
+        owner: "root"
+        group: "root"
+        mode: "0700"
+      when: disk_image_subdirectory | length > 0
+
     - name: "DISK IMAGE: copy {{ disk_image_device }} to the sparse image {{ disk_image_file }}"
       ansible.builtin.command:
         argv: ["dd", "if={{ disk_image_real.stdout | trim }}", "of={{ disk_image_file }}",

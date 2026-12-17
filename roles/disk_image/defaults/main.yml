@@ -12,6 +12,11 @@ disk_image_device: ""
 # on the disk being copied. Required.
 disk_image_destination: ""
 
+# The folder under the destination the images and records go into, created by the role (root, 0700: an image holds
+# the whole disk), so backups never land at the top of the backup drive. One folder name; empty writes straight into
+# the destination.
+disk_image_subdirectory: "disk-images"
+
 # Free space (percent) the destination must still have after the copy.
 disk_image_min_free_percent: 10
 

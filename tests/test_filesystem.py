@@ -305,7 +305,7 @@ def test_bad_settings_are_refused(tmp_path: Path, bad: dict) -> None:
     device = disk(tmp_path)
     item = target(device, format_approved=True)
     item.update({k: (v.replace("BYID", str(tmp_path / "by-id")) if isinstance(v, str) else v) for k, v in bad.items()})
-    rc, out, log = run(tmp_path, "configure/00_validate", {"filesystem_targets": [item]})
+    rc, out, log = run(tmp_path, "preflight/02_inputs", {"filesystem_targets": [item]})
     assert rc != 0, out
     assert mkfs_runs(log) == []
 
@@ -313,14 +313,14 @@ def test_bad_settings_are_refused(tmp_path: Path, bad: dict) -> None:
 def test_a_device_or_label_listed_twice_is_refused(tmp_path: Path) -> None:
     a, b = disk(tmp_path, "sdy"), disk(tmp_path, "sdz")
     for targets in ([target(a), target(a, label="other")], [target(a), target(b)]):
-        rc, out, _ = run(tmp_path, "configure/00_validate", {"filesystem_targets": targets})
+        rc, out, _ = run(tmp_path, "preflight/02_inputs", {"filesystem_targets": targets})
         assert rc != 0, out
         assert "only once" in out
 
 
 def test_good_settings_pass(tmp_path: Path) -> None:
     a, b = disk(tmp_path, "sdy"), disk(tmp_path, "sdz")
-    rc, out, _ = run(tmp_path, "configure/00_validate",
+    rc, out, _ = run(tmp_path, "preflight/02_inputs",
                      {"filesystem_targets": [target(a), target(b, type="xfs", label="data_2", expected_size_bytes=5)]})
     assert rc == 0, out
 

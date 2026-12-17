@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require a known lifecycle state"
+  ansible.builtin.assert:
+    that:
+      - cloud_image_state in ['present']
+    fail_msg: "cloud_image_state must be one of: present."

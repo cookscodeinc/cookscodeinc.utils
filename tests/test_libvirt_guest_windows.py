@@ -79,7 +79,7 @@ def test_ubuntu_creation_is_unchanged_and_windows_has_its_own_path() -> None:
     assert 'libvirt_guest_os == "ubuntu"' in ubuntu["when"]
     assert 'libvirt_guest_os == "windows"' in windows["when"]
     assert "libvirt_guest_create_approved | bool" in windows["when"]
-    validate = load("tasks/configure/00_validate.yml")
+    validate = load("tasks/preflight/02_inputs.yml")
     ubuntu_only = [
         t for t in validate if t.get("when") == 'libvirt_guest_os == "ubuntu"'
     ]
@@ -183,15 +183,55 @@ def test_edition_and_key_are_settings_and_evaluation_media_take_no_key() -> None
 def test_isos_are_attached_in_place_and_copies_checked_by_sha256() -> None:
     """The installation ISOs are attached from libvirt_guest_install_isos without relabelling, never copied into the
     guest directory (decided, option B: saves a second multi-GB copy). Files that are copied (the OpenSSH
-    installer) are read back by SHA-256, because copy's checksum parameter is SHA-1 only."""
+    installer) are read back by SHA-256, because copy's checksum parameter is SHA-1 only.
+    """
     tasks = load("tasks/state/install_windows.yml")
     copies = [t for t in tasks if "ansible.builtin.copy" in t]
     assert all("checksum" not in t["ansible.builtin.copy"] for t in copies)
-    assert not any(".iso" in str(t["ansible.builtin.copy"].get("dest", "")) for t in copies)
+    assert not any(
+        ".iso" in str(t["ansible.builtin.copy"].get("dest", "")) for t in copies
+    )
     reads = [t for t in tasks if "ansible.builtin.stat" in t]
-    assert reads and all(t["ansible.builtin.stat"].get("checksum_algorithm") == "sha256" for t in reads)
-    create = next(t for t in tasks if "virt-install" in t.get("ansible.builtin.command", {}).get("argv", []))
+    assert reads and all(
+        t["ansible.builtin.stat"].get("checksum_algorithm") == "sha256" for t in reads
+    )
+    create = next(
+        t
+        for t in tasks
+        if "virt-install" in t.get("ansible.builtin.command", {}).get("argv", [])
+    )
     argv = create["ansible.builtin.command"]["argv"]
     for index in (0, 1):
-        disk = next(a for a in argv if a.startswith(f"path={{{{ libvirt_guest_install_isos[{index}] }}}}"))
+        disk = next(
+            a
+            for a in argv
+            if a.startswith(f"path={{{{ libvirt_guest_install_isos[{index}] }}}}")
+        )
         assert "readonly=on" in disk and "seclabel.relabel=no" in disk
+
+
+def test_windows_setup_boots_without_anyone_at_the_console() -> None:
+    """Owner 2026-12-17: the ISO's "Press any key to boot from CD or DVD" prompt timed out on example-vm and the
+    guest fell to "No bootable option". The role answers it itself, after creating the guest and for an existing
+    guest whose Setup never started (its disk is still nearly empty); a guest with Windows on its disk is untouched.
+    """
+    install = (ROLE / "tasks/state/install_windows.yml").read_text(encoding="utf-8")
+    assert "state/windows_installer_boot.yml" in install
+    steps = yaml.safe_load(
+        (ROLE / "tasks/state/windows_installer_boot.yml").read_text(encoding="utf-8")
+    )
+    names = [step["name"] for step in steps]
+    restart = steps[names.index("Restart a guest whose Windows Setup never started")]
+    assert restart["when"] == [
+        "libvirt_guest_windows_setup_pending | bool",
+        "not libvirt_guest_windows_just_created | default(false) | bool",
+    ]
+    keys = steps[
+        names.index("Press Enter while the Windows installer asks to boot from the ISO")
+    ]
+    assert keys["ansible.builtin.command"]["argv"][-1] == "KEY_ENTER"
+    assert keys["loop_control"]["pause"] == 1
+    assert keys["when"] == "libvirt_guest_windows_setup_pending | bool"
+    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
+    assert defaults["libvirt_guest_windows_boot_keys"] == 30
+    assert defaults["libvirt_guest_windows_unstarted_bytes"] == 256 * 1024 * 1024

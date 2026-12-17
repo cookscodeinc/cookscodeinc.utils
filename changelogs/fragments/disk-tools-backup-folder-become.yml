@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    filesystem (wipe), disk_image - the tasks that read the root-only backup folder (the wipe's record search,
+    record reads and archive check; disk_image's "no archive of that name yet" check) now run with become. Before,
+    the wipe found no records in /backups/disk-images and refused a backed-up disk.

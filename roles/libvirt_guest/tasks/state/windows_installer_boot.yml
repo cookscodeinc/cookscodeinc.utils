@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Boots Windows Setup from the installation ISO without anyone at the console (decided).
+#
+# The ISO's UEFI loader waits about five seconds for "Press any key to boot from CD or DVD" and otherwise falls
+# through to the blank disk ("BdsDxe: No bootable option"). This file answers that prompt by pressing Enter in the
+# guest once a second for libvirt_guest_windows_boot_keys seconds; unattended Setup ignores the later presses.
+#
+# Used right after virt-install (state/install_windows.yml), and on later runs for an existing guest whose Setup never
+# started: its disk holds less than libvirt_guest_windows_unstarted_bytes (an installed Windows holds many GB), so
+# the guest is reset (or started) and the prompt answered. A guest with Windows on its disk is never touched.
+
+- name: "Read how much of the Windows disk is written"
+  ansible.builtin.command:
+    argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domblkinfo", "{{ libvirt_guest_name }}",
+           "{{ libvirt_guest_disk }}"]
+  register: libvirt_guest_windows_disk_info
+  changed_when: false
+  become: true
+
+- name: "Read whether the guest is running"
+  ansible.builtin.command:
+    argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domstate", "{{ libvirt_guest_name }}"]
+  register: libvirt_guest_windows_state
+  changed_when: false
+  become: true
+
+- name: "Decide whether Windows Setup still has to be booted"
+  ansible.builtin.set_fact:
+    libvirt_guest_windows_setup_pending: >-
+      {{ (libvirt_guest_windows_disk_info.stdout
+          | regex_search('Allocation:\\s+([0-9]+)', '\\1') | first | int)
+         < libvirt_guest_windows_unstarted_bytes | int }}
+
+- name: "Restart a guest whose Windows Setup never started"
+  ansible.builtin.command:
+    argv:
+      - "virsh"
+      - "--connect"
+      - "{{ libvirt_guest_uri }}"
+      - "{{ 'reset' if libvirt_guest_windows_state.stdout | trim == 'running' else 'start' }}"
+      - "{{ libvirt_guest_name }}"
+  changed_when: true
+  become: true
+  when:
+    - libvirt_guest_windows_setup_pending | bool
+    - not libvirt_guest_windows_just_created | default(false) | bool
+
+- name: "Press Enter while the Windows installer asks to boot from the ISO"
+  ansible.builtin.command:
+    argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "send-key", "{{ libvirt_guest_name }}", "KEY_ENTER"]
+  loop: "{{ range(libvirt_guest_windows_boot_keys | int) | list }}"
+  loop_control:
+    loop_var: libvirt_guest_boot_key
+    pause: 1
+    label: "press {{ libvirt_guest_boot_key + 1 }}"
+  changed_when: false
+  failed_when: false
+  become: true
+  when: libvirt_guest_windows_setup_pending | bool

@@ -145,3 +145,12 @@ argument_specs:
         description: >-
           Windows only: the key written into the answer file (default: Microsoft's generic Windows 11 Pro installation
           key, which does not activate). Empty for evaluation media: no ProductKey is written.
+      libvirt_guest_windows_boot_keys:
+        type: "int"
+        default: 30
+        description: "Windows: seconds of Enter presses after the guest starts, answering the ISO's boot prompt."
+      libvirt_guest_windows_unstarted_bytes:
+        type: "int"
+        default: 268435456
+        description: >-
+          Windows: a guest whose disk holds less than this has not started Setup; its boot prompt is answered.

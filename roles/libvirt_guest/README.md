@@ -42,6 +42,8 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_windows_proxy` | `""` | Windows only: `http://address:port` of the egress proxy for updates. |
 | `libvirt_guest_windows_image_name` | `"Windows 11 Pro"` | Windows only: the edition installed (image name in the ISO's `install.wim`), for example `Windows 11 Enterprise Evaluation`. |
 | `libvirt_guest_windows_product_key` | Microsoft's generic Windows 11 Pro key | Windows only: the key in the answer file; it selects the edition and does not activate. Empty for evaluation media (no key written). |
+| `libvirt_guest_windows_boot_keys` | `30` | Windows only: seconds of Enter presses after the guest starts, answering the ISO's "Press any key to boot from CD or DVD" prompt so Setup boots with no one at the console (`tasks/state/windows_installer_boot.yml`). |
+| `libvirt_guest_windows_unstarted_bytes` | `268435456` | Windows only: an existing guest whose disk holds less than this (256 MiB) never started Setup; `state/windows_installer_boot.yml` resets it and answers the prompt. A guest with Windows installed is never touched. |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.

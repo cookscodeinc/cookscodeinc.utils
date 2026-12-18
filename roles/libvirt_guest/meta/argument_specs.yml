@@ -154,6 +154,18 @@ argument_specs:
         default: 268435456
         description: >-
           Windows: a guest whose disk holds less than this has not started Setup; its boot prompt is answered.
+      libvirt_guest_windows_prevent_device_encryption:
+        type: "bool"
+        default: false
+        description: >-
+          Windows: stop Windows 11 from encrypting C: with BitLocker by itself, so the host can read and repair the
+          disk.
+      libvirt_guest_windows_reinstall_approved:
+        type: "bool"
+        default: false
+        description: >-
+          Windows: let state/windows_reinstall.yml delete the guest's disk and install Windows again (with
+          libvirt_guest_expected_uuid; never while the guest answers SSH).
       libvirt_guest_windows_ssh_host:
         type: "str"
         default: ""

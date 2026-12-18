@@ -21,6 +21,7 @@ VARS = {
     "libvirt_guest_windows_proxy": "http://192.0.2.113:3128",
     "libvirt_guest_windows_image_name": "Windows 11 Pro",
     "libvirt_guest_windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T",
+    "libvirt_guest_windows_prevent_device_encryption": False,
     "libvirt_network_verified": {
         "mac": "52:54:00:00:00:72",
         "addresses": {
@@ -111,7 +112,7 @@ def test_windows_inputs_are_checked_before_anything_is_created() -> None:
 
 
 def test_virt_install_boundary() -> None:
-    tasks = load("tasks/state/install_windows.yml")
+    tasks = load("tasks/state/install_windows.yml") + load("tasks/state/windows_media.yml")
     create = next(
         t
         for t in tasks
@@ -204,7 +205,7 @@ def test_isos_are_attached_in_place_and_copies_checked_by_sha256() -> None:
     guest directory (decided, option B: saves a second multi-GB copy). Files that are copied (the OpenSSH
     installer) are read back by SHA-256, because copy's checksum parameter is SHA-1 only.
     """
-    tasks = load("tasks/state/install_windows.yml")
+    tasks = load("tasks/state/install_windows.yml") + load("tasks/state/windows_media.yml")
     copies = [t for t in tasks if "ansible.builtin.copy" in t]
     assert all("checksum" not in t["ansible.builtin.copy"] for t in copies)
     assert not any(
@@ -254,3 +255,24 @@ def test_windows_setup_boots_without_anyone_at_the_console() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text(encoding="utf-8"))
     assert defaults["libvirt_guest_windows_boot_keys"] == 30
     assert defaults["libvirt_guest_windows_unstarted_bytes"] == 256 * 1024 * 1024
+
+
+def test_device_encryption_is_prevented_only_when_asked() -> None:
+    """Windows 11 encrypted the owner's example-vm disk by itself (2026-12-17), so the host could not read or repair
+    it; the agents' test VM turns encryption off."""
+    for prevent in (False, True):
+        root = ET.fromstring(render("autounattend.xml.j2", libvirt_guest_windows_prevent_device_encryption=prevent))
+        specialize = root.find("u:settings[@pass='specialize']", NS)
+        components = {c.get("name"): c for c in specialize.findall("u:component", NS)}
+        if not prevent:
+            assert "Microsoft-Windows-SecureStartup-FilterDriver" not in components
+            assert "Microsoft-Windows-Deployment" not in components
+            continue
+        filter_driver = components["Microsoft-Windows-SecureStartup-FilterDriver"]
+        assert filter_driver.find("u:PreventDeviceEncryption", NS).text == "true"
+        command = components["Microsoft-Windows-Deployment"].find("u:RunSynchronous/u:RunSynchronousCommand", NS)
+        assert command.find("u:Order", NS).text == "1"
+        assert command.find("u:Path", NS).text == (
+            "reg.exe add HKLM\\SYSTEM\\CurrentControlSet\\Control\\BitLocker /v PreventDeviceEncryption "
+            "/t REG_DWORD /d 1 /f"
+        )

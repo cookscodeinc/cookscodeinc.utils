@@ -1,0 +1,110 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Inspect exact network and guard without choosing a lifecycle state"
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.libvirt_network
+    tasks_from: state/probe.yml
+
+- name: "Require running guest, valid guard and exact fixed SSH destination"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_lifecycle.running
+      - libvirt_network_lifecycle.present
+      - libvirt_network_lifecycle.guard
+      - libvirt_network_lifecycle.ipv6_disabled
+      - libvirt_network_lifecycle.addresses.guest == libvirt_ssh_transport_guest_address
+
+- name: "Activate the verified socket and prove enrolled guest SSH identity"
+  block:
+    - name: "Wait for the fixed SSH endpoint after the isolated guest boots"
+      ansible.builtin.wait_for:
+        host: "{{ libvirt_ssh_transport_guest_address }}"
+        port: 22
+        connect_timeout: 3
+        sleep: 2
+        timeout: 90
+      changed_when: false
+
+    - name: "Start only the original private socket without changing boot policy"
+      ansible.builtin.systemd_service:
+        name: "{{ libvirt_ssh_transport_name }}.socket"
+        state: started
+      become: true
+
+    - name: "Recheck original units and actual private socket"
+      ansible.builtin.include_tasks: "preflight.yml"
+
+    - name: "Require actual socket to exist with verified ownership"
+      ansible.builtin.assert:
+        that:
+          - libvirt_ssh_transport_socket_record.stat.issock | default(false)
+
+    - name: "Verify the enrolled SSH route without exposing credentials"
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/runuser
+          - -u
+          - "{{ libvirt_ssh_transport_controller_user }}"
+          - --
+          - /usr/bin/ssh
+          - -F
+          - /dev/null
+          - -i
+          - "{{ libvirt_ssh_transport_enrolled_identity_file }}"
+          - -o
+          - IdentitiesOnly=yes
+          - -o
+          - IdentityAgent=none
+          - -o
+          - StrictHostKeyChecking=yes
+          - -o
+          - "UserKnownHostsFile={{ libvirt_ssh_transport_enrolled_known_hosts }}"
+          - -o
+          - GlobalKnownHostsFile=/dev/null
+          - -o
+          - HostKeyAlgorithms=ssh-ed25519
+          - -o
+          - ForwardAgent=no
+          - -o
+          - ClearAllForwardings=yes
+          - -o
+          - BatchMode=yes
+          - -o
+          - ConnectTimeout=10
+          - -o
+          - "ProxyCommand=/usr/bin/nc -U {{ libvirt_ssh_transport_socket_path }}"
+          - -p
+          - "22"
+          - "{{ libvirt_ssh_transport_enrolled_guest_user }}@{{ libvirt_ssh_transport_guest_address }}"
+          - "sudo -n /usr/bin/cat /sys/class/dmi/id/product_uuid"
+      changed_when: false
+      become: true
+      no_log: true
+      register: libvirt_ssh_transport_guest_proof
+      failed_when: >-
+        libvirt_ssh_transport_guest_proof.rc != 0 or
+        libvirt_ssh_transport_guest_proof.stdout | lower | trim != libvirt_ssh_transport_expected_guest_uuid
+
+    - name: "Recheck network identity and exact guard after SSH"
+      ansible.builtin.include_role:
+        name: cookscodeinc.utils.libvirt_network
+        tasks_from: state/probe.yml
+
+    - name: "Require retained containment after enrolled connection"
+      ansible.builtin.assert:
+        that:
+          - libvirt_network_lifecycle.running
+          - libvirt_network_lifecycle.present
+          - libvirt_network_lifecycle.guard
+          - libvirt_network_lifecycle.ipv6_disabled
+  rescue:
+    - name: "Verify the original unit identities before failure containment"
+      ansible.builtin.include_tasks: "preflight.yml"
+
+    - name: "Disable only the exact attempted transport if acceptance fails"
+      ansible.builtin.include_tasks: "stop.yml"
+
+    - name: "Report recover failure with transport stopped and protection retained"
+      ansible.builtin.fail:
+        msg: "Restricted transport acceptance failed; transport stopped. Existing guest, storage and firewall retained."

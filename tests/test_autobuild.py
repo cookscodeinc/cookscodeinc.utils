@@ -17,7 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize("engine", ["make", "cmake", "meson-ninja"])
 def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> None:
-    """Compile and install two refs without sudo, package management, or networking."""
+    """Compile and install two refs without sudo, package management, or networking.
+
+    The Make recipe reads FIXTURE_TEXT, so the build environment option is exercised too.
+    """
     tools = {"make": ["make"], "cmake": ["cmake"], "meson-ninja": ["meson", "ninja"]}
     missing = [tool for tool in tools[engine] if shutil.which(tool) is None]
     if missing:
@@ -28,7 +31,7 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
     recipes = {
         "make": (
             "Makefile",
-            'all:\n\tprintf "fixture build\\n" > built.txt\n'
+            'all:\n\tprintf "$${FIXTURE_TEXT}\\n" > built.txt\n'
             'install:\n\tmkdir -p "$(PREFIX)/bin"\n'
             '\tcp built.txt "$(PREFIX)/bin/fixture"\n',
         ),
@@ -102,6 +105,8 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
                             "enable": True,
                             "script": engine,
                             "install": True,
+                            "jobs": 2,
+                            "env": {"FIXTURE_TEXT": "fixture build"},
                         },
                     },
                 },
@@ -118,6 +123,25 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
                             "ref": versions[-1],
                         },
                         "build": {"enabled": False},
+                    },
+                },
+                {
+                    # Without explicit roots the locations derive from the build account's home at run
+                    # time; argument validation must not need that lookup (it renders defaults first).
+                    "name": "Derive the checkout root from build_paths",
+                    "ansible.builtin.include_role": {"name": role},
+                    "vars": {
+                        "autobuild_source_root": "",
+                        "autobuild_package_root": "",
+                        "build_paths": {
+                            "home": str(tmp_path / "derived"),
+                            "pkg_store": str(tmp_path / "derived-packages"),
+                        },
+                        "autobuild_git_repo": {
+                            "name": "derived",
+                            "url": str(upstream),
+                            "ref": versions[0],
+                        },
                     },
                 },
             ],
@@ -164,4 +188,58 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
         )
         assert target.read_text(encoding="utf-8") == "fixture build\n"
     assert (tmp_path / "checkouts" / "clone-only" / filename).is_file()
+    assert (tmp_path / "derived" / "derived" / filename).is_file()
     assert len(list((tmp_path / "checkouts").glob("fixture-*"))) == 2
+
+    # Removal: first the installs only, then (teardown) the checkouts too. The clone-only checkout of the same
+    # upstream and the build of another repository name are left alone.
+    def remove(sources: bool) -> None:
+        plays = [
+            {
+                **playbook[0],
+                "name": "Remove the fixture build",
+                "tasks": [
+                    {
+                        "name": "Remove every installed version",
+                        "ansible.builtin.include_role": {
+                            "name": role,
+                            "tasks_from": "uninstall.yml",
+                        },
+                        "vars": {
+                            "autobuild_git_repo": {
+                                "name": "fixture",
+                                "url": str(upstream),
+                            },
+                            "autobuild_build": {"enable": True, "script": engine},
+                            "autobuild_remove_sources": sources,
+                        },
+                    }
+                ],
+            }
+        ]
+        removal = tmp_path / f"remove-{sources}.yml"
+        removal.write_text(yaml.safe_dump(plays), encoding="utf-8")
+        run = subprocess.run(
+            [
+                str(Path(sys.executable).parent / "ansible-playbook"),
+                "-i",
+                "localhost,",
+                str(removal),
+            ],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        assert run.returncode == 0, run.stdout + run.stderr
+
+    remove(sources=False)
+    assert not (tmp_path / "installs" / "fixture").exists()
+    assert len(list((tmp_path / "checkouts").glob("fixture-*"))) == 2
+    remove(sources=True)
+    assert not list((tmp_path / "checkouts").glob("fixture-*"))
+    assert (tmp_path / "checkouts" / "clone-only" / filename).is_file()
+    assert (tmp_path / "derived" / "derived" / filename).is_file()
+    remove(sources=True)  # nothing left to remove: still succeeds

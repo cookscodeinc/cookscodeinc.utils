@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+minor_changes:
+  - >-
+    pkg_manager - Add pkg_manager_install_recommends: false leaves out apt Recommends and dnf weak
+    dependencies, true installs them; unset (the default) keeps the package manager's own setting, so
+    existing callers are unchanged.

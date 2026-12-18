@@ -20,6 +20,7 @@ The following variables are defined in `meta/argument_specs.yml` and can be pass
 | `pkg_manager_state` | str | No | `present` | `present`, `absent`, `latest` | Target state of the packages. |
 | `pkg_manager_remove_level` | str | No | `standard` | `standard`, `purge`, `autoremove`, `complete` | Cleanup strategy used *only* when `pkg_manager_state` is set to `absent`. |
 | `pkg_manager_update_cache` | bool | No | `true` | `true`, `false` | Whether to update repository metadata before executing standard package operations. |
+| `pkg_manager_install_recommends` | bool | No | `null` | `true`, `false` | Install recommended (`apt` Recommends) or weak (`dnf` Recommends/Supplements) dependencies. Unset keeps the package manager's own setting (apt: `APT::Install-Recommends`, usually on; dnf: on). `pacman` and the generic fallback ignore it. |
 | `pkg_manager_verbose` | bool | No | `false` | `true`, `false` | Toggle verbose operations and customized logging flags. |
 
 ### Understanding Removal Levels (`pkg_manager_state: absent`)
@@ -56,6 +57,17 @@ You can call this role directly from a playbook or as an embedded inclusion laye
     pkg_manager_update_cache: false
 ```
 
+### Leave Recommended Packages Out
+
+```yaml
+- name: Install KiCad without the libraries and 3D models it recommends
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.pkg_manager
+  vars:
+    pkg_manager_pkgs: ["kicad"]
+    pkg_manager_install_recommends: false
+```
+
 ### Advanced System/Package Cleanup
 
 ```yaml
@@ -83,9 +95,30 @@ You can call this role directly from a playbook or as an embedded inclusion laye
     pkg_manager_state: "latest"
 ```
 
+## Supported Systems
+
+| OS family | Module | Notes |
+| :--- | :--- | :--- |
+| Debian, Ubuntu | `ansible.builtin.apt` | `pkg_manager_install_recommends` maps to `install_recommends`. |
+| Red Hat (EL 8/9, Fedora) | `ansible.builtin.dnf` | `pkg_manager_install_recommends` maps to `install_weak_deps`. |
+| Arch Linux | `community.general.pacman` | Removal levels map to `-Rn` / `-Rs` / `-Rns`; `pkg_manager_install_recommends` is ignored. |
+| Anything else | `ansible.builtin.package` | Standard install and removal only; `pkg_manager_install_recommends` is ignored. |
+
+`meta/main.yml` lists EL 8/9, Debian and Ubuntu for Galaxy; the Arch Linux and generic paths are in the role's tasks.
+
 ## Requirements
 
+* **ansible-core** 2.10 or newer (`meta/main.yml`).
 * **community.general** collection (required for **pacman** module support on Arch Linux targets).
+* Privilege escalation on the target: every package task runs with `become: true`.
+
+## Testing
+
+* `molecule/default` checks the role's files and task references offline, without installing anything.
+* `molecule/runtime` applies the role on a disposable test target (`MOLECULE_TEST_INVENTORY`).
+* `tests/test_pkg_manager_recommends.py` checks `pkg_manager_install_recommends`: unset is omitted, `true` and
+  `false` reach apt `install_recommends` and dnf `install_weak_deps`, and pacman and the generic fallback do not
+  take it.
 
 ## Author Information
 

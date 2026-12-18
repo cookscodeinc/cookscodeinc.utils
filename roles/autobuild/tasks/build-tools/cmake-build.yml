@@ -4,6 +4,7 @@
 - name: Build with CMake as the selected account
   become: "{{ autobuild_become_builder }}"
   become_user: "{{ autobuild_build_user }}"
+  environment: "{{ autobuild_build_env }}"
   block:
     - name: Configure CMake
       ansible.builtin.command:
@@ -15,5 +16,7 @@
 
     - name: Compile CMake project
       ansible.builtin.command:
-        argv: ["cmake", "--build", "{{ autobuild_build_dir }}"]
+        argv: >-
+          {{ ['cmake', '--build', autobuild_build_dir]
+             + (['--parallel', autobuild_build_jobs | string] if autobuild_build_jobs | int > 0 else []) }}
       changed_when: true

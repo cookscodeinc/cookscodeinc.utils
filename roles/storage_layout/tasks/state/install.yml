@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Install the storage layout tools
+  ansible.builtin.package:
+    name: "{{ storage_layout_pkg_names }}"
+    state: present
+  become: true
+  when: storage_layout_pkg_names | length > 0
+
+- name: Mount each backing filesystem by UUID
+  ansible.builtin.include_tasks: configure/00_filesystem.yml
+  loop: "{{ storage_layout_filesystems }}"
+  loop_control:
+    loop_var: storage_layout_filesystem
+    label: "{{ storage_layout_filesystem.path }}"
+
+- name: Apply each bind mount
+  ansible.builtin.include_tasks: configure/01_mount.yml
+  loop: "{{ storage_layout_mounts }}"
+  loop_control:
+    loop_var: storage_layout_mount
+    label: "{{ storage_layout_mount.path }} <- {{ storage_layout_mount.source }}"

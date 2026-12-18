@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preflight: tasks/main.yml includes this before any state, so nothing is changed when the inputs are
+# wrong. Steps are numbered; a step that only matters for some states carries its own when.
+
+# ── PHASE 1: lifecycle state ────────────────────────────────────────────
+- name: "Check the lifecycle state"
+  ansible.builtin.include_tasks: "01_state.yml"
+
+# ── PHASE 2: role inputs ────────────────────────────────────────────────
+- name: "Validate dedicated network inputs and host collisions"
+  ansible.builtin.include_tasks: "02_inputs.yml"
+  when: libvirt_network_state == "present"

@@ -64,9 +64,9 @@ argument_specs:
         description: "For ordinary connected creation, stop on guest reboot instead of restarting."
       libvirt_guest_state:
         type: "str"
-        choices: ["present", "inspect", "teardown", "boot"]
+        choices: ["present", "inspect", "teardown", "boot", "started", "stopped", "restarted"]
         default: "present"
-        description: "Create, inspect, retire or boot-test a stopped disposable guest."
+        description: "Create, inspect, retire, boot-test or manage the connected fixture."
       libvirt_guest_expected_uuid:
         type: "str"
         default: ""
@@ -99,3 +99,58 @@ argument_specs:
         type: "bool"
         default: false
         description: "Explicitly authorize preparation or observation of the fixed worker fixture."
+
+      libvirt_guest_connected_lifecycle_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval for an existing connected guest transition."
+      libvirt_guest_connected_transport_unit:
+        type: "str"
+        default: ""
+        description: "Existing restricted transport unit basename, without socket or service suffix."
+      libvirt_guest_os:
+        type: "str"
+        choices: ["ubuntu", "windows"]
+        default: "ubuntu"
+        description: "ubuntu: cloud image + cloud-init; windows: installed from ISOs with an unattended answer file."
+      libvirt_guest_install_isos:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Windows only: the Windows ISO, then the VirtIO driver ISO."
+      libvirt_guest_windows_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Windows only: local Administrator password (Vault, at least 12 characters)."
+      libvirt_guest_windows_openssh_msi:
+        type: "str"
+        default: ""
+        description: "Windows only: the official Win32-OpenSSH MSI on the host, installed at first logon."
+      libvirt_guest_windows_openssh_msi_sha256:
+        type: "str"
+        default: ""
+        description: "Windows only: pinned SHA-256 of that MSI; a different file is refused."
+      libvirt_guest_windows_proxy:
+        type: "str"
+        default: ""
+        description: "Windows only: http://address:port of the egress proxy for updates; empty for none."
+      libvirt_guest_windows_image_name:
+        type: "str"
+        default: "Windows 11 Pro"
+        description: "Windows only: the edition installed, as named in the ISO's install.wim."
+      libvirt_guest_windows_product_key:
+        type: "str"
+        default: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+        description: >-
+          Windows only: the key written into the answer file (default: Microsoft's generic Windows 11 Pro installation
+          key, which does not activate). Empty for evaluation media: no ProductKey is written.
+      libvirt_guest_windows_boot_keys:
+        type: "int"
+        default: 30
+        description: "Windows: seconds of Enter presses after the guest starts, answering the ISO's boot prompt."
+      libvirt_guest_windows_unstarted_bytes:
+        type: "int"
+        default: 268435456
+        description: >-
+          Windows: a guest whose disk holds less than this has not started Setup; its boot prompt is answered.

@@ -8,6 +8,7 @@
     update_cache: "{{ pkg_manager_update_cache }}"
     purge: "{{ pkg_manager_purge }}"
     autoremove: "{{ pkg_manager_autoremove }}"
+    install_recommends: "{{ pkg_manager_install_recommends if pkg_manager_install_recommends is not none else omit }}"
   become: true
   when: (pkg_manager_pkgs | reject('match', pkg_manager_file_regex) | list | length) > 0
 

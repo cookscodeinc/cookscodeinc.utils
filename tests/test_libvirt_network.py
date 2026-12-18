@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Check the temporary network and guest interface contract."""
 
+import ipaddress
 import json
+import re
+import runpy
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -17,6 +20,13 @@ NETWORK = ROLES / "libvirt_network"
 GUEST = ROLES / "libvirt_guest"
 
 
+def ansible_like(env: Environment) -> Environment:
+    """Add the Ansible test and filter the guard comparison uses."""
+    env.tests["search"] = lambda value, pattern: re.search(pattern, value) is not None
+    env.filters["regex_escape"] = re.escape
+    return env
+
+
 def test_network_creation_is_opt_in() -> None:
     defaults = yaml.safe_load((NETWORK / "defaults/main.yml").read_text())
     assert defaults["libvirt_network_create_approved"] is False
@@ -26,6 +36,7 @@ def test_network_creation_is_opt_in() -> None:
     assert main[1]["when"] == [
         "libvirt_network_create_approved | bool",
         "not ansible_check_mode",
+        'libvirt_network_state == "present"',
     ]
 
 
@@ -109,7 +120,7 @@ def test_guest_static_network_has_no_routes_or_dns() -> None:
     ],
 )
 def test_actual_os_alias_condition(version: str, output: str, expected: bool) -> None:
-    tasks = yaml.safe_load((GUEST / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((GUEST / "tasks/preflight/02_inputs.yml").read_text())
     task = next(
         a
         for a in tasks
@@ -155,7 +166,7 @@ def test_actual_collision_preflight(
     scenario: str, expected: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Execute the actual read-only preflight against synthetic command output."""
-    tasks = yaml.safe_load((NETWORK / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((NETWORK / "tasks/preflight/02_inputs.yml").read_text())
     source = tasks[1]["ansible.builtin.command"]["argv"][2]
     subnet = "8.8.8.0/28" if scenario == "public" else "192.0.2.0/28"
 
@@ -395,6 +406,7 @@ def test_actual_guard_listing_comparison(change: str) -> None:
         (NETWORK / "tasks/configure/01_verify_guard.yml").read_text()
     )[1]
     expr = task["ansible.builtin.assert"]["that"][0]
+    ansible_like(env)
     assert env.compile_expression(expr)(
         libvirt_network_existing_guard={"stdout_lines": actual.splitlines()},
         lookup=lambda *_: expected,
@@ -444,7 +456,7 @@ def test_guard_scope_identity(scope: str, bridge: str, expected: str) -> None:
     ],
 )
 def test_guest_checks_exact_guard_identity(table: str | None, expected: bool) -> None:
-    tasks = yaml.safe_load((GUEST / "tasks/configure/00_validate.yml").read_text())
+    tasks = yaml.safe_load((GUEST / "tasks/preflight/02_inputs.yml").read_text())
     index = next(
         i
         for i, t in enumerate(tasks)
@@ -486,3 +498,125 @@ def test_scoped_guard_verified_before_evidence() -> None:
     assert tasks[evidence]["ansible.builtin.set_fact"]["libvirt_network_verified"][
         "guard_table"
     ] == ("{{ libvirt_network_guard_table }}")
+
+
+GUARD_VALUES = {
+    "libvirt_network_guard_table": "cookscodeinc_agent_guard_virbr_forgejoci",
+    "libvirt_network_bridge": "virbr-forgejoci",
+    "libvirt_network_addresses": {"guest": "192.0.2.66", "host": "192.0.2.65"},
+}
+RELAY = (
+    'iifname "virbr-forgejoci" ip saddr 192.0.2.66 ip daddr 192.0.2.65 '
+    'tcp dport 13300 ct state { established, new } ct direction original accept '
+    'comment "forgejo-ci-relay-request"'
+)
+
+
+@pytest.mark.parametrize(
+    ("extras", "approved", "expected"),
+    [
+        ([], [], True),
+        ([RELAY], ["forgejo-ci-relay-request"], True),
+        ([RELAY], [], False),
+        ([RELAY.replace("accept", "drop")], ["other-tag"], False),
+    ],
+)
+def test_guard_comparison_allows_only_approved_tagged_rules(
+    extras: list[str], approved: list[str], expected: bool
+) -> None:
+    env = ansible_like(Environment(undefined=StrictUndefined, autoescape=False))
+    base = env.from_string((NETWORK / "templates/guard-list.nft.j2").read_text()).render(
+        GUARD_VALUES
+    )
+    lines = base.splitlines()
+    actual = lines[:3] + extras + lines[3:]
+    task = yaml.safe_load((NETWORK / "tasks/configure/01_verify_guard.yml").read_text())[1]
+    expr = task["ansible.builtin.assert"]["that"][0]
+    result = env.compile_expression(expr)(
+        libvirt_network_existing_guard={"stdout_lines": actual},
+        libvirt_network_guard_extra_comments=approved,
+        lookup=lambda *_: base,
+    )
+    assert result is expected
+
+
+PROBE = runpy.run_path(str(NETWORK / "files/lifecycle_probe.py"))
+
+
+def fake_virsh(monkeypatch: pytest.MonkeyPatch, lists: dict[tuple[str, ...], str]) -> None:
+    def virsh(*args: str) -> str:
+        if args[0] == "net-dumpxml":
+            return (
+                "<network><name>agent-ci</name><uuid>u</uuid>"
+                '<bridge name="virbr-ci" stp="off" delay="0"/><dns enable="no"/>'
+                '<ip address="192.0.2.65" prefix="28"/></network>'
+            )
+        return lists.get(args, "")
+
+    monkeypatch.setitem(PROBE["verify_network_inventory"].__globals__, "virsh", virsh)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        # active, persistent, mode, expected (present, defined) or None for refusal
+        ("agent-ci", "", "transient", (True, False)),
+        ("agent-ci", "agent-ci", "transient", None),
+        ("agent-ci", "agent-ci", "persistent", (True, True)),
+        ("", "agent-ci", "persistent", (False, True)),
+        ("agent-ci", "", "persistent", (True, False)),
+    ],
+)
+def test_probe_network_modes(
+    monkeypatch: pytest.MonkeyPatch, case: tuple[str, str, str, tuple[bool, bool] | None]
+) -> None:
+    active, persistent, mode, expected = case
+    names = "\n".join(sorted({active, persistent} - {""}))
+    fake_virsh(
+        monkeypatch,
+        {
+            ("net-list", "--name"): active,
+            ("net-list", "--all", "--name"): names,
+            ("net-list", "--all", "--persistent", "--name"): persistent,
+        },
+    )
+    arguments = (
+        ("agent-ci", "virbr-ci", "u"),
+        ipaddress.IPv4Network("192.0.2.64/28"),
+        "192.0.2.65",
+        mode,
+    )
+    if expected is None:
+        with pytest.raises(ValueError):
+            PROBE["verify_network_inventory"](*arguments)
+    else:
+        assert PROBE["verify_network_inventory"](*arguments) == expected
+
+
+def test_persistence_files_keep_guard_first() -> None:
+    env = Environment(undefined=StrictUndefined, autoescape=False)
+    values = {"libvirt_network_guard_dir": "/etc/cookscodeinc-agent-guards"}
+    loader = env.from_string((NETWORK / "templates/guard-loader.service.j2").read_text()).render(values)
+    order = env.from_string((NETWORK / "templates/libvirt-guard-order.conf.j2").read_text()).render(values)
+    hook = env.from_string((NETWORK / "templates/network-hook.py.j2").read_text()).render(values)
+    assert "Before=libvirtd.service" in loader and "WantedBy=sysinit.target" in loader
+    assert "After=cookscodeinc-agent-guards.service" in order
+    assert '("start", "begin")' in hook and "refusing to start" in hook
+    assert "disable_ipv6=1" in hook
+    compile(hook, "hook", "exec")
+    persist = yaml.safe_load((NETWORK / "tasks/state/persist.yml").read_text())
+    names = [task["name"] for task in persist]
+    assert names.index("Save the exact live guard as an atomic replace-on-load file") < names.index(
+        "Autostart the network with libvirt"
+    )
+    assert any("libvirt_network_guest_autostart" in str(task.get("when", "")) for task in persist)
+
+
+def test_every_lifecycle_state_passes_argument_validation() -> None:
+    """Each state lifecycle.yml handles must be an allowed argument choice."""
+    spec = yaml.safe_load((NETWORK / "meta/argument_specs.yml").read_text())
+    choices = set(spec["argument_specs"]["main"]["options"]["libvirt_network_state"]["choices"])
+    lifecycle = (NETWORK / "tasks/state/lifecycle.yml").read_text()
+    handled = set(re.findall(r'"(\w+)": "\w+"', lifecycle.split("_approved")[0]))
+    assert {"started", "stopped", "recover", "teardown", "persist"} <= handled
+    assert handled | {"present", "inspect"} <= choices

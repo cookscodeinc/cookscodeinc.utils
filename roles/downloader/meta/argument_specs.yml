@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Download one pinned file (ISO or MSI)."
+    options:
+      downloader_state:
+        type: "str"
+        description: "Role lifecycle state."
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+      downloader_debug:
+        type: "bool"
+        description: "Display non-sensitive role settings."
+        default: false
+      downloader_url:
+        type: "str"
+        description: "HTTPS URL of the file; required for download."
+        default: ""
+      downloader_sha256:
+        type: "str"
+        description: "Trusted SHA-256 digest (64 hexadecimal characters)."
+        default: ""
+      downloader_directory:
+        type: "path"
+        description: "Destination directory on the managed host."
+        default: "/var/cache/downloader"
+      downloader_filename:
+        type: "str"
+        description: "Filename ending in .iso or .msi, without directory components."
+        default: ""
+      downloader_url_username:
+        type: "str"
+        description: "Optional login name for a private mirror; set together with downloader_url_password_file."
+        default: ""
+      downloader_url_password_file:
+        type: "str"
+        description: "Absolute path, on the target host, of a root-only file holding that login's password."
+        default: ""

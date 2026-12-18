@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    disk_image - backups go into a folder under the destination, disk_image_subdirectory (default disk-images),
+    created by the role (root, 0700), so they never land at the top of the backup drive.

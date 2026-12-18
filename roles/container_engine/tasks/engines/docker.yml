@@ -23,3 +23,9 @@
     recreate: "always"
     timeout: 300
   when: container_engine_desired_state | default('present') == 'present'
+
+- name: Remove the builds this deployment replaced
+  ansible.builtin.include_tasks: "docker_superseded.yml"
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - not ansible_check_mode

@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    libvirt_guest - the Windows Setup boot check failed on every real run ("regex_search ... 'NoneType' object has no
+    attribute 'group'"): inside a folded block the pattern kept doubled backslashes and never matched ``virsh
+    domblkinfo``. It now reads ``Allocation:`` with ``regex_findall`` and stops with a clear message, touching nothing,
+    when the size can't be read. New tests run the file through ansible-playbook with real ``virsh`` output.

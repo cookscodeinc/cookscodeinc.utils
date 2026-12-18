@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+egress_proxy_os_pkg_names:
+  - squid
+egress_proxy_os_service: "squid"
+egress_proxy_os_user: "squid"
+egress_proxy_os_config: "/etc/squid/squid.conf"
+egress_proxy_os_cache_dir: "/var/spool/squid"

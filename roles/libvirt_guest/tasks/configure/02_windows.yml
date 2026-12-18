@@ -1,0 +1,109 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Windows guests: inputs, host support and the installation ISOs. Ubuntu checks in preflight/02_inputs.yml do not apply.
+- name: "Require bounded Windows guest inputs"
+  ansible.builtin.assert:
+    that:
+      - not libvirt_guest_define_only | bool
+      - not libvirt_guest_nested_virtualization | bool
+      - libvirt_guest_worker_probe_nonce == ""
+      - libvirt_guest_network | length > 0
+      - libvirt_guest_name | length <= 15
+      - libvirt_guest_memory_mib | int >= 4096
+      - libvirt_guest_disk_gib | int >= 64
+      - libvirt_guest_install_isos | length == 2
+      - libvirt_guest_windows_admin_password | length >= 12
+      - libvirt_guest_windows_openssh_msi is match("^/var/lib/(libvirt/images|quickemu)/[a-zA-Z0-9_./-]+[.]msi$")
+      - "'..' not in libvirt_guest_windows_openssh_msi.split('/')"
+      - libvirt_guest_windows_openssh_msi_sha256 is match("^[0-9a-f]{64}$")
+      - libvirt_guest_windows_proxy == "" or libvirt_guest_windows_proxy is match("^http://[0-9.]+:[0-9]{1,5}$")
+      - libvirt_guest_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
+      - libvirt_guest_windows_image_name is match("^Windows [A-Za-z0-9 ]{1,60}$")
+      - >-
+        libvirt_guest_windows_product_key == "" or
+        libvirt_guest_windows_product_key is match("^([A-Z0-9]{5}-){4}[A-Z0-9]{5}$")
+    fail_msg: >-
+      Windows guests need a dedicated network, a name of at most 15 characters (the Windows computer name), at least
+      4096 MiB and 64 GiB, the Windows ISO and the VirtIO ISO in libvirt_guest_install_isos, and an Administrator
+      password of at least 12 characters, the OpenSSH MSI (under /var/lib/libvirt/images or /var/lib/quickemu) with
+      its SHA-256, an ed25519 SSH key, a proxy of the form http://address:port or none, an edition name starting
+      with "Windows " and an installation key of five groups of five (or none); they cannot be define-only, nested or
+      worker probes.
+  no_log: true
+
+- name: "Require reviewed ISO paths"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_iso is match("^/var/lib/(libvirt/images|quickemu)/[a-zA-Z0-9_./-]+[.]iso$")
+      - "'.' not in libvirt_guest_iso.split('/')"
+      - "'..' not in libvirt_guest_iso.split('/')"
+    fail_msg: "Installation ISOs must be .iso files under /var/lib/libvirt/images or /var/lib/quickemu."
+  loop: "{{ libvirt_guest_install_isos }}"
+  loop_control:
+    loop_var: libvirt_guest_iso
+
+- name: "Inspect the installation ISOs without following symlinks"
+  ansible.builtin.stat:
+    path: "{{ libvirt_guest_iso }}"
+    follow: false
+    get_checksum: true
+    checksum_algorithm: "sha256"
+  register: libvirt_guest_iso_files
+  loop: "{{ libvirt_guest_install_isos }}"
+  loop_control:
+    loop_var: libvirt_guest_iso
+  become: true
+
+- name: "Require root-owned regular installation ISOs"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_iso_file.stat.isreg | default(false)
+      - not libvirt_guest_iso_file.stat.islnk | default(true)
+      - libvirt_guest_iso_file.stat.uid == 0
+      - libvirt_guest_iso_file.stat.mode is match("^0[0-7][0145][0145]$")
+    fail_msg: "{{ libvirt_guest_iso_file.libvirt_guest_iso }} is missing, a link, not root's or writable by others."
+  loop: "{{ libvirt_guest_iso_files.results }}"
+  loop_control:
+    loop_var: libvirt_guest_iso_file
+    label: "{{ libvirt_guest_iso_file.libvirt_guest_iso }}"
+
+- name: "Check UEFI Secure Boot firmware and the software TPM on the host"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - |
+        import pathlib
+        import shutil
+        import sys
+        if shutil.which("swtpm") is None:
+            sys.exit("Missing swtpm (software TPM); install the libvirt package role first")
+        if not pathlib.Path("/usr/share/OVMF/OVMF_CODE_4M.secboot.fd").is_file():
+            sys.exit("Missing OVMF Secure Boot firmware; install the libvirt package role first")
+  changed_when: false
+  check_mode: false
+
+- name: "Require Windows 11 in the operating system list"
+  ansible.builtin.assert:
+    that:
+      - "'win11' in libvirt_guest_osinfo.stdout.replace(',', ' ').split()"
+    fail_msg: "virt-install does not know win11; update osinfo-db."
+
+- name: "Inspect the OpenSSH installer and verify its digest"
+  ansible.builtin.stat:
+    path: "{{ libvirt_guest_windows_openssh_msi }}"
+    follow: false
+    get_checksum: true
+    checksum_algorithm: "sha256"
+  register: libvirt_guest_openssh_msi_file
+  become: true
+
+- name: "Require the pinned, root-owned OpenSSH installer"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_openssh_msi_file.stat.isreg | default(false)
+      - not libvirt_guest_openssh_msi_file.stat.islnk | default(true)
+      - libvirt_guest_openssh_msi_file.stat.uid == 0
+      - libvirt_guest_openssh_msi_file.stat.checksum == libvirt_guest_windows_openssh_msi_sha256
+    fail_msg: "The OpenSSH installer is missing, a link, not root's or differs from its pinned SHA-256."

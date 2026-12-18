@@ -11,7 +11,9 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `libvirt_guest_state` | `"present"` | Present, inspect, teardown or boot. |
+| `libvirt_guest_state` | `"present"` | Present, inspect, teardown or boot, started, stopped, restarted. |
+| `libvirt_guest_connected_lifecycle_approved` | bool | Explicit scope for connected start, stop or restart under the approved host transaction. | `false` |
+| `libvirt_guest_connected_transport_unit` | str | Existing restricted unit basename for socket and service shutdown checks. | `""` |
 | `libvirt_guest_expected_uuid` | `""` | Reviewed guest UUID for inspect, teardown or boot. |
 | `libvirt_guest_expected_host_uuid` | `""` | Reviewed isolated lab product UUID. |
 | `libvirt_guest_teardown_approved` | `false` | Explicitly authorize scoped retirement. |
@@ -32,6 +34,16 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_ubuntu_version` | `"24.04"` | Ubuntu LTS variant matching the verified image. |
 | `libvirt_guest_stop_on_reboot` | `false` | Stop an ordinary connected guest on reboot; no automatic restart. |
 | `libvirt_guest_nested_virtualization` | `false` | Trusted nested hypervisor lab only. |
+| `libvirt_guest_os` | `"ubuntu"` | `ubuntu` (cloud image + cloud-init) or `windows` (installed from ISOs). |
+| `libvirt_guest_install_isos` | `[]` | Windows only: the Windows ISO, then the VirtIO driver ISO. Attached in place, read-only and without relabelling (no copy in the guest directory), so keep them while the guest exists. |
+| `libvirt_guest_windows_admin_password` | `""` | Windows only: local Administrator password (Vault; never logged). |
+| `libvirt_guest_windows_openssh_msi` | `""` | Windows only: the official Win32-OpenSSH MSI on the host. |
+| `libvirt_guest_windows_openssh_msi_sha256` | `""` | Windows only: pinned SHA-256 of that MSI. |
+| `libvirt_guest_windows_proxy` | `""` | Windows only: `http://address:port` of the egress proxy for updates. |
+| `libvirt_guest_windows_image_name` | `"Windows 11 Pro"` | Windows only: the edition installed (image name in the ISO's `install.wim`), for example `Windows 11 Enterprise Evaluation`. |
+| `libvirt_guest_windows_product_key` | Microsoft's generic Windows 11 Pro key | Windows only: the key in the answer file; it selects the edition and does not activate. Empty for evaluation media (no key written). |
+| `libvirt_guest_windows_boot_keys` | `30` | Windows only: seconds of Enter presses after the guest starts, answering the ISO's "Press any key to boot from CD or DVD" prompt so Setup boots with no one at the console (`tasks/state/windows_installer_boot.yml`). |
+| `libvirt_guest_windows_unstarted_bytes` | `268435456` | Windows only: an existing guest whose disk holds less than this (256 MiB) never started Setup; `state/windows_installer_boot.yml` resets it and answers the prompt. A guest with Windows installed is never touched. |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.
@@ -45,6 +57,31 @@ staging. Do not connect an agent or provider credentials before the
 network and containment tests pass. Preserve console recovery and
 use an approved snapshot/cleanup procedure. The role never starts a
 model, deploys Desktop Commander or grants the current agent libvirt access.
+
+## Windows guests
+
+With `libvirt_guest_os: windows` the role creates a Windows 11 guest on a dedicated network prepared by
+`cookscodeinc.utils.libvirt_network` in the same play (the Ubuntu inputs `libvirt_guest_image_path`,
+`libvirt_guest_image_sha256` and `libvirt_guest_ubuntu_version` are not used):
+
+1. Checks: name of at most 15 characters (the Windows computer name), at least 4096 MiB and 64 GiB, both ISOs
+   root-owned regular files under `/var/lib/libvirt/images` or `/var/lib/quickemu` (for example from
+   `cookscodeinc.pkgs.quickemu`, `quickemu_guests`), the OpenSSH MSI matching its pinned SHA-256, `swtpm` and the
+   OVMF Secure Boot firmware on the host, `win11` known to virt-install.
+2. The guest directory gets a blank disk, copies of both ISOs and an answer-file ISO (label `UNATTEND`, root only)
+   holding `autounattend.xml`, `setup.ps1`, `openssh.msi` and the agent key.
+3. virt-install starts the install with UEFI Secure Boot, a software TPM 2.0, SATA disks, an e1000e network card on
+   the dedicated network with its fixed MAC, and a SPICE display on `127.0.0.1` (connect from the host:
+   `virt-viewer example-vm`). Nothing waits for Windows to finish installing.
+4. Windows installs itself: UEFI layout, Windows 11 Pro (Microsoft's generic installation key: edition only, not
+   activated), static address `guest/prefix` from the network role with no default route and no DNS, local
+   Administrator with the password from the Vault.
+5. At first logon `setup.ps1` installs OpenSSH Server with the agent key as the Administrator's authorized key, and
+   points Windows Update and Defender at `libvirt_guest_windows_proxy` (the egress proxy on the bridge, which
+   allows only the update sites). The log is `C:\cookscodeinc-setup.log`.
+
+Agents reach the guest over SSH only, through the network guard like every other agent VM. Retirement (`inspect`,
+`teardown`) and the connected lifecycle stay for the networkless and Ubuntu fixtures they were written for.
 
 ## CPU and release policy
 
@@ -203,3 +240,13 @@ The Libvirt action named `destroy` stops the virtual machine; it does not
 delete its disk. This variable does not alter existing guest definitions.
 It is not a substitute for independently verified firewall lifetime,
 disabled autostart, guarded start, or host restart containment.
+
+## Connected lifecycle
+
+Connected start, stop, and restart operate only on the existing enrolled guest.
+They require the enclosing host lock, exact Libvirt host, domain and transient
+network, and the original enrolled disk. Shutdown requires both the restricted
+transport socket and service to be inactive and uses only bounded graceful ACPI
+shutdown. This does not redefine the guest, regenerate SSH identity, recreate
+disks, or force stop. The existing bounded disconnected boot is unchanged.
+Validate the complete site transaction on a disposable fixture before recovery.

@@ -36,6 +36,13 @@ argument_specs:
         default: true
         description: Whether to update the repository cache before running actions.
 
+      pkg_manager_install_recommends:
+        type: bool
+        required: false
+        description:
+          - Install recommended (apt) or weak (dnf) dependencies of the packages.
+          - Unset (null) keeps the package manager's own setting; pacman and the generic fallback ignore it.
+
       pkg_manager_verbose:
         type: bool
         default: false

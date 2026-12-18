@@ -1,11 +1,16 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: "Validate dedicated network inputs and host collisions"
-  ansible.builtin.include_tasks: "configure/00_validate.yml"
+- name: "Run the preflight checks"
+  ansible.builtin.include_tasks: "preflight/main.yml"
 
 - name: "Create the approved temporary network"
   ansible.builtin.include_tasks: "state/install.yml"
   when:
     - libvirt_network_create_approved | bool
     - not ansible_check_mode
+    - libvirt_network_state == "present"
+
+- name: "Inspect or reconcile an existing fixture network"
+  ansible.builtin.include_tasks: "state/lifecycle.yml"
+  when: libvirt_network_state != "present"

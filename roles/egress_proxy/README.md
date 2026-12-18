@@ -34,6 +34,15 @@ egress_proxy_networks:
       - .wd.microsoft.com
 ```
 
+## Several callers
+
+Each play or role that calls this role lists only its own networks. The role keeps every network it is given as a
+small root-only file on the host (`/etc/cookscodeinc-egress-proxy/networks.d/<name>.json`) and writes Squid's
+configuration and the boot guards service from all of them, so a run for one guest never removes another guest's
+network. `egress_proxy_state: absent` (or `teardown`) takes only the listed networks out; the package, the service
+and the cache go only when no network is left. On the first run after an upgrade from a version without this
+record, the networks already in the role-written configuration are carried over.
+
 ## What the configuration allows
 
 - Only ports 80 and 443; `CONNECT` only to 443. The cache manager is refused.

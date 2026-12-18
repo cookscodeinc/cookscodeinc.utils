@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    egress_proxy - every caller manages only its own networks: each network is kept on record on the host and the
+    Squid configuration and the boot guards service are written from all of them, so a run for one guest no longer
+    replaces another guest's network. ``absent`` and ``teardown`` remove only the listed networks; the proxy itself
+    goes when none is left. Networks set up by the earlier version are carried over on the first run.

@@ -1,0 +1,12 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - new ``libvirt_guest_windows_prevent_device_encryption`` (default ``false``): when true, the answer
+    file's specialize pass stops Windows 11 from encrypting C: with BitLocker by itself (it does on a guest with a TPM
+    and Secure Boot), so the host can still read and repair the disk.
+  - >-
+    libvirt_guest - new ``state/windows_reinstall.yml`` and ``libvirt_guest_windows_reinstall_approved`` (default
+    ``false``): for the guest whose UUID is ``libvirt_guest_expected_uuid`` and only while its SSH does not answer, the
+    guest is powered off and its disk and answer file ISO are deleted and made again, so
+    ``state/windows_installer_boot.yml`` installs Windows from scratch. The disk and answer file ISO steps moved from
+    ``state/install_windows.yml`` to ``state/windows_media.yml``, shared by both.

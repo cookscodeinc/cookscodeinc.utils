@@ -51,6 +51,22 @@
       <ComputerName>{{ libvirt_guest_name }}</ComputerName>
       <TimeZone>UTC</TimeZone>
     </component>
+{% if libvirt_guest_windows_prevent_device_encryption %}
+    <!-- Windows 11 encrypts C: with BitLocker by itself on a guest with a TPM and Secure Boot; an encrypted disk cannot
+         be read or repaired from the host. Both the documented setting and its registry value, since Windows 11 reads
+         the registry value. -->
+    <component name="Microsoft-Windows-SecureStartup-FilterDriver" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <PreventDeviceEncryption>true</PreventDeviceEncryption>
+    </component>
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Path>reg.exe add HKLM\SYSTEM\CurrentControlSet\Control\BitLocker /v PreventDeviceEncryption /t REG_DWORD /d 1 /f</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
+{% endif %}
     <component name="Microsoft-Windows-TCPIP" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <Interfaces>
         <Interface wcm:action="add">

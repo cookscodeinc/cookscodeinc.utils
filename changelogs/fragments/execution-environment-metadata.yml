@@ -1,0 +1,9 @@
+---
+minor_changes:
+  - >-
+    Execution environments - the collection declares its controller-side dependencies in
+    ``meta/execution-environment.yml`` (``meta/ee-requirements.txt``, ``meta/ee-bindep.txt``), so
+    ansible-builder installs them when the collection goes into an execution environment image.
+  - >-
+    ansible-navigator - new ``ansible-navigator.yml`` with the collection's settings (no image named; set
+    ``ANSIBLE_NAVIGATOR_EXECUTION_ENVIRONMENT_IMAGE``). It is left out of the published collection.

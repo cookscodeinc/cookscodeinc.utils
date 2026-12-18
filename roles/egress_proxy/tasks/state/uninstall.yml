@@ -23,22 +23,71 @@
     label: "{{ egress_proxy_network.name }}"
   become: true
 
-- name: Remove the boot service for the guard exceptions
-  ansible.builtin.file:
-    path: "/etc/systemd/system/cookscodeinc-egress-proxy-guards.service"
-    state: absent
-  become: true
-
-- name: Stop the egress proxy
-  ansible.builtin.systemd_service:
-    name: "{{ egress_proxy_service }}"
-    state: stopped
-    enabled: false
-  become: true
-
-- name: Remove the Squid package
-  ansible.builtin.include_role:
-    name: cookscodeinc.utils.pkg_manager
+- name: Take this run's networks off the record (other callers' networks stay)
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/00_networks.yml"
   vars:
-    pkg_manager_pkgs: "{{ egress_proxy_pkg_names }}"
-    pkg_manager_state: absent
+    egress_proxy_networks_action: "forget"
+
+- name: Keep the proxy for the networks that remain
+  when: egress_proxy_all_networks | length > 0
+  block:
+    - name: Write the egress proxy configuration without the removed networks
+      ansible.builtin.template:
+        src: "squid.conf.j2"
+        dest: "{{ egress_proxy_config }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+        validate: "squid -k parse -f %s"
+      notify: Restart the egress proxy
+      become: true
+
+    - name: Write the boot service for the remaining guard exceptions
+      ansible.builtin.template:
+        src: "egress-proxy-guards.service.j2"
+        dest: "{{ egress_proxy_guards_unit }}"
+        owner: "root"
+        group: "root"
+        mode: "0644"
+      register: egress_proxy_guard_unit
+      become: true
+
+    - name: Reload systemd after the boot service changed
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: egress_proxy_guard_unit is changed
+      become: true
+
+- name: Remove the proxy when no network remains
+  when: egress_proxy_all_networks | length == 0
+  block:
+    - name: Remove the boot service for the guard exceptions
+      ansible.builtin.file:
+        path: "{{ egress_proxy_guards_unit }}"
+        state: absent
+      become: true
+
+    - name: Stop the egress proxy
+      ansible.builtin.systemd_service:
+        name: "{{ egress_proxy_service }}"
+        state: stopped
+        enabled: false
+      become: true
+
+    - name: Remove the Squid package
+      ansible.builtin.include_role:
+        name: cookscodeinc.utils.pkg_manager
+      vars:
+        pkg_manager_pkgs: "{{ egress_proxy_pkg_names }}"
+        pkg_manager_state: absent
+
+    - name: Remove the record of networks and its helper
+      ansible.builtin.file:
+        path: "{{ egress_proxy_path }}"
+        state: absent
+      loop:
+        - "{{ egress_proxy_networks_dir | dirname }}"
+        - "{{ egress_proxy_networks_helper }}"
+      loop_control:
+        loop_var: egress_proxy_path
+      become: true

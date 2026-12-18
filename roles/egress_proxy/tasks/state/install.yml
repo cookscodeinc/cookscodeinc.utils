@@ -35,6 +35,11 @@
     pkg_manager_pkgs: "{{ egress_proxy_pkg_names }}"
     pkg_manager_state: present
 
+- name: Keep the networks on record (each caller manages only its own)
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/00_networks.yml"
+  vars:
+    egress_proxy_networks_action: "record"
+
 - name: Write the egress proxy configuration
   ansible.builtin.template:
     src: "squid.conf.j2"
@@ -55,4 +60,4 @@
 
 - name: Open each guarded network's guard for its guest and the proxy
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_guard.yml"
-  when: egress_proxy_networks | selectattr('guard_table', 'defined') | list | length > 0
+  when: egress_proxy_all_networks | selectattr('guard_table', 'defined') | list | length > 0

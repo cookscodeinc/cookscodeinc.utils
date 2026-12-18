@@ -1,0 +1,11 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - new ``libvirt_guest_windows_extra_public_keys`` (default ``[]``): more ssh-ed25519 keys for the
+    Administrator's SSH login (e.g. an agent's own key), written on the answer file ISO beside
+    ``libvirt_guest_ssh_public_key`` and installed by the elevated first logon; an SSH session cannot add keys later.
+    The first logon now turns off sleep, hibernate and fast startup, so the guest does not switch itself off.
+bugfixes:
+  - >-
+    libvirt_guest - ``state/windows_oobe_repair.yml`` acts only on a running guest; a switched-off guest is reported and
+    left alone instead of failing the play.

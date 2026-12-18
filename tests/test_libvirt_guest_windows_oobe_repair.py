@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """libvirt_guest's out-of-box repair of a Windows guest, run end to end through ansible-playbook.
 
-virsh and guestfish are stand-ins: virsh keeps the guest's state in a file and records every call; guestfish serves a
-folder as the guest's C: drive (case-insensitive paths, like NTFS under guestfish -i). The owner's example-vm
+virsh and the libguestfs Python bindings are stand-ins: virsh keeps the guest's state in a file and records every
+call; guestfs serves a folder as the guest's C: drive. The owner's example-vm
 (2026-12-17) installed Windows and then waited at "Is this the right country or region?" forever.
 """
 
@@ -22,27 +22,53 @@ case "$3" in
   start) echo "running" > "$FAKE_STATE" ;;
 esac
 """
-GUESTFISH = """#!/usr/bin/env python3
-import os, sys
-args = sys.argv[1:]
-open(os.environ["FAKE_LOG"], "a").write("guestfish " + " ".join(args) + "\\n")
-root = os.environ["FAKE_GUEST"]
-cmd = args[args.index("-i") + 1:]
-def real(path):
-    here = root
-    for part in [p for p in path.split("/") if p]:
-        names = {n.lower(): n for n in os.listdir(here)} if os.path.isdir(here) else {}
-        if part.lower() not in names:
-            sys.exit("libguestfs: error: no such file")
-        here = os.path.join(here, names[part.lower()])
-    return here
-if cmd[0] == "case-sensitive-path":
-    print("/" + os.path.relpath(real(cmd[1]), root))
-elif cmd[0] == "cat":
-    sys.stdout.write(open(real(cmd[1])).read())
-elif cmd[0] == "upload":
-    assert "--rw" in args
-    open(real(cmd[2]), "w").write(open(cmd[1]).read())
+# The libguestfs Python bindings: a folder stands in for the guest's C: drive. $FAKE_GUESTFS_ERROR makes launch fail
+# the way a disk libguestfs cannot open does.
+GUESTFS = """import os
+def log(line):
+    open(os.environ["FAKE_LOG"], "a").write("guestfs " + line + "\\n")
+class GuestFS:
+    def __init__(self, python_return_dict=False):
+        self.root, self.readonly, self.backend = os.environ["FAKE_GUEST"], None, None
+    def set_backend(self, backend):
+        self.backend = backend
+    def add_drive_opts(self, disk, format=None, readonly=False):
+        self.readonly = readonly
+        log(f"add_drive {disk} format={format} readonly={readonly} backend={self.backend}")
+    def launch(self):
+        if os.environ.get("FAKE_GUESTFS_ERROR"):
+            raise RuntimeError(os.environ["FAKE_GUESTFS_ERROR"])
+    def inspect_os(self):
+        return ["/dev/sda3"]
+    def inspect_get_type(self, root):
+        return "windows"
+    def inspect_get_mountpoints(self, root):
+        return {"/": "/dev/sda3"}
+    def mount_ro(self, device, where):
+        log(f"mount_ro {device}")
+    def mount_options(self, options, device, where):
+        assert not self.readonly
+        log(f"mount_options {options} {device}")
+    def mount(self, device, where):
+        log(f"mount {device}")
+    def _real(self, path):
+        return os.path.join(self.root, path.lstrip("/"))
+    def is_dir(self, path):
+        return os.path.isdir(self._real(path))
+    def is_file(self, path):
+        return os.path.isfile(self._real(path))
+    def ls(self, path):
+        return sorted(os.listdir(self._real(path)))
+    def read_file(self, path):
+        return open(self._real(path), "rb").read()
+    def write(self, path, content):
+        assert not self.readonly, "write on a read-only drive"
+        log(f"write {path}")
+        open(self._real(path), "wb").write(content)
+    def sync(self): pass
+    def umount_all(self): pass
+    def shutdown(self): pass
+    def close(self): pass
 """
 INSTALLED = "Capacity:       85899345920\\nAllocation:     15334465536\\nPhysical:       15330467840"
 EMPTY = "Capacity:       85899345920\\nAllocation:     200704\\nPhysical:       196928"
@@ -69,7 +95,8 @@ def _run(tmp: Path, *, blkinfo: str = INSTALLED, answer: str | None = BROKEN, po
          env: dict | None = None, **settings) -> tuple[int, str, list[str], Path]:
     (tmp / "bin").mkdir(exist_ok=True)
     executable(tmp / "bin" / "virsh", VIRSH)
-    executable(tmp / "bin" / "guestfish", GUESTFISH)
+    (tmp / "py").mkdir(exist_ok=True)
+    (tmp / "py" / "guestfs.py").write_text(GUESTFS)
     panther = tmp / "guest" / "Windows" / "Panther"
     panther.mkdir(parents=True, exist_ok=True)
     if answer is not None:
@@ -89,12 +116,13 @@ def _run(tmp: Path, *, blkinfo: str = INSTALLED, answer: str | None = BROKEN, po
     }
     rc, out, log = run(tmp, "libvirt_guest", "state/windows_oobe_repair.yml", variables,
                        env_extra={"FAKE_BLKINFO": blkinfo, "FAKE_STATE": str(tmp / "state"),
-                                  "FAKE_GUEST": str(tmp / "guest"), **(env or {})})
+                                  "FAKE_GUEST": str(tmp / "guest"), "PYTHONPATH": str(tmp / "py"),
+                                  **(env or {})})
     return rc, out, log, panther / "unattend.xml"
 
 
 def _touched(log: list[str]) -> bool:
-    return any(w in line for line in log for w in (" shutdown ", " destroy ", " start ", " --rw "))
+    return any(w in line for line in log for w in (" shutdown ", " destroy ", " start ", "readonly=False", " write "))
 
 
 def test_a_guest_stuck_in_out_of_box_setup_is_repaired_and_restarted(tmp_path: Path) -> None:
@@ -107,8 +135,10 @@ def test_a_guest_stuck_in_out_of_box_setup_is_repaired_and_restarted(tmp_path: P
     calls = [line.split()[3] for line in log if line.startswith("virsh") and len(line.split()) > 3]
     assert calls.index("shutdown") < calls.index("start")
     assert not any(" destroy " in line for line in log)
-    upload = next(i for i, line in enumerate(log) if " upload " in line)
-    assert upload < next(i for i, line in enumerate(log) if " start " in line)
+    write = next(i for i, line in enumerate(log) if line.startswith("guestfs write "))
+    assert write < next(i for i, line in enumerate(log) if " start " in line)
+    assert any("mount_options remove_hiberfile /dev/sda3" in line for line in log), "a hibernated C: can be written"
+    assert all("backend=direct" in line for line in log if " add_drive " in line)
     assert (tmp_path / "state").read_text().strip() == "running"
 
 
@@ -125,7 +155,7 @@ def test_a_guest_that_answers_ssh_is_never_touched(tmp_path: Path) -> None:
         listener.listen()
         rc, out, log, saved = _run(tmp_path, port=listener.getsockname()[1])
     assert rc == 0, out[-3000:]
-    assert not _touched(log) and not any(line.startswith("guestfish") for line in log)
+    assert not _touched(log) and not any(line.startswith("guestfs") for line in log)
     assert saved.read_text() == BROKEN
 
 
@@ -140,7 +170,7 @@ def test_an_answer_file_already_complete_is_never_touched(tmp_path: Path) -> Non
 def test_a_guest_whose_setup_never_started_is_left_to_the_boot_step(tmp_path: Path) -> None:
     rc, out, log, _ = _run(tmp_path, blkinfo=EMPTY)
     assert rc == 0, out[-3000:]
-    assert not _touched(log) and not any(line.startswith("guestfish") for line in log)
+    assert not _touched(log) and not any(line.startswith("guestfs") for line in log)
 
 
 def test_no_saved_answer_file_touches_nothing(tmp_path: Path) -> None:
@@ -156,3 +186,31 @@ def test_unreadable_disk_size_and_missing_address_stop_before_anything(tmp_path:
     (tmp_path / "b").mkdir()
     rc, out, log, _ = _run(tmp_path / "b", libvirt_guest_windows_ssh_host="")
     assert rc != 0 and "Nothing was changed" in out and not any(line.startswith("virsh") for line in log)
+
+
+def test_a_disk_libguestfs_cannot_open_stops_the_play_with_its_error(tmp_path: Path) -> None:
+    rc, out, log, saved = _run(tmp_path, env={"FAKE_GUESTFS_ERROR": "could not open disk.qcow2: Permission denied"})
+    assert rc != 0
+    assert "could not open disk.qcow2: Permission denied" in out
+    assert not _touched(log)
+    assert saved.read_text() == BROKEN
+
+
+def test_locale_settings_in_another_pass_do_not_count(tmp_path: Path) -> None:
+    other = BROKEN.replace('<settings pass="windowsPE">',
+                           f'<settings pass="specialize"><component {LOCALE}/></settings>\n  <settings pass="windowsPE">')
+    rc, out, _, saved = _run(tmp_path, answer=other)
+    assert rc == 0, out[-3000:]
+    text = saved.read_text()
+    oobe = text[text.index('<settings pass="oobeSystem">'):]
+    assert LOCALE in oobe[:oobe.index("</settings>")]
+
+
+def test_the_byte_order_mark_of_the_saved_file_is_kept(tmp_path: Path) -> None:
+    saved = tmp_path / "guest" / "Windows" / "Panther" / "unattend.xml"
+    saved.parent.mkdir(parents=True)
+    saved.write_bytes(b"\xef\xbb\xbf" + BROKEN.encode())
+    rc, out, _, saved = _run(tmp_path, answer=None)
+    assert rc == 0, out[-3000:]
+    raw = saved.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf") and LOCALE.encode() in raw

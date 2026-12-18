@@ -1,0 +1,8 @@
+---
+bugfixes:
+  - >-
+    libvirt_guest - ``state/windows_oobe_repair.yml`` now reads and repairs the saved answer files with the libguestfs
+    Python bindings (``python3-guestfs``; ``python3-libguestfs`` on RHEL) on the direct backend instead of guestfish
+    calls whose errors were ignored: a disk libguestfs cannot open now stops the play with libguestfs's message instead
+    of reporting "0 found", C: is mounted with ``remove_hiberfile`` for the edit (a guest shut down by Windows leaves it
+    hibernated), only the oobeSystem pass is checked for the locale settings, and a byte order mark is kept.

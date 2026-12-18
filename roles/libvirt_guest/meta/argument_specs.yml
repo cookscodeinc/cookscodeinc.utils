@@ -173,4 +173,4 @@ argument_specs:
       libvirt_guest_windows_repair_install_tools:
         type: "bool"
         default: true
-        description: "Windows: install guestfish (libguestfs) on the host for the out-of-box repair."
+        description: "Windows: install the libguestfs Python bindings on the host for the out-of-box repair."

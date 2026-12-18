@@ -44,6 +44,11 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_windows_product_key` | Microsoft's generic Windows 11 Pro key | Windows only: the key in the answer file; it selects the edition and does not activate. Empty for evaluation media (no key written). |
 | `libvirt_guest_windows_boot_keys` | `30` | Windows only: seconds of Enter presses after the guest starts, answering the ISO's "Press any key to boot from CD or DVD" prompt so Setup boots with no one at the console (`tasks/state/windows_installer_boot.yml`). |
 | `libvirt_guest_windows_unstarted_bytes` | `268435456` | Windows only: an existing guest whose disk holds less than this (256 MiB) never started Setup; `state/windows_installer_boot.yml` resets it and answers the prompt. A guest with Windows installed is never touched. |
+| `libvirt_guest_windows_ssh_host` | `""` | Windows only: the guest's SSH address for `state/windows_oobe_repair.yml`, which repairs an installed guest whose out-of-box setup waits at the console (SSH down, saved answer file missing the locale settings): shut down, locale added to the saved file with guestfish, started. Required by that file. |
+| `libvirt_guest_windows_ssh_port` | `22` | Windows only: the guest's SSH port checked by the out-of-box repair. |
+| `libvirt_guest_windows_ssh_probe_seconds` | `20` | Windows only: how long the out-of-box repair waits for SSH before it looks at the guest's disk. |
+| `libvirt_guest_windows_shutdown_seconds` | `120` | Windows only: how long the out-of-box repair waits for a shutdown before it powers the guest off (out-of-box setup holds no user data). |
+| `libvirt_guest_windows_repair_install_tools` | `true` | Windows only: install guestfish (`libguestfs-tools`) on the host for the out-of-box repair. |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.

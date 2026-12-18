@@ -154,3 +154,23 @@ argument_specs:
         default: 268435456
         description: >-
           Windows: a guest whose disk holds less than this has not started Setup; its boot prompt is answered.
+      libvirt_guest_windows_ssh_host:
+        type: "str"
+        default: ""
+        description: "Windows: the guest's SSH address, checked by state/windows_oobe_repair.yml."
+      libvirt_guest_windows_ssh_port:
+        type: "int"
+        default: 22
+        description: "Windows: the guest's SSH port, checked by the out-of-box repair."
+      libvirt_guest_windows_ssh_probe_seconds:
+        type: "int"
+        default: 20
+        description: "Windows: how long the out-of-box repair waits for SSH before it looks at the guest's disk."
+      libvirt_guest_windows_shutdown_seconds:
+        type: "int"
+        default: 120
+        description: "Windows: how long the out-of-box repair waits for a shutdown before it powers the guest off."
+      libvirt_guest_windows_repair_install_tools:
+        type: "bool"
+        default: true
+        description: "Windows: install guestfish (libguestfs) on the host for the out-of-box repair."

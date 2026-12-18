@@ -4,3 +4,14 @@
 libvirt_guest_uri: "qemu:///system"
 libvirt_guest_directory: "/var/lib/libvirt/images/{{ libvirt_guest_name }}"
 libvirt_guest_disk: "{{ libvirt_guest_directory }}/disk.qcow2"
+
+# guestfish (libguestfs) for state/windows_oobe_repair.yml.
+libvirt_guest_guestfs_package: >-
+  {{ 'guestfs-tools' if (ansible_facts.os_family | default('Debian')) == 'RedHat' else 'libguestfs-tools' }}
+# The out-of-box locale settings an answer file's oobeSystem pass needs so OOBE asks nothing (same as
+# templates/autounattend.xml.j2).
+libvirt_guest_windows_oobe_locale_xml: >-
+  <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64"
+  publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+  <InputLocale>en-US</InputLocale> <SystemLocale>en-US</SystemLocale>
+  <UILanguage>en-US</UILanguage> <UserLocale>en-US</UserLocale></component>

@@ -156,6 +156,25 @@ def test_answer_file_is_valid_and_static() -> None:
     assert "setup.ps1" in root.find(".//u:FirstLogonCommands//u:CommandLine", NS).text
 
 
+def test_out_of_box_setup_asks_nothing() -> None:
+    """OOBE runs with no one at the console: every screen it could show is answered in the oobeSystem pass.
+
+    Without International-Core there, the owner's install (2026-12-17) stopped at "Is this the right country or
+    region?", so the first logon, and with it OpenSSH, never happened.
+    """
+    root = ET.fromstring(render("autounattend.xml.j2"))
+    oobe = root.find("u:settings[@pass='oobeSystem']", NS)
+    components = {c.get("name"): c for c in oobe.findall("u:component", NS)}
+    locale = components["Microsoft-Windows-International-Core"]
+    for setting in ("InputLocale", "SystemLocale", "UILanguage", "UserLocale"):
+        assert locale.find(f"u:{setting}", NS).text == "en-US", setting
+    screens = components["Microsoft-Windows-Shell-Setup"].find("u:OOBE", NS)
+    for hidden in ("HideEULAPage", "HideOnlineAccountScreens", "HideWirelessSetupInOOBE", "HideLocalAccountScreen"):
+        assert screens.find(f"u:{hidden}", NS).text == "true", hidden
+    assert screens.find("u:ProtectYourPC", NS).text == "3"
+    assert components["Microsoft-Windows-Shell-Setup"].find("u:AutoLogon/u:Enabled", NS).text == "true"
+
+
 def test_first_logon_installs_openssh_and_sets_the_proxy() -> None:
     script = render("setup.ps1.j2")
     assert "openssh.msi" in script and "administrators_authorized_keys" in script

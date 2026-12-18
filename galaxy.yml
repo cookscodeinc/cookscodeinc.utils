@@ -40,6 +40,7 @@ dependencies:
   community.docker: ">=4.8.5"
 
 build_ignore:
+  - "ansible-navigator.yml"
   - "molecule"
   - "roles/*/molecule"
   - ".ansible"

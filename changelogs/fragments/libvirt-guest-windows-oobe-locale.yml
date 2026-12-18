@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    libvirt_guest - an unattended Windows 11 install stopped at the out-of-box "Is this the right country or region?"
+    screen, so the first logon (and OpenSSH) never happened: the answer file's ``oobeSystem`` pass now carries
+    ``Microsoft-Windows-International-Core`` (en-US input, system, UI and user locale). A new test checks that every
+    out-of-box screen is answered.

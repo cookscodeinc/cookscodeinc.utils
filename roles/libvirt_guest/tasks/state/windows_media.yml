@@ -66,9 +66,23 @@
     fail_msg: "The copied OpenSSH installer does not match libvirt_guest_windows_openssh_msi_sha256."
     quiet: true
 
-- name: "Write the agent key for the Administrator's SSH login"
+- name: "Require each extra key to be one ssh-ed25519 public key"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_windows_extra_public_keys is sequence
+      - libvirt_guest_windows_extra_public_keys is not string
+      - >-
+        libvirt_guest_windows_extra_public_keys | reject('match', '^ssh-ed25519 [A-Za-z0-9+/]{68}( [^\n]*)?$')
+        | list | length == 0
+    fail_msg: "libvirt_guest_windows_extra_public_keys must be a list of ssh-ed25519 public keys, one per entry."
+    quiet: true
+
+# The SSH session cannot write administrators_authorized_keys later (owner 2026-12-18: "Access ... is denied"), so
+# every key that should log in as Administrator goes in here, at the elevated first logon.
+- name: "Write the keys for the Administrator's SSH login"
   ansible.builtin.copy:
-    content: "{{ libvirt_guest_ssh_public_key }}\n"
+    # YAML turns each \n below into a newline; one key per line.
+    content: "{{ ([libvirt_guest_ssh_public_key] + libvirt_guest_windows_extra_public_keys) | join('\n') }}\n"
     dest: "{{ libvirt_guest_directory }}/unattend/authorized_keys"
     owner: "root"
     group: "root"

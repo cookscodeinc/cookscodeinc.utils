@@ -41,6 +41,22 @@
       the guest was not touched. virsh said: {{ libvirt_guest_oobe_disk_info.stdout }}
     quiet: true
 
+# A switched-off guest is not stuck: it was shut down (or slept) and starts on request. Only a running guest whose SSH
+# does not answer is checked (owner 2026-12-18: the repair ran on a switched-off example-vm and failed the play).
+- name: "Read whether the guest is running (repair check)"
+  ansible.builtin.command:
+    argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domstate", "{{ libvirt_guest_name }}"]
+  register: libvirt_guest_oobe_domstate
+  changed_when: false
+  become: true
+
+- name: "Leave a switched-off guest alone"
+  ansible.builtin.debug:
+    msg: >-
+      {{ libvirt_guest_name }} is {{ libvirt_guest_oobe_domstate.stdout | trim }}, not running: nothing to repair. The
+      guest was not touched.
+  when: libvirt_guest_oobe_domstate.stdout | trim != 'running'
+
 - name: "Check whether the guest answers SSH"
   ansible.builtin.wait_for:
     host: "{{ libvirt_guest_windows_ssh_host }}"
@@ -48,10 +64,13 @@
     timeout: "{{ libvirt_guest_windows_ssh_probe_seconds | int }}"
   register: libvirt_guest_oobe_ssh
   failed_when: false
-  when: (libvirt_guest_oobe_allocation | first | int) >= (libvirt_guest_windows_unstarted_bytes | int)
+  when:
+    - libvirt_guest_oobe_domstate.stdout | trim == 'running'
+    - (libvirt_guest_oobe_allocation | first | int) >= (libvirt_guest_windows_unstarted_bytes | int)
 
 - name: "Repair a guest whose out-of-box setup waits for someone at the console"
   when:
+    - libvirt_guest_oobe_domstate.stdout | trim == 'running'
     - (libvirt_guest_oobe_allocation | first | int) >= (libvirt_guest_windows_unstarted_bytes | int)
     - libvirt_guest_oobe_ssh.failed | default(false) or (libvirt_guest_oobe_ssh.state | default('')) != 'started'
   become: true

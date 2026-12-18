@@ -154,6 +154,13 @@ argument_specs:
         default: 268435456
         description: >-
           Windows: a guest whose disk holds less than this has not started Setup; its boot prompt is answered.
+      libvirt_guest_windows_extra_public_keys:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Windows: more ssh-ed25519 public keys for the Administrator's SSH login, written at install beside
+          libvirt_guest_ssh_public_key (the SSH session cannot add keys later).
       libvirt_guest_windows_prevent_device_encryption:
         type: "bool"
         default: false

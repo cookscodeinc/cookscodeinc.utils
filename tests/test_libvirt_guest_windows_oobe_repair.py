@@ -101,7 +101,7 @@ def _run(tmp: Path, *, blkinfo: str = INSTALLED, answer: str | None = BROKEN, po
     panther.mkdir(parents=True, exist_ok=True)
     if answer is not None:
         (panther / "unattend.xml").write_text(answer)
-    (tmp / "state").write_text("running\n")
+    (tmp / "state").write_text(settings.pop("state", "running") + "\n")
     variables = {
         "libvirt_guest_uri": "qemu:///system",
         "libvirt_guest_name": "example-vm",
@@ -214,3 +214,13 @@ def test_the_byte_order_mark_of_the_saved_file_is_kept(tmp_path: Path) -> None:
     assert rc == 0, out[-3000:]
     raw = saved.read_bytes()
     assert raw.startswith(b"\xef\xbb\xbf") and LOCALE.encode() in raw
+
+
+def test_a_switched_off_guest_is_left_alone(tmp_path: Path) -> None:
+    """Owner 2026-12-18: example-vm had switched itself off (Windows slept), and the repair ran on it and failed the
+    play. A guest that is not running is not stuck; it starts on request."""
+    rc, out, log, saved = _run(tmp_path, state="shut off")
+    assert rc == 0, out[-3000:]
+    assert not _touched(log) and not any(line.startswith("guestfs") for line in log)
+    assert "not running: nothing to repair" in out.replace("\n", " ")
+    assert saved.read_text() == BROKEN

@@ -70,6 +70,9 @@ libvirt_guest_windows_repair_install_tools: true
 # Windows: stop Windows 11 from encrypting C: with BitLocker by itself (it does on a guest with a TPM and Secure Boot),
 # so the host can still read and repair the disk. Off by default: Windows' own behaviour.
 libvirt_guest_windows_prevent_device_encryption: false
+# Windows: more ssh-ed25519 public keys for the Administrator's SSH login (e.g. an agent's own key), written at
+# install beside libvirt_guest_ssh_public_key; the SSH session cannot add keys later.
+libvirt_guest_windows_extra_public_keys: []
 # Windows: state/windows_reinstall.yml deletes an existing guest's disk and installs Windows again; it acts only with
 # this set to true (give it with -e on the run that should do it) and libvirt_guest_expected_uuid.
 libvirt_guest_windows_reinstall_approved: false

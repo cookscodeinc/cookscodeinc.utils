@@ -179,6 +179,9 @@ def test_out_of_box_setup_asks_nothing() -> None:
 def test_first_logon_installs_openssh_and_sets_the_proxy() -> None:
     script = render("setup.ps1.j2")
     assert "openssh.msi" in script and "administrators_authorized_keys" in script
+    for line in ("powercfg.exe /change standby-timeout-ac 0", "powercfg.exe /change hibernate-timeout-ac 0",
+                 "powercfg.exe /hibernate off"):
+        assert line in script, "a guest that sleeps switches itself off (owner 2026-12-18)"
     assert 'proxy-server="192.0.2.113:3128"' in script
     assert "Set-MpPreference -ProxyServer 'http://192.0.2.113:3128'" in script
     assert "winhttp" not in render("setup.ps1.j2", libvirt_guest_windows_proxy="")

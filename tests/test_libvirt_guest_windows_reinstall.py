@@ -31,6 +31,8 @@ echo "xorriso $*" >> "$FAKE_LOG"
 while [ $# -gt 0 ]; do [ "$1" = -o ] && echo iso > "$2"; shift; done
 """
 MSI = b"pinned OpenSSH installer"
+ROOT_KEY = "ssh-ed25519 " + "A" * 68
+AGENT_KEY = "ssh-ed25519 " + "B" * 68 + " agent@example-vm"
 
 
 def _free_port() -> int:
@@ -69,7 +71,7 @@ def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: 
         "libvirt_guest_windows_product_key": "",
         "libvirt_guest_windows_openssh_msi": str(tmp / "openssh.msi"),
         "libvirt_guest_windows_openssh_msi_sha256": hashlib.sha256(MSI).hexdigest(),
-        "libvirt_guest_ssh_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample agent",
+        "libvirt_guest_ssh_public_key": ROOT_KEY,
         "libvirt_network_verified": {
             "mac": "52:54:00:00:00:72",
             "addresses": {"host": "192.0.2.113", "guest": "192.0.2.114", "prefix": 28},
@@ -102,6 +104,8 @@ def test_a_stuck_guest_is_powered_off_and_given_a_blank_disk_and_new_answer_file
     assert "<PreventDeviceEncryption>true</PreventDeviceEncryption>" in answer
     assert 'name="Microsoft-Windows-International-Core"' in answer
     assert (guest / "unattend" / "openssh.msi").read_bytes() == MSI
+    keys = (guest / "unattend" / "authorized_keys").read_text()
+    assert keys == ROOT_KEY + "\n", "only the root key unless extra keys are given"
     assert "start" not in calls, "the guest is left off; windows_installer_boot.yml boots Setup"
 
 
@@ -131,3 +135,17 @@ def test_a_guest_already_off_is_not_powered_off_again(tmp_path: Path) -> None:
     assert rc == 0, out[-3000:]
     assert not any(" destroy " in line for line in log)
     assert (tmp_path / "guest" / "disk.qcow2").read_text() == "blank\n"
+
+
+def test_extra_keys_go_on_the_answer_file_iso_at_install(tmp_path: Path) -> None:
+    """Owner 2026-12-18: the SSH session could not write administrators_authorized_keys ("Access ... is denied"), so the
+    agents' own key is written at install, beside the root key, by the elevated first logon."""
+    rc, out, _ = _run(tmp_path, libvirt_guest_windows_extra_public_keys=[AGENT_KEY])
+    assert rc == 0, out[-3000:]
+    keys = (tmp_path / "guest" / "unattend" / "authorized_keys").read_text()
+    assert keys == ROOT_KEY + "\n" + AGENT_KEY + "\n"
+
+
+def test_an_extra_entry_that_is_not_one_key_is_refused(tmp_path: Path) -> None:
+    rc, out, _ = _run(tmp_path, libvirt_guest_windows_extra_public_keys=[ROOT_KEY + "\n" + AGENT_KEY])
+    assert rc != 0 and "must be a list of ssh-ed25519 public keys" in out

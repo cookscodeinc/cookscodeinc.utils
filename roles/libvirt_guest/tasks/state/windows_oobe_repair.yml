@@ -1,0 +1,189 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Repairs an existing Windows guest whose install finished but whose out-of-box setup (OOBE) waits for someone at the
+# console (decided: no one-off commands, no clicking). Answer files made before the oobeSystem pass carried
+# Microsoft-Windows-International-Core stop OOBE at "Is this the right country or region?", so the first logon, and
+# with it OpenSSH, never happens.
+#
+# Acts only when all of these hold: Windows is on the disk (at least libvirt_guest_windows_unstarted_bytes written),
+# the guest's SSH does not answer, and the answer file Windows saved (C:\Windows\Panther) lacks the locale settings.
+# Then: the guest is shut down (powered off if it ignores the request; OOBE holds no user data), the locale component
+# is added to the saved answer file with guestfish, and the guest is started. OOBE re-reads that file and finishes by
+# itself. A guest that answers SSH, or whose saved answer file is already complete, is never touched.
+
+- name: "Require the guest's SSH address for the out-of-box repair"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_windows_ssh_host | length > 0
+    fail_msg: "libvirt_guest_windows_ssh_host is empty: the repair needs the guest's SSH address. Nothing was changed."
+    quiet: true
+
+- name: "Read how much of the Windows disk is written (repair check)"
+  ansible.builtin.command:
+    argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domblkinfo", "{{ libvirt_guest_name }}",
+           "{{ libvirt_guest_disk }}"]
+  register: libvirt_guest_oobe_disk_info
+  changed_when: false
+  become: true
+
+- name: "Read the written size of the Windows disk (repair check)"
+  ansible.builtin.set_fact:
+    libvirt_guest_oobe_allocation: >-
+      {{ libvirt_guest_oobe_disk_info.stdout | regex_findall('^Allocation:\s+([0-9]+)\s*$', multiline=True) }}
+
+- name: "Require the written size of the Windows disk (repair check)"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_oobe_allocation | length == 1
+    fail_msg: >-
+      Could not read "Allocation:" from virsh domblkinfo for {{ libvirt_guest_name }} ({{ libvirt_guest_disk }});
+      the guest was not touched. virsh said: {{ libvirt_guest_oobe_disk_info.stdout }}
+    quiet: true
+
+- name: "Check whether the guest answers SSH"
+  ansible.builtin.wait_for:
+    host: "{{ libvirt_guest_windows_ssh_host }}"
+    port: "{{ libvirt_guest_windows_ssh_port | int }}"
+    timeout: "{{ libvirt_guest_windows_ssh_probe_seconds | int }}"
+  register: libvirt_guest_oobe_ssh
+  failed_when: false
+  when: (libvirt_guest_oobe_allocation | first | int) >= (libvirt_guest_windows_unstarted_bytes | int)
+
+- name: "Repair a guest whose out-of-box setup waits for someone at the console"
+  when:
+    - (libvirt_guest_oobe_allocation | first | int) >= (libvirt_guest_windows_unstarted_bytes | int)
+    - libvirt_guest_oobe_ssh.failed | default(false) or (libvirt_guest_oobe_ssh.state | default('')) != 'started'
+  become: true
+  block:
+    - name: "Install guestfish (libguestfs) to read and edit the guest's disk"
+      ansible.builtin.package:
+        name: "{{ libvirt_guest_guestfs_package }}"
+        state: present
+      when: libvirt_guest_windows_repair_install_tools | bool
+
+    - name: "Find the answer files Windows saved on the guest's disk"
+      ansible.builtin.command:
+        argv: ["guestfish", "--ro", "--format=qcow2", "-a", "{{ libvirt_guest_disk }}", "-i",
+               "case-sensitive-path", "{{ libvirt_guest_oobe_candidate }}"]
+      loop: ["/windows/panther/unattend.xml", "/windows/panther/unattend/unattend.xml"]
+      loop_control:
+        loop_var: libvirt_guest_oobe_candidate
+      register: libvirt_guest_oobe_paths
+      changed_when: false
+      failed_when: false
+
+    - name: "Read the saved answer files"
+      ansible.builtin.command:
+        argv: ["guestfish", "--ro", "--format=qcow2", "-a", "{{ libvirt_guest_disk }}", "-i",
+               "cat", "{{ libvirt_guest_oobe_path.stdout | trim }}"]
+      loop: "{{ libvirt_guest_oobe_paths.results | selectattr('rc', 'equalto', 0) | list }}"
+      loop_control:
+        loop_var: libvirt_guest_oobe_path
+        label: "{{ libvirt_guest_oobe_path.stdout | trim }}"
+      register: libvirt_guest_oobe_saved
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: "Pick the saved answer files that lack the out-of-box locale settings"
+      ansible.builtin.set_fact:
+        libvirt_guest_oobe_broken: >-
+          {{ libvirt_guest_oobe_saved.results
+             | selectattr('rc', 'equalto', 0)
+             | rejectattr('stdout', 'search', 'name="Microsoft-Windows-International-Core"')
+             | selectattr('stdout', 'search', '<settings pass="oobeSystem">')
+             | list }}
+
+    - name: "Report a guest whose SSH is down for another reason"
+      ansible.builtin.debug:
+        msg: >-
+          {{ libvirt_guest_name }}: Windows is installed and SSH does not answer, but no saved answer file needs the
+          locale repair ({{ libvirt_guest_oobe_saved.results | selectattr('rc', 'equalto', 0) | list | length }}
+          found). The guest was not touched.
+      when: libvirt_guest_oobe_broken | length == 0
+
+    - name: "Shut down the guest before editing its disk"
+      when: libvirt_guest_oobe_broken | length > 0
+      block:
+        - name: "Read whether the guest is running (repair)"
+          ansible.builtin.command:
+            argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domstate", "{{ libvirt_guest_name }}"]
+          register: libvirt_guest_oobe_state
+          changed_when: false
+
+        - name: "Ask the guest to shut down"
+          ansible.builtin.command:
+            argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "shutdown", "{{ libvirt_guest_name }}"]
+          changed_when: true
+          when: libvirt_guest_oobe_state.stdout | trim != 'shut off'
+
+        - name: "Wait for the guest to shut down"
+          ansible.builtin.command:
+            argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domstate", "{{ libvirt_guest_name }}"]
+          register: libvirt_guest_oobe_wait
+          changed_when: false
+          until: libvirt_guest_oobe_wait.stdout | trim == 'shut off'
+          retries: "{{ (libvirt_guest_windows_shutdown_seconds | int) // 5 }}"
+          delay: 5
+          failed_when: false
+          when: libvirt_guest_oobe_state.stdout | trim != 'shut off'
+
+        - name: "Power off a guest that ignored the shutdown (out-of-box setup holds no user data)"
+          ansible.builtin.command:
+            argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "destroy", "{{ libvirt_guest_name }}"]
+          changed_when: true
+          when:
+            - libvirt_guest_oobe_state.stdout | trim != 'shut off'
+            - libvirt_guest_oobe_wait.stdout | default('') | trim != 'shut off'
+
+        - name: "Make a root-only folder for the repaired answer files"
+          ansible.builtin.tempfile:
+            state: directory
+            suffix: "-oobe-repair"
+          register: libvirt_guest_oobe_tmp
+
+        - name: "Write the repaired answer files on the host"
+          ansible.builtin.copy:
+            dest: "{{ libvirt_guest_oobe_tmp.path }}/{{ libvirt_guest_oobe_index }}.xml"
+            content: >-
+              {{ libvirt_guest_oobe_file.stdout | replace('<settings pass="oobeSystem">',
+                 '<settings pass="oobeSystem">' ~ libvirt_guest_windows_oobe_locale_xml, 1) }}
+            owner: "root"
+            group: "root"
+            mode: "0600"
+          loop: "{{ libvirt_guest_oobe_broken }}"
+          loop_control:
+            loop_var: libvirt_guest_oobe_file
+            index_var: libvirt_guest_oobe_index
+            label: "{{ libvirt_guest_oobe_file.libvirt_guest_oobe_path.stdout | trim }}"
+          no_log: true
+
+        - name: "Put the repaired answer files on the guest's disk"
+          ansible.builtin.command:
+            argv: ["guestfish", "--rw", "--format=qcow2", "-a", "{{ libvirt_guest_disk }}", "-i",
+                   "upload", "{{ libvirt_guest_oobe_tmp.path }}/{{ libvirt_guest_oobe_index }}.xml",
+                   "{{ libvirt_guest_oobe_file.libvirt_guest_oobe_path.stdout | trim }}"]
+          loop: "{{ libvirt_guest_oobe_broken }}"
+          loop_control:
+            loop_var: libvirt_guest_oobe_file
+            index_var: libvirt_guest_oobe_index
+            label: "{{ libvirt_guest_oobe_file.libvirt_guest_oobe_path.stdout | trim }}"
+          changed_when: true
+
+        - name: "Remove the repaired copies from the host"
+          ansible.builtin.file:
+            path: "{{ libvirt_guest_oobe_tmp.path }}"
+            state: absent
+
+        - name: "Start the repaired guest (out-of-box setup now finishes by itself)"
+          ansible.builtin.command:
+            argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "start", "{{ libvirt_guest_name }}"]
+          changed_when: true
+
+        - name: "Report the repair"
+          ansible.builtin.debug:
+            msg: >-
+              {{ libvirt_guest_name }}: added the out-of-box locale settings to
+              {{ libvirt_guest_oobe_broken | length }} saved answer file(s) and restarted the guest; Windows finishes
+              setup, signs in once and installs OpenSSH.

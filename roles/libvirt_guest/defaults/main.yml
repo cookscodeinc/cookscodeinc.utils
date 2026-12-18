@@ -58,3 +58,11 @@ libvirt_guest_windows_product_key: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
 libvirt_guest_windows_boot_keys: 30
 # Windows: a guest whose disk holds less than this has not started Setup (state/windows_installer_boot.yml).
 libvirt_guest_windows_unstarted_bytes: 268435456
+# Windows: repair of an existing guest whose out-of-box setup waits at the console (state/windows_oobe_repair.yml).
+# The guest's SSH address and port (empty address: the repair is not run), how long one SSH check waits, how long a
+# shutdown may take before the guest is powered off, and whether guestfish (libguestfs) is installed on the host.
+libvirt_guest_windows_ssh_host: ""
+libvirt_guest_windows_ssh_port: 22
+libvirt_guest_windows_ssh_probe_seconds: 20
+libvirt_guest_windows_shutdown_seconds: 120
+libvirt_guest_windows_repair_install_tools: true

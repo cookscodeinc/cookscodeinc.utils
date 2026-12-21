@@ -36,7 +36,7 @@ argument_specs:
             type: "list"
             elements: "str"
             required: true
-            description: "Client networks as address/prefix (for example 192.0.2.114/32)."
+            description: "Client networks as address/prefix (for example 192.168.100.114/32)."
           allowed_domains:
             type: "list"
             elements: "str"

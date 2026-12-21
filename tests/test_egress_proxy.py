@@ -19,15 +19,15 @@ ROLE = Path(__file__).resolve().parents[1] / "roles/egress_proxy"
 NETWORKS = [
     {
         "name": "agent_windows",
-        "listen_address": "192.0.2.113",
+        "listen_address": "192.168.100.113",
         "port": 3128,
-        "clients": ["192.0.2.114/32"],
+        "clients": ["192.168.100.114/32"],
         "allowed_domains": [".windowsupdate.com", ".update.microsoft.com"],
     },
     {
         "name": "other",
-        "listen_address": "192.0.2.129",
-        "clients": ["192.0.2.130/32"],
+        "listen_address": "192.168.100.129",
+        "clients": ["192.168.100.130/32"],
         "allowed_domains": ["example.org"],
     },
 ]
@@ -47,8 +47,8 @@ def config() -> list[str]:
 def test_listens_only_on_each_bridge_address() -> None:
     ports = [line for line in config() if line.startswith("http_port")]
     assert ports == [
-        "http_port 192.0.2.113:3128 name=agent_windows",
-        "http_port 192.0.2.129:3128 name=other",
+        "http_port 192.168.100.113:3128 name=agent_windows",
+        "http_port 192.168.100.129:3128 name=other",
     ]
 
 
@@ -115,7 +115,7 @@ def run_guard(
 
     monkeypatch.setattr(module, "run", fake)
     argv = ["agent_windows", "cookscodeinc_agent_guard_virbr_windows", "virbr-windows"]
-    result = module.main([*argv, "192.0.2.113", "192.0.2.114", "3128", action])
+    result = module.main([*argv, "192.168.100.113", "192.168.100.114", "3128", action])
     return result, calls
 
 
@@ -192,7 +192,7 @@ def test_boot_service_reapplies_after_the_saved_guards() -> None:
         egress_proxy_guard_helper="/h.py",
     )
     assert "After=cookscodeinc-agent-guards.service" in text
-    assert "virbr-windows 192.0.2.113 192.0.2.114 3128 apply" in text
+    assert "virbr-windows 192.168.100.113 192.168.100.114 3128 apply" in text
 
 
 def _input_checks_pass(network: dict) -> bool:
@@ -212,15 +212,15 @@ def test_the_guarded_windows_network_passes_the_input_checks() -> None:
     """The exact network of the first example-vm run (2026-12-15), refused by is match('/32$')."""
     network = {
         "name": "agent_windows",
-        "listen_address": "192.0.2.113",
+        "listen_address": "192.168.100.113",
         "port": 3128,
-        "clients": ["192.0.2.114/32"],
+        "clients": ["192.168.100.114/32"],
         "allowed_domains": [".windowsupdate.com", ".update.microsoft.com"],
         "bridge": "virbr-windows",
         "guard_table": "cookscodeinc_agent_guard_virbr_windows",
     }
     assert _input_checks_pass(network)
-    assert not _input_checks_pass({**network, "clients": ["192.0.2.112/28"]})
+    assert not _input_checks_pass({**network, "clients": ["192.168.100.112/28"]})
     assert not _input_checks_pass({**network, "listen_address": "0.0.0.0"})
 
 
@@ -240,9 +240,9 @@ WINDOWS = {
 }
 UBUNTU = {
     "name": "agent_mcp_test",
-    "listen_address": "192.0.2.33",
+    "listen_address": "192.168.100.33",
     "port": 3128,
-    "clients": ["192.0.2.34/32"],
+    "clients": ["192.168.100.34/32"],
     "allowed_domains": ["archive.ubuntu.com", "security.ubuntu.com"],
     "bridge": "virbr-mcptest",
     "guard_table": "cookscodeinc_agent_guard_virbr_mcptest",

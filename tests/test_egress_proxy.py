@@ -160,8 +160,8 @@ def test_guard_refuses_non_agent_tables() -> None:
             "x",
             "filter",
             "eth0",
-            "10.0.0.1",
-            "10.0.0.2",
+            "10.99.0.1",
+            "10.99.0.2",
             "3128",
             "apply",
         ],
@@ -321,7 +321,7 @@ def test_a_network_set_up_before_this_change_is_carried_over(tmp_path) -> None:
 
 
 def test_nothing_is_carried_over_from_a_configuration_the_role_did_not_write(tmp_path) -> None:
-    (tmp_path / "squid.conf").write_text("http_port 10.0.0.1:3128 name=someone_else\n")
+    (tmp_path / "squid.conf").write_text("http_port 10.99.0.1:3128 name=someone_else\n")
     assert record(tmp_path, [UBUNTU])["migrated"] == []
 
 

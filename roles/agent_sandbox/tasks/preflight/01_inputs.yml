@@ -7,7 +7,7 @@
       - ansible_facts["os_family"] == "Debian"
       - agent_sandbox_uid | int >= 0
       - agent_sandbox_gid | int >= 0
-      - agent_sandbox_name is match("^(agent|ai-agent-[a-z0-9][a-z0-9-]{0,19})$")
+      - agent_sandbox_name is match(agent_sandbox_name_pattern)
     fail_msg: "Only dedicated agent identities on Debian-family hosts are supported."
 
 - name: "Inspect account and group databases"

@@ -71,6 +71,12 @@ egress_proxy_networks:
     guard_table: cookscodeinc_agent_guard_virbr_windows
 ```
 
+## After a host reboot
+
+Squid skips a listener whose address does not exist yet and does not try again, so it can miss a guest network's bridge
+that comes up after it. Each run of the role checks the listeners of its own networks and restarts Squid when one is
+missing. Run the role from the play that recovers the guest at boot, after its network is up.
+
 ## Author Information
 
 Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.

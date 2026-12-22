@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    egress_proxy - a run opens the listener of a guest network whose bridge came up after Squid, for example after a
+    host reboot.

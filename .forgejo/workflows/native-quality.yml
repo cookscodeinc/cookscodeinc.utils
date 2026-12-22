@@ -50,7 +50,7 @@ jobs:
           git init -q src
           cd src
           git fetch -q --no-tags --depth=1 \
-            "http://192.0.2.65:13300/${REPOSITORY}.git" "refs/heads/${SOURCE_REF}"
+            "${COOKSCODEINC_FORGEJO_URL}/${REPOSITORY}.git" "refs/heads/${SOURCE_REF}"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_SHA"
           git checkout -q --detach FETCH_HEAD
           git log -1 --format='checked out %H'
@@ -58,9 +58,9 @@ jobs:
       - name: "Install dependencies through the package proxy, then run the tests"
         working-directory: "src"
         env:
-          HTTPS_PROXY: "http://192.0.2.65:3128"
-          HTTP_PROXY: "http://192.0.2.65:3128"
-          NO_PROXY: "192.0.2.65"
+          HTTPS_PROXY: "${{ env.COOKSCODEINC_CI_PROXY }}"
+          HTTP_PROXY: "${{ env.COOKSCODEINC_CI_PROXY }}"
+          NO_PROXY: "${{ env.COOKSCODEINC_CI_NO_PROXY }}"
           PIP_DISABLE_PIP_VERSION_CHECK: "1"
         run: |
           set -euo pipefail

@@ -2,6 +2,8 @@
   <name>{{ libvirt_network_name }}</name>
 {% if libvirt_network_state | default("present") != "present" %}
   <uuid>{{ libvirt_network_expected_uuid }}</uuid>
+{% elif libvirt_network_uuid | default("") %}
+  <uuid>{{ libvirt_network_uuid }}</uuid>
 {% endif %}
   <bridge name="{{ libvirt_network_bridge }}" stp="off" delay="0"/>
   <dns enable="no"/>

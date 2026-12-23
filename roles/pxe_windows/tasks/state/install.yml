@@ -22,17 +22,20 @@
 # them. WinPE files use CRLF line endings: cmd.exe labels and goto are unreliable with LF only.
 - name: Write the WinPE and answer files
   ansible.builtin.template:
-    src: "{{ item.name }}.j2"
-    dest: "{{ pxe_windows_web_root }}/{{ item.name }}"
+    src: "{{ pxe_windows_winpe_file.name }}.j2"
+    dest: "{{ pxe_windows_web_root }}/{{ pxe_windows_winpe_file.name }}"
     owner: "root"
     group: "{{ pxe_windows_web_group }}"
     mode: "0640"
-    newline_sequence: "{{ item.newline }}"
+    newline_sequence: "{{ pxe_windows_winpe_file.newline }}"
   become: true
   no_log: true
   loop:
     - {name: "winpeshl.ini", newline: "\r\n"}
     - {name: "start.cmd", newline: "\r\n"}
+  loop_control:
+    loop_var: "pxe_windows_winpe_file"
+    label: "{{ pxe_windows_winpe_file.name }}"
 
 # With pxe_windows_confirm_disk one answer file per disk number (start.cmd picks the one typed at its prompt);
 # without it, one answer file for pxe_windows_disk_id.
@@ -53,7 +56,8 @@
     {{ range(pxe_windows_disk_choices | int) | list if pxe_windows_confirm_disk | bool
        else [pxe_windows_disk_id] }}
   loop_control:
-    loop_var: pxe_windows_answer_disk
+    loop_var: "pxe_windows_answer_disk"
+    label: "disk {{ pxe_windows_answer_disk }}"
 
 - name: Find answer files left from another disk setting
   ansible.builtin.find:
@@ -64,14 +68,15 @@
 
 - name: Remove answer files the current setting does not use
   ansible.builtin.file:
-    path: "{{ item.path }}"
+    path: "{{ pxe_windows_answer_file_found.path }}"
     state: "absent"
   loop: "{{ pxe_windows_answer_files_found.files }}"
   loop_control:
-    label: "{{ item.path | basename }}"
-  when: (item.path | basename) not in pxe_windows_answer_files_wanted
+    loop_var: "pxe_windows_answer_file_found"
+    label: "{{ pxe_windows_answer_file_found.path | basename }}"
+  when: (pxe_windows_answer_file_found.path | basename) not in pxe_windows_answer_files_wanted
   vars:
     pxe_windows_answer_files_wanted: >-
-      {{ (range(pxe_windows_disk_choices | int) | map('string') | map('regex_replace', '^(.*)$', 'autounattend-\\1.xml')
-          | list) if pxe_windows_confirm_disk | bool else ['autounattend.xml'] }}
+      {{ (['autounattend-'] | product(range(pxe_windows_disk_choices | int), ['.xml']) | map('join') | list)
+         if pxe_windows_confirm_disk | bool else ['autounattend.xml'] }}
   become: true

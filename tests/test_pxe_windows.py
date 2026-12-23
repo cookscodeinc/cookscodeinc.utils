@@ -2,7 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Render the pxe_windows templates and check what a client machine will receive."""
 
+import os
 import re
+import subprocess
+import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -12,7 +15,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 ROLE = Path(__file__).resolve().parents[1] / "roles/pxe_windows"
 NS = {"u": "urn:schemas-microsoft-com:unattend"}
-SHARE_PASSWORD = 'te%st&<pw>'
+SHARE_PASSWORD = "te%st&<pw>"
 ADMIN_PASSWORD = 'a<b>&c"d'
 
 
@@ -125,7 +128,10 @@ def test_disk_to_erase_is_typed_at_a_prompt() -> None:
     assert cmd.index("goto choose_disk") < cmd.index("setup.exe")
     menu = render("menu.ipxe", pxe_windows_disk_choices=3)
     assert [line.split()[1] for line in menu.splitlines() if "autounattend" in line and line.startswith("initrd")] == [
-        "${boot-url}/autounattend-0.xml", "${boot-url}/autounattend-1.xml", "${boot-url}/autounattend-2.xml"]
+        "${boot-url}/autounattend-0.xml",
+        "${boot-url}/autounattend-1.xml",
+        "${boot-url}/autounattend-2.xml",
+    ]
 
 
 def test_fixed_disk_when_the_prompt_is_turned_off() -> None:
@@ -158,3 +164,79 @@ def test_admin_password_is_temporary() -> None:
     assert commands[2] == "shutdown /l"
     off = ET.fromstring(render("autounattend.xml", pxe_windows_admin_password_change=False))
     assert off.find(".//u:AutoLogon", NS) is None and off.find(".//u:FirstLogonCommands", NS) is None
+
+
+def test_menu_title_is_a_setting() -> None:
+    """The title is the site's own text; the role ships a neutral one and names no company."""
+    assert "\nmenu Network boot\n" in render("menu.ipxe")
+    assert "\nmenu Example Lab installs\n" in render("menu.ipxe", pxe_windows_menu_title="Example Lab installs")
+
+
+def test_every_loop_names_its_variable_and_has_a_label() -> None:
+    """No loop uses the implicit `item`, which a caller's own loop around the role would overwrite."""
+    loops = 0
+    for path in sorted((ROLE / "tasks").rglob("*.yml")):
+        for task in yaml.safe_load(path.read_text(encoding="utf-8")):
+            if any(key == "loop" or key.startswith("with_") for key in task):
+                loops += 1
+                control = task.get("loop_control", {})
+                assert control.get("loop_var", "").startswith("pxe_windows_"), (path.name, task["name"])
+                assert control.get("label"), (path.name, task["name"])
+    assert loops == 6
+
+
+def run_role(web_root: Path, state: str, *arguments: str) -> str:
+    """Run the real role with real Ansible on a scratch folder; become is off, so nothing needs root."""
+    play = web_root.parent / "play.yml"
+    values = {
+        "ansible_become": False,
+        "ansible_python_interpreter": sys.executable,
+        "pxe_windows_state": state,
+        "pxe_windows_web_root": str(web_root),
+        "pxe_windows_web_group": "root",
+        "pxe_windows_boot_url": "http://pxe.example.test/pxe",
+        "pxe_windows_install_share": "\\\\pxe.example.test\\install",
+        "pxe_windows_admin_password": ADMIN_PASSWORD,
+        "pxe_windows_disk_choices": 2,
+        "pxe_windows_menu_title": "Example Lab installs",
+    }
+    tasks = [{"ansible.builtin.include_role": {"name": "pxe_windows"}}]
+    play.write_text(yaml.safe_dump([{"hosts": "localhost", "gather_facts": True, "vars": values, "tasks": tasks}]))
+    env = {**os.environ, "ANSIBLE_ROLES_PATH": str(ROLE.parent), "ANSIBLE_NOCOLOR": "1", "ANSIBLE_NOCOWS": "1"}
+    command = [str(Path(sys.executable).parent / "ansible-playbook"), "-i", "localhost,", "-c", "local", *arguments]
+    result = subprocess.run([*command, str(play)], capture_output=True, text=True, check=False, env=env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ADMIN_PASSWORD not in result.stdout + result.stderr
+    return result.stdout
+
+
+def test_install_run_plans_every_file(tmp_path: Path) -> None:
+    """Real Ansible in check mode (the files belong to root): the title is written, the answer files in use stay (the
+    role once removed every answer file it had just written), one left from another setting goes."""
+    root = tmp_path / "web/pxe"
+    root.mkdir(parents=True)
+    for name in ("autounattend-1.xml", "autounattend-7.xml"):
+        (root / name).write_text("old")
+    out = run_role(root, "present", "--check", "--diff")
+    assert "+menu Example Lab installs" in out
+    assert "changed: [localhost] => (item=autounattend-7.xml)" in out
+    assert "skipping: [localhost] => (item=autounattend-1.xml)" in out
+    assert sorted(p.name for p in root.iterdir()) == ["autounattend-1.xml", "autounattend-7.xml"]
+
+
+@pytest.mark.parametrize("state", ["absent", "teardown"])
+def test_removal_run_takes_only_the_roles_files(tmp_path: Path, state: str) -> None:
+    """Real Ansible removes the menu, the WinPE files and every answer file, leaves the Windows image tree, and a
+    repeat changes nothing."""
+    root = tmp_path / "web/pxe"
+    (root / "windows").mkdir(parents=True)
+    (root / "windows/wimboot").write_text("keep")
+    names = ["menu.ipxe", "winpeshl.ini", "start.cmd", "autounattend.xml", "autounattend-0.xml", "autounattend-31.xml"]
+    for name in names:
+        (root / name).write_text("written by the role")
+    out = run_role(root, state)
+    for label in ("winpeshl.ini", "start.cmd", "autounattend-0.xml", "autounattend-31.xml"):
+        assert f"changed: [localhost] => (item={label})" in out
+    assert [p.name for p in root.iterdir()] == ["windows"]
+    assert (root / "windows/wimboot").read_text() == "keep"
+    assert " changed=0 " in run_role(root, state)

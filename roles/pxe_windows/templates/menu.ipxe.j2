@@ -9,7 +9,7 @@ set boot-url {{ pxe_windows_boot_url | regex_replace('/+$', '') }}
 set win-url ${boot-url}/{{ pxe_windows_image_path | regex_replace('^/+|/+$', '') }}
 
 :menu
-menu Cooks Code network boot
+menu {{ pxe_windows_menu_title }}
 item local      Boot from local disk (default)
 item --gap --   ---- Erases a disk ----
 item windows11  Install {{ pxe_windows_image_name }} (ERASES {% if pxe_windows_confirm_disk | bool %}THE DISK YOU TYPE{% else %}DISK {{ pxe_windows_disk_id }}{% endif %})

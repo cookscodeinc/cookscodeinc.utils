@@ -14,8 +14,9 @@ pxe_windows_boot_url: ""
 pxe_windows_image_path: "windows"
 
 # The menu boots the local disk after the timeout; the install, which erases a disk, is only ever picked by hand.
-# Set pxe_windows_menu_manage to false once another role owns menu.ipxe.
+# Set pxe_windows_menu_manage to false once another role owns menu.ipxe. The title is the menu's first line.
 pxe_windows_menu_manage: true
+pxe_windows_menu_title: "Network boot"
 pxe_windows_menu_timeout: 10
 
 # SMB share holding the same extracted ISO (WinPE reads install.wim from it), and an optional share of .inf

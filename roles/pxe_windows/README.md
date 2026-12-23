@@ -64,6 +64,7 @@ who can reach the boot URL can read the share password and the administrator pas
 | `pxe_windows_boot_url` | str | HTTP URL that serves `pxe_windows_web_root`, e.g. `http://pxe.example.test/pxe`. Required. | `""` |
 | `pxe_windows_image_path` | str | Folder under the boot URL holding the extracted Windows ISO and wimboot. | `"windows"` |
 | `pxe_windows_menu_manage` | bool | Write `menu.ipxe`. Set false once a general PXE menu role owns it. | `true` |
+| `pxe_windows_menu_title` | str | Title shown at the top of the iPXE menu. | `"Network boot"` |
 | `pxe_windows_menu_timeout` | int | Seconds the menu waits before booting the local disk. | `10` |
 | `pxe_windows_install_share` | str | SMB share holding the extracted Windows ISO, e.g. `\\pxe.example.test\install`. Required. | `""` |
 | `pxe_windows_install_wim` | str | Path of install.wim inside the install share. | `"sources\install.wim"` |
@@ -114,6 +115,8 @@ straight to one; the default for every machine stays the local disk.
 - `pytest tests/test_pxe_windows.py` renders every template and checks the menu default, the answer file XML,
   escaping of passwords, the disk prompt, the per-disk answer files, the temporary administrator password and the
   CRLF line endings WinPE needs.
+  It also runs the role with real Ansible on a scratch folder: `present` in check mode (the files belong to root),
+  `absent` and `teardown` for real, with a repeat that changes nothing.
 - `molecule test -s default` in this role checks the role contract.
 - A real install needs a spare UEFI machine on the LAN: pick the install in the menu, and the disk is erased.
 

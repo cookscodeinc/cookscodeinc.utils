@@ -11,11 +11,12 @@
   when: pxe_windows_debug | bool
 
 - name: Load Windows PXE OS-specific variables
-  ansible.builtin.include_vars: "{{ item }}"
+  ansible.builtin.include_vars: "{{ pxe_windows_vars_file }}"
   with_first_found:
     - "{{ ansible_facts['os_family'] | lower }}.yml"
   loop_control:
-    label: "Loading variables file: {{ item }}"
+    loop_var: "pxe_windows_vars_file"
+    label: "Loading variables file: {{ pxe_windows_vars_file }}"
 
 - name: Run the Windows PXE preflight checks
   ansible.builtin.include_tasks: preflight/main.yml

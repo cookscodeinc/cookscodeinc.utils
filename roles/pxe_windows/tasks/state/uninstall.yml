@@ -3,12 +3,15 @@
 ---
 - name: Remove the WinPE and answer files
   ansible.builtin.file:
-    path: "{{ pxe_windows_web_root }}/{{ item }}"
+    path: "{{ pxe_windows_web_root }}/{{ pxe_windows_winpe_file }}"
     state: "absent"
   become: true
   loop:
     - "winpeshl.ini"
     - "start.cmd"
+  loop_control:
+    loop_var: "pxe_windows_winpe_file"
+    label: "{{ pxe_windows_winpe_file }}"
 
 - name: Find the answer files
   ansible.builtin.find:
@@ -19,11 +22,12 @@
 
 - name: Remove the answer files
   ansible.builtin.file:
-    path: "{{ item.path }}"
+    path: "{{ pxe_windows_answer_file_found.path }}"
     state: "absent"
   loop: "{{ pxe_windows_answer_files_found.files }}"
   loop_control:
-    label: "{{ item.path | basename }}"
+    loop_var: "pxe_windows_answer_file_found"
+    label: "{{ pxe_windows_answer_file_found.path | basename }}"
   become: true
 
 - name: Remove the iPXE menu

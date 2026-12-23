@@ -30,6 +30,10 @@ argument_specs:
         type: "bool"
         description: "Write menu.ipxe. Set false once a general PXE menu role owns it."
         default: true
+      pxe_windows_menu_title:
+        type: "str"
+        description: "Title shown at the top of the iPXE menu."
+        default: "Network boot"
       pxe_windows_menu_timeout:
         type: "int"
         description: "Seconds the iPXE menu waits before booting the local disk."

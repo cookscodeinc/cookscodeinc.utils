@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Every caller of the role manages only its own networks: each network is kept as a file on the host
+# (files/egress_proxy_networks.py), and the proxy's configuration and the boot guards service are written from all
+# of them. egress_proxy_networks_action is record (present) or forget (absent, teardown).
+- name: Create the helper folder
+  ansible.builtin.file:
+    path: "{{ egress_proxy_guard_helper | dirname }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: Install the networks helper
+  ansible.builtin.copy:
+    src: "egress_proxy_networks.py"
+    dest: "{{ egress_proxy_networks_helper }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+  become: true
+
+- name: Keep this run's networks on record and read every network on record
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "{{ egress_proxy_networks_helper }}"
+      - "{{ egress_proxy_networks_dir }}"
+      - "{{ egress_proxy_config }}"
+      - "{{ egress_proxy_guards_unit }}"
+      - "{{ egress_proxy_networks_action }}"
+    stdin: "{{ egress_proxy_networks | to_json }}"
+  register: egress_proxy_networks_record
+  changed_when: (egress_proxy_networks_record.stdout | from_json).changed
+  become: true
+
+- name: Use every network on record for the configuration
+  ansible.builtin.set_fact:
+    egress_proxy_all_networks: "{{ (egress_proxy_networks_record.stdout | from_json).networks }}"

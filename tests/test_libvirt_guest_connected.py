@@ -61,18 +61,21 @@ def test_connected_sequence_preserves_disconnected_boot_and_requires_lock():
     operations = tasks[-1]["block"]
     operation_names = [task["name"] for task in operations]
     stop = operation_names.index(
-        "Request a bounded graceful shutdown of the exact guest"
+        "Shut the exact guest down cleanly, with no forced stop"
     )
+    assert operations[stop]["ansible.builtin.include_tasks"] == "shutdown.yml"
+    shutdown = yaml.safe_load((state / "shutdown.yml").read_text())
+    assert [task["name"] for task in shutdown] == [
+        "Request a bounded graceful shutdown of the exact guest",
+        "Wait for verified normal shutdown with no forced stop",
+    ]
     assert (
         operation_names.index(
             "Require the enrolled socket and service to be stopped before shutdown"
         )
         < stop
     )
-    assert stop < operation_names.index(
-        "Wait for verified normal shutdown with no forced stop"
-    )
-    start_group = operations[4]["block"]
+    start_group = operations[stop + 1]["block"]
     assert start_group[-2]["ansible.builtin.include_tasks"] == "connected_network.yml"
     assert "Start only the existing exact approved guest" == start_group[-1]["name"]
     assert "net-destroy" not in (state / "connected.yml").read_text()

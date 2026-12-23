@@ -17,6 +17,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Prepare and define a networkless guest without starting it."
+      libvirt_guest_uuid:
+        type: "str"
+        default: ""
+        description: "UUID of a new Ubuntu guest; empty lets libvirt pick one."
       libvirt_guest_name:
         type: "str"
         default: "agent-sandbox-test"
@@ -75,10 +79,14 @@ argument_specs:
         type: "str"
         default: ""
         description: "Explicit reviewed isolated KVM lab product UUID for inspect, teardown or boot."
+      libvirt_guest_expected_network_uuid:
+        type: "str"
+        default: ""
+        description: "UUID of libvirt_guest_network, needed to remove a guest that has a network (teardown)."
       libvirt_guest_teardown_approved:
         type: "bool"
         default: false
-        description: "Authorize removal of only the identified disposable domain and its dedicated files."
+        description: "Authorize removal of only the identified guest, its disk and its dedicated files."
       libvirt_guest_boot_approved:
         type: "bool"
         default: false
@@ -154,3 +162,76 @@ argument_specs:
         default: 268435456
         description: >-
           Windows: a guest whose disk holds less than this has not started Setup; its boot prompt is answered.
+      libvirt_guest_windows_extra_public_keys:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Windows: more ssh-ed25519 public keys for the Administrator's SSH login, written at install beside
+          libvirt_guest_ssh_public_key (the SSH session cannot add keys later).
+      libvirt_guest_windows_prevent_device_encryption:
+        type: "bool"
+        default: false
+        description: >-
+          Windows: stop Windows 11 from encrypting C: with BitLocker by itself, so the host can read and repair the
+          disk.
+      libvirt_guest_windows_reinstall_approved:
+        type: "bool"
+        default: false
+        description: >-
+          Windows: let state/windows_reinstall.yml delete the guest's disk and install Windows again (with
+          libvirt_guest_expected_uuid; never while the guest answers SSH).
+      libvirt_guest_windows_ssh_host:
+        type: "str"
+        default: ""
+        description: "Windows: the guest's SSH address, checked by state/windows_oobe_repair.yml."
+      libvirt_guest_windows_ssh_port:
+        type: "int"
+        default: 22
+        description: "Windows: the guest's SSH port, checked by the out-of-box repair."
+      libvirt_guest_windows_ssh_probe_seconds:
+        type: "int"
+        default: 20
+        description: "Windows: how long the out-of-box repair waits for SSH before it looks at the guest's disk."
+      libvirt_guest_windows_shutdown_seconds:
+        type: "int"
+        default: 120
+        description: "Windows: how long the out-of-box repair waits for a shutdown before it powers the guest off."
+      libvirt_guest_windows_repair_install_tools:
+        type: "bool"
+        default: true
+        description: "Windows: install the libguestfs Python bindings on the host for the out-of-box repair."
+      libvirt_guest_resize_host:
+        type: "str"
+        default: ""
+        description: "Resize: host that runs libvirt, when the play runs on the guest itself; empty for this host."
+      libvirt_guest_resize_idle_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Resize: command in the guest that prints nothing when the guest has no work; empty to not wait."
+      libvirt_guest_resize_idle_timeout:
+        type: "int"
+        default: 1800
+        description: "Resize: seconds to wait for a guest without work; after that nothing is stopped or changed."
+      libvirt_guest_resize_units:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Resize: services in the guest to stop and disable before it shuts down."
+      libvirt_guest_resize_restart_units:
+        type: "bool"
+        default: true
+        description: "Resize: start and enable those services again after the resize."
+      libvirt_guest_resize_start:
+        type: "bool"
+        default: false
+        description: "Resize: start a guest that was found off."
+      libvirt_guest_resize_reserve_mib:
+        type: "int"
+        default: 8192
+        description: "Resize: memory in MiB the host must keep beside the guest's new size."
+      libvirt_guest_resize_boot_timeout:
+        type: "int"
+        default: 240
+        description: "Resize: seconds the guest may take to answer again after it started."

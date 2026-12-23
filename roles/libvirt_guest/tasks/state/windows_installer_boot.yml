@@ -26,12 +26,26 @@
   changed_when: false
   become: true
 
+# Inside a folded block scalar a backslash is literal, so the pattern takes single backslashes.
+- name: "Read the written size of the Windows disk"
+  ansible.builtin.set_fact:
+    libvirt_guest_windows_allocation: >-
+      {{ libvirt_guest_windows_disk_info.stdout | regex_findall('^Allocation:\s+([0-9]+)\s*$', multiline=True) }}
+
+# Unreadable output must stop the run: a guest is reset only when its disk is known to be (nearly) empty.
+- name: "Require the written size of the Windows disk"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_windows_allocation | length == 1
+    fail_msg: >-
+      Could not read "Allocation:" from virsh domblkinfo for {{ libvirt_guest_name }} ({{ libvirt_guest_disk }});
+      the guest was not touched. virsh said: {{ libvirt_guest_windows_disk_info.stdout }}
+    quiet: true
+
 - name: "Decide whether Windows Setup still has to be booted"
   ansible.builtin.set_fact:
     libvirt_guest_windows_setup_pending: >-
-      {{ (libvirt_guest_windows_disk_info.stdout
-          | regex_search('Allocation:\\s+([0-9]+)', '\\1') | first | int)
-         < libvirt_guest_windows_unstarted_bytes | int }}
+      {{ (libvirt_guest_windows_allocation | first | int) < (libvirt_guest_windows_unstarted_bytes | int) }}
 
 - name: "Restart a guest whose Windows Setup never started"
   ansible.builtin.command:

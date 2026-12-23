@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    egress_proxy - opens the listener of a guest network whose bridge came up after Squid: at boot with the new service
+    cookscodeinc-egress-proxy-listeners, and in every run of the role.

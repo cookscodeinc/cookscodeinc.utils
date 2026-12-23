@@ -9,7 +9,7 @@ http_access deny !Safe_ports
 http_access deny CONNECT !SSL_ports
 http_access deny manager
 
-{% for network in egress_proxy_networks %}
+{% for network in egress_proxy_all_networks %}
 # {{ network.name }}
 http_port {{ network.listen_address }}:{{ network.port | default(3128) }} name={{ network.name }}
 acl {{ network.name }}_port myportname {{ network.name }}

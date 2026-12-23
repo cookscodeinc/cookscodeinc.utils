@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    libvirt_network - ``persist`` sets the guest's autostart both ways: with ``libvirt_network_guest_autostart: false``
+    a guest that still has libvirt's autostart from an earlier run loses it. Before, the setting could only switch it
+    on, and ``libvirt_guest``'s connected lifecycle then refused the guest ("Wrong Autostart").

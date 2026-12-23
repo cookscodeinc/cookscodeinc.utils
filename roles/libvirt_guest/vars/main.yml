@@ -4,3 +4,43 @@
 libvirt_guest_uri: "qemu:///system"
 libvirt_guest_directory: "/var/lib/libvirt/images/{{ libvirt_guest_name }}"
 libvirt_guest_disk: "{{ libvirt_guest_directory }}/disk.qcow2"
+
+# The libguestfs Python bindings for state/windows_oobe_repair.yml (files/windows_oobe_answer_file.py).
+libvirt_guest_guestfs_package: >-
+  {{ 'python3-libguestfs' if (ansible_facts.os_family | default('Debian')) == 'RedHat' else 'python3-guestfs' }}
+# The out-of-box locale settings an answer file's oobeSystem pass needs so OOBE asks nothing (same as
+# templates/autounattend.xml.j2).
+libvirt_guest_windows_oobe_locale_xml: >-
+  <component name="Microsoft-Windows-International-Core" processorArchitecture="amd64"
+  publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+  <InputLocale>en-US</InputLocale> <SystemLocale>en-US</SystemLocale>
+  <UILanguage>en-US</UILanguage> <UserLocale>en-US</UserLocale></component>
+
+# Entry point resize (tasks/resize.yml).
+libvirt_guest_resize_argv:
+  - "/usr/bin/python3"
+  - "-I"
+  - "-B"
+  - "-c"
+  - "{{ lookup('ansible.builtin.file', 'resize_guest.py') }}"
+libvirt_guest_resize_request:
+  uri: "{{ libvirt_guest_uri }}"
+  name: "{{ libvirt_guest_name }}"
+  uuid: "{{ libvirt_guest_expected_uuid }}"
+  host_uuid: "{{ libvirt_guest_expected_host_uuid }}"
+  vcpus: "{{ libvirt_guest_vcpus | int }}"
+  memory_mib: "{{ libvirt_guest_memory_mib | int }}"
+  reserve_mib: "{{ libvirt_guest_resize_reserve_mib | int }}"
+  shutdown_timeout: "{{ libvirt_guest_shutdown_timeout | int }}"
+  start: "{{ libvirt_guest_resize_start | bool }}"
+  lock: "/run/cookscodeinc-libvirt-lifecycle/host.lock"
+# Entry point first_boot_media (tasks/first_boot_media.yml): the program, the libvirt connection and the exact guest.
+libvirt_guest_first_boot_media_argv:
+  - "/usr/bin/python3"
+  - "-I"
+  - "-B"
+  - "-c"
+  - "{{ lookup('ansible.builtin.file', 'first_boot_media.py') }}"
+  - "{{ libvirt_guest_uri }}"
+  - "{{ libvirt_guest_name }}"
+  - "{{ libvirt_guest_expected_uuid }}"

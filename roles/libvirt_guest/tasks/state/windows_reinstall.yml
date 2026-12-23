@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Reinstalls Windows on an existing guest from scratch (decided: example-vm stuck in out-of-box setup on a
+# disk the host could not read). Only with libvirt_guest_windows_reinstall_approved, only for the guest whose UUID is
+# libvirt_guest_expected_uuid, and only while its SSH does not answer: a working Windows is never deleted.
+#
+# The guest is powered off, and its disk and answer file ISO (the files state/windows_media.yml made in its own
+# directory) are deleted and made again with the current answer file. The guest's definition, network, firmware and
+# the installation ISOs are kept. The guest is left off with a blank disk: state/windows_installer_boot.yml then starts
+# it and boots Windows Setup.
+
+- name: "Require an approved reinstall of one known guest"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_windows_reinstall_approved | bool
+      - libvirt_guest_expected_uuid is match("^[0-9a-f-]{36}$")
+      - libvirt_guest_windows_ssh_host | length > 0
+    fail_msg: >-
+      A reinstall needs libvirt_guest_windows_reinstall_approved: true, the guest's libvirt_guest_expected_uuid and
+      libvirt_guest_windows_ssh_host. Nothing was changed.
+    quiet: true
+
+- name: "Read the guest's UUID (reinstall)"
+  ansible.builtin.command:
+    argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domuuid", "{{ libvirt_guest_name }}"]
+  register: libvirt_guest_reinstall_uuid
+  changed_when: false
+  become: true
+
+- name: "Require the guest this reinstall was approved for"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_reinstall_uuid.stdout | trim == libvirt_guest_expected_uuid
+    fail_msg: >-
+      {{ libvirt_guest_name }} has UUID {{ libvirt_guest_reinstall_uuid.stdout | trim }}, not the expected
+      {{ libvirt_guest_expected_uuid }}. Nothing was changed.
+    quiet: true
+
+- name: "Check whether the guest answers SSH (reinstall)"
+  ansible.builtin.wait_for:
+    host: "{{ libvirt_guest_windows_ssh_host }}"
+    port: "{{ libvirt_guest_windows_ssh_port | int }}"
+    timeout: "{{ libvirt_guest_windows_ssh_probe_seconds | int }}"
+  register: libvirt_guest_reinstall_ssh
+  failed_when: false
+
+- name: "Refuse to reinstall a guest that answers SSH"
+  ansible.builtin.assert:
+    that:
+      - (libvirt_guest_reinstall_ssh.state | default('')) != 'started'
+    fail_msg: >-
+      {{ libvirt_guest_name }} answers SSH on {{ libvirt_guest_windows_ssh_host }}:{{ libvirt_guest_windows_ssh_port }};
+      a working Windows is never reinstalled. Nothing was changed.
+    quiet: true
+
+- name: "Read whether the guest is running (reinstall)"
+  ansible.builtin.command:
+    argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domstate", "{{ libvirt_guest_name }}"]
+  register: libvirt_guest_reinstall_state
+  changed_when: false
+  become: true
+
+- name: "Power off the guest before its disk is replaced"
+  ansible.builtin.command:
+    argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "destroy", "{{ libvirt_guest_name }}"]
+  changed_when: true
+  become: true
+  when: libvirt_guest_reinstall_state.stdout | trim != 'shut off'
+
+- name: "Delete the guest's disk and answer file media"
+  ansible.builtin.file:
+    path: "{{ libvirt_guest_reinstall_file }}"
+    state: absent
+  loop:
+    - "{{ libvirt_guest_disk }}"
+    - "{{ libvirt_guest_directory }}/unattend.iso"
+    - "{{ libvirt_guest_directory }}/unattend"
+  loop_control:
+    loop_var: libvirt_guest_reinstall_file
+  become: true
+
+- name: "Make a blank disk and the current answer file ISO"
+  ansible.builtin.include_tasks: "state/windows_media.yml"
+
+- name: "Report the reinstall"
+  ansible.builtin.debug:
+    msg: >-
+      {{ libvirt_guest_name }}: disk and answer file ISO made again; the guest is off with a blank disk, and Windows
+      Setup is booted next (state/windows_installer_boot.yml).

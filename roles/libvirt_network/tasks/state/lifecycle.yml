@@ -11,7 +11,7 @@
       - >-
         libvirt_network_state == "inspect" or
         lookup("ansible.builtin.vars", "libvirt_network_"
-        ~ {"started": "start", "stopped": "stop", "recover": "recover", "teardown": "teardown",
+        ~ {"started": "start", "stopped": "stop", "recover": "recover",
         "persist": "persist"}[libvirt_network_state]
         ~ "_approved") is sameas true
 
@@ -42,7 +42,7 @@
       - not libvirt_network_lifecycle.running
   when:
     - >-
-      libvirt_network_state in ["stopped", "teardown"] or
+      libvirt_network_state == "stopped" or
       (libvirt_network_state in ["started", "recover"] and
       not (libvirt_network_lifecycle.present and
       libvirt_network_lifecycle.guard and libvirt_network_lifecycle.ipv6_disabled))
@@ -68,7 +68,7 @@
   become: true
   changed_when: true
   when:
-    - libvirt_network_state in ["stopped", "teardown"]
+    - libvirt_network_state == "stopped"
     - libvirt_network_lifecycle.present
     - not ansible_check_mode
 

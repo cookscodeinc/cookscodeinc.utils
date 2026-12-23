@@ -1,0 +1,112 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Remove a network completely, once no guest is defined on it: the network, its guard, and what the state persist saved
+# for it (its guard file, its definition and its entry in networks.json). The guard goes after the network, so nothing
+# ever runs on the bridge without it. The guard loader, the libvirt hook and the guard folder stay: every network of
+# this host shares them. See README.md, "Complete teardown".
+- name: "Require the exact network and the approval to remove it"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_teardown_approved is sameas true
+      - libvirt_network_guard_scope == "bridge"
+      - libvirt_network_expected_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+      - libvirt_network_expected_host_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+      - libvirt_network_subnet is match("^[0-9.]+/28$")
+    fail_msg: >-
+      Removing {{ libvirt_network_name }} needs libvirt_network_teardown_approved: true, its
+      libvirt_network_expected_uuid, libvirt_network_expected_host_uuid, libvirt_network_bridge and
+      libvirt_network_subnet, and libvirt_network_guard_scope: "bridge". Nothing was changed.
+
+- name: "Verify this host transaction holds the lifecycle lock before the network is removed"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/lifecycle_lock.py') }}"
+  changed_when: false
+  become: true
+  when: not ansible_check_mode
+
+- name: "Look at what the teardown will remove"
+  ansible.builtin.include_tasks: "teardown_probe.yml"
+
+- name: "Say what the teardown will remove"
+  ansible.builtin.debug:
+    msg: "{{ libvirt_network_teardown_found }}"
+
+# Check mode only reports: the guest, proxy and relay that a real run removes first are still there then.
+- name: "Refuse while a guest is defined on the network or a proxy or relay still uses its guard"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_teardown_found.guests | length == 0
+      - libvirt_network_teardown_found.guard_tags | length == 0
+    fail_msg: >-
+      The network {{ libvirt_network_name }} is still used; nothing of it was removed. Remove first what is listed
+      here. Guests defined on it: {{ libvirt_network_teardown_found.guests | join(', ') | default('none', true) }}.
+      Rules of a proxy or relay in its guard:
+      {{ libvirt_network_teardown_found.guard_tags | join(', ') | default('none', true) }}.
+  when: not ansible_check_mode
+
+- name: "Require the exact guard of this role before it is deleted"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_verify_guard.yml"
+  vars:
+    libvirt_network_guard_extra_comments: "{{ libvirt_network_teardown_found.guard_tags }}"
+  when: libvirt_network_teardown_found.guard
+
+- name: "Remove the network, then its guard, then what persist saved"
+  when:
+    - not ansible_check_mode
+    - libvirt_network_teardown_found.present
+  block:
+    - name: "Stop the network"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-destroy", "{{ libvirt_network_expected_uuid }}"]
+      changed_when: true
+      become: true
+      when: libvirt_network_teardown_found.active
+
+    - name: "Remove the network's permanent definition"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "net-undefine", "{{ libvirt_network_expected_uuid }}"]
+      changed_when: true
+      become: true
+      when: libvirt_network_teardown_found.defined
+
+    - name: "Delete the network's guard"
+      ansible.builtin.command:
+        argv: ["nft", "delete", "table", "inet", "{{ libvirt_network_guard_table }}"]
+      changed_when: true
+      become: true
+      when: libvirt_network_teardown_found.guard
+
+    - name: "Take the network off the record of protected networks"
+      ansible.builtin.copy:
+        dest: "{{ libvirt_network_guard_dir }}/networks.json"
+        owner: "root"
+        group: "root"
+        mode: "0600"
+        content: "{{ libvirt_network_teardown_found.kept | to_nice_json }}"
+      become: true
+      when: libvirt_network_teardown_found.recorded
+
+    - name: "Delete the saved guard and the saved definition"
+      ansible.builtin.file:
+        path: "{{ libvirt_network_teardown_file }}"
+        state: "absent"
+      loop: "{{ libvirt_network_teardown_found.saved }}"
+      loop_control:
+        loop_var: libvirt_network_teardown_file
+        label: "{{ libvirt_network_teardown_file }}"
+      become: true
+
+    - name: "Look a last time"
+      ansible.builtin.include_tasks: "teardown_probe.yml"
+
+    - name: "Require that nothing of the network is left"
+      ansible.builtin.assert:
+        that:
+          - not libvirt_network_teardown_found.present
+        fail_msg: "Something of {{ libvirt_network_name }} is left: {{ libvirt_network_teardown_found }}"

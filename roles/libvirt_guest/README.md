@@ -6,6 +6,8 @@ support and a verified Ubuntu QCOW2 image. Package installation belongs
 in the package collection. Creation refuses name and storage collisions. The separate inspect and
 teardown actions support retirement of a stopped disposable fixture on
 an exclusive isolated KVM lab. Neither action adopts or boots a guest.
+Teardown of a guest that has a network removes it with its disk: see
+[Remove a VM completely](#remove-a-vm-completely).
 
 ## Role Variables
 
@@ -16,13 +18,15 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_connected_transport_unit` | str | Existing restricted unit basename for socket and service shutdown checks. | `""` |
 | `libvirt_guest_expected_uuid` | `""` | Reviewed guest UUID for inspect, teardown or boot. |
 | `libvirt_guest_expected_host_uuid` | `""` | Reviewed isolated lab product UUID. |
-| `libvirt_guest_teardown_approved` | `false` | Explicitly authorize scoped retirement. |
+| `libvirt_guest_expected_network_uuid` | `""` | UUID of `libvirt_guest_network`, needed to remove a guest that has a network. |
+| `libvirt_guest_teardown_approved` | `false` | Explicitly authorize scoped retirement, or the removal of a guest that has a network. |
 | `libvirt_guest_boot_approved` | `false` | Explicitly authorize a bounded disconnected boot and shutdown. |
 | `libvirt_guest_boot_timeout` | `300` | Serial observation timeout (30–600 seconds). |
 | `libvirt_guest_shutdown_timeout` | `90` | Graceful shutdown timeout (15–180 seconds). |
 | `libvirt_guest_debug` | `false` | Show non-sensitive plan details. |
 | `libvirt_guest_create_approved` | `false` | Explicitly authorize creating a new guest; false runs preflight only. |
 | `libvirt_guest_define_only` | `false` | Prepare and register a stopped networkless guest; incompatible with nested virtualization or a named network. |
+| `libvirt_guest_uuid` | `""` | UUID of a new Ubuntu guest; empty lets libvirt pick one. |
 | `libvirt_guest_name` | `"agent-sandbox-test"` | Unique guest name beginning with agent-. |
 | `libvirt_guest_image_path` | `""` | Existing root-owned verified standalone QCOW2 cloud image under /var/lib/libvirt/images. |
 | `libvirt_guest_image_sha256` | `""` | Expected SHA-256 digest from verified image provenance. |
@@ -44,6 +48,22 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_windows_product_key` | Microsoft's generic Windows 11 Pro key | Windows only: the key in the answer file; it selects the edition and does not activate. Empty for evaluation media (no key written). |
 | `libvirt_guest_windows_boot_keys` | `30` | Windows only: seconds of Enter presses after the guest starts, answering the ISO's "Press any key to boot from CD or DVD" prompt so Setup boots with no one at the console (`tasks/state/windows_installer_boot.yml`). |
 | `libvirt_guest_windows_unstarted_bytes` | `268435456` | Windows only: an existing guest whose disk holds less than this (256 MiB) never started Setup; `state/windows_installer_boot.yml` resets it and answers the prompt. A guest with Windows installed is never touched. |
+| `libvirt_guest_windows_extra_public_keys` | `[]` | Windows only: more ssh-ed25519 public keys for the Administrator's SSH login (e.g. an agent's own key), written at install beside `libvirt_guest_ssh_public_key`. The SSH session cannot add keys to `administrators_authorized_keys` later. |
+| `libvirt_guest_windows_prevent_device_encryption` | `false` | Windows only: stop Windows 11 from encrypting C: with BitLocker by itself (it does on a guest with a TPM and Secure Boot), so the host can read and repair the disk (`state/windows_oobe_repair.yml`). |
+| `libvirt_guest_windows_reinstall_approved` | `false` | Windows only: lets `state/windows_reinstall.yml` delete an existing guest's disk and answer file ISO and make them again, so the next boot reinstalls Windows from scratch. Needs `libvirt_guest_expected_uuid` and `libvirt_guest_windows_ssh_host`; refuses while the guest answers SSH. Give it with `-e` on the run that should do it. |
+| `libvirt_guest_windows_ssh_host` | `""` | Windows only: the guest's SSH address for `state/windows_oobe_repair.yml`, which repairs an installed guest whose out-of-box setup waits at the console (SSH down, saved answer file missing the locale settings): shut down, locale added to the saved file with libguestfs, started; a libguestfs error stops the play with its message. Required by that file. |
+| `libvirt_guest_windows_ssh_port` | `22` | Windows only: the guest's SSH port checked by the out-of-box repair. |
+| `libvirt_guest_windows_ssh_probe_seconds` | `20` | Windows only: how long the out-of-box repair waits for SSH before it looks at the guest's disk. |
+| `libvirt_guest_windows_shutdown_seconds` | `120` | Windows only: how long the out-of-box repair waits for a shutdown before it powers the guest off (out-of-box setup holds no user data). |
+| `libvirt_guest_windows_repair_install_tools` | `true` | Windows only: install the libguestfs Python bindings (`python3-guestfs`; `python3-libguestfs` on RHEL) on the host for the out-of-box repair. |
+| `libvirt_guest_resize_host` | `""` | Resize: host that runs libvirt, when the play runs on the guest itself; empty for this host. |
+| `libvirt_guest_resize_idle_command` | `[]` | Resize: command in the guest that prints nothing when the guest has no work; empty to not wait. |
+| `libvirt_guest_resize_idle_timeout` | `1800` | Resize: seconds to wait for a guest without work; after that nothing is stopped or changed. |
+| `libvirt_guest_resize_units` | `[]` | Resize: services in the guest to stop and disable before it shuts down. |
+| `libvirt_guest_resize_restart_units` | `true` | Resize: start and enable those services again after the resize. |
+| `libvirt_guest_resize_start` | `false` | Resize: start a guest that was found off. |
+| `libvirt_guest_resize_reserve_mib` | `8192` | Resize: memory in MiB the host must keep beside the guest's new size. |
+| `libvirt_guest_resize_boot_timeout` | `240` | Resize: seconds the guest may take to answer again after it started. |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.
@@ -250,3 +270,127 @@ transport socket and service to be inactive and uses only bounded graceful ACPI
 shutdown. This does not redefine the guest, regenerate SSH identity, recreate
 disks, or force stop. The existing bounded disconnected boot is unchanged.
 Validate the complete site transaction on a disposable fixture before recovery.
+
+## The first boot's medium
+
+State `present` starts a new guest with its cloud-init data in a CD drive (`virt-install --cloud-init`) and saves the
+guest's definition with that drive empty. The running guest therefore keeps the medium until it is shut off once, and
+the start check of the connected lifecycle (state `started`) refuses a running guest whose CD drive holds a medium:
+"Unexpected guest media".
+
+The entry point `first_boot_media` takes that medium off the running guest. It empties every CD drive that holds a
+medium in the running guest and none in the saved definition (`virsh change-media --eject --live`); a medium the saved
+definition also has is the guest's own and is never touched. Nothing happens when no drive holds such a medium or when
+the guest is not running, so it can stand in a play that runs often. The guest is given by its name and its UUID, and
+another guest of that name is refused.
+
+Call it once the guest's first boot has finished (for an Ubuntu guest: after `cloud-init status --wait` has returned
+inside it). A medium taken away earlier leaves the guest without its first-boot settings.
+
+```yaml
+- name: "Take the first boot's medium off the running guest"
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.libvirt_guest
+    tasks_from: first_boot_media
+  vars:
+    libvirt_guest_name: "agent-example"
+    libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
+```
+
+An emptied drive keeps an empty `<source index='N'/>` in libvirt's running definition (the drive's place in the storage
+chain). The start check accepts exactly that, in a running guest only: one attribute, nothing inside. Any source that
+names a medium is refused as before, and so is any source at all in a saved definition.
+
+## Resize an existing guest
+
+The entry point `resize` gives an existing guest the size in `libvirt_guest_vcpus` and `libvirt_guest_memory_mib`. It
+does nothing when the guest already has it, so it can stand in a play that runs often. Otherwise it:
+
+1. checks the guest's and the host's UUID, and that the host has the CPU threads and memory
+   (`libvirt_guest_resize_reserve_mib` stays free);
+2. in the guest, waits until `libvirt_guest_resize_idle_command` prints nothing, then stops
+   `libvirt_guest_resize_units`;
+3. on the host, holds the libvirt lifecycle lock, asks the guest to shut down (never by force), changes only its vCPUs,
+   memory and CPU topology, and starts it again. Disk, network, UUID and autostart stay;
+4. waits for the guest and starts the services again (`libvirt_guest_resize_restart_units`).
+
+If the guest does not shut down in `libvirt_guest_shutdown_timeout`, or does not start with the new size, the run stops
+with the reason, the old size stays or is put back, and the services are started again. Guests with NUMA cells, pinned
+or individually managed vCPUs are refused.
+
+Run it on the guest to use step 2, with the libvirt host in `libvirt_guest_resize_host`:
+
+```yaml
+- hosts: "build_guests"
+  tasks:
+    - ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+        tasks_from: "resize"
+      vars:
+        libvirt_guest_name: "agent-build"
+        libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
+        libvirt_guest_vcpus: 8
+        libvirt_guest_memory_mib: 16384
+        libvirt_guest_resize_host: "kvm-host.example.invalid"
+        libvirt_guest_resize_idle_command: ["docker", "ps", "--quiet"]
+        libvirt_guest_resize_units: ["build-worker.service"]
+```
+
+## Remove a VM completely
+
+`libvirt_guest_state: teardown` with a `libvirt_guest_network` removes the guest and frees its disk. It cannot be undone.
+It works for ordinary and nested-virtualization guests, running or off, and needs `libvirt_guest_teardown_approved: true`
+and the exact UUIDs of the guest, its network and the host (the one libvirt reports: `virsh capabilities`). It:
+
+1. looks first and changes nothing. It stops when the guest, host or network has another UUID; when the guest's folder
+   holds anything besides its disk, `user-data.yml` and `network-config.yml` (it lists the rest); when another guest uses
+   a file of that folder; when there are snapshots, checkpoints or a saved state; when the guest keeps UEFI variables or
+   a TPM (a Windows guest: not removed by this state);
+2. asks the guest to shut down and waits at most `libvirt_guest_shutdown_timeout` seconds. It is never forced: if it does
+   not shut down, nothing is removed;
+3. deletes the disk the definition names and the two first-boot files, then the empty folder, then the storage pool
+   virt-install made for that folder, and last the definition. The definition proves whose disk it is, so a run that was
+   interrupted is finished by the next one;
+4. looks again and fails when anything is left.
+
+A second run finds nothing and changes nothing. The downloaded cloud image stays: guests share it. `--check` lists what
+would go. Like the connected lifecycle, it runs only inside a root transaction that holds the host's libvirt lifecycle
+lock (`/run/cookscodeinc-libvirt-lifecycle/host.lock`).
+
+A role that makes a VM takes it away in the reverse order of creation, in one such transaction:
+
+1. what lets others reach the guest: `cookscodeinc.utils.libvirt_ssh_transport` with
+   `libvirt_ssh_transport_state: teardown`, if it has one;
+2. what lets the guest out: a relay, then `cookscodeinc.utils.egress_proxy` with `egress_proxy_state: absent` for this
+   network. Both take their rules out of the network's guard; the network's teardown refuses while one is left;
+3. the guest (this role);
+4. the network with its guard (`cookscodeinc.utils.libvirt_network`, `libvirt_network_state: teardown`), which refuses
+   while a guest is defined on it;
+5. the VM role's own folders: keys, identities, state.
+
+```yaml
+- name: "Remove the guest and its disk"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.libvirt_guest"
+  vars:
+    libvirt_guest_state: "teardown"
+    libvirt_guest_teardown_approved: true
+    libvirt_guest_name: "agent-build"
+    libvirt_guest_network: "agent-build"
+    libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
+    libvirt_guest_expected_host_uuid: "99999999-2222-4333-8444-555555555555"
+    libvirt_guest_expected_network_uuid: "22222222-2222-4333-8444-555555555555"
+
+- name: "Remove its network and guard"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.libvirt_network"
+  vars:
+    libvirt_network_state: "teardown"
+    libvirt_network_teardown_approved: true
+    libvirt_network_name: "agent-build"
+    libvirt_network_bridge: "virbr-build"
+    libvirt_network_subnet: "192.168.100.32/28"
+    libvirt_network_guard_scope: "bridge"
+    libvirt_network_expected_uuid: "22222222-2222-4333-8444-555555555555"
+    libvirt_network_expected_host_uuid: "99999999-2222-4333-8444-555555555555"
+```

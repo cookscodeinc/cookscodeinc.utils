@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 from ansible.plugins.test.core import TestModule
 from jinja2 import Environment, StrictUndefined
@@ -18,15 +19,15 @@ ROLE = Path(__file__).resolve().parents[1] / "roles/egress_proxy"
 NETWORKS = [
     {
         "name": "agent_windows",
-        "listen_address": "192.0.2.113",
+        "listen_address": "192.168.100.113",
         "port": 3128,
-        "clients": ["192.0.2.114/32"],
+        "clients": ["192.168.100.114/32"],
         "allowed_domains": [".windowsupdate.com", ".update.microsoft.com"],
     },
     {
         "name": "other",
-        "listen_address": "192.0.2.129",
-        "clients": ["192.0.2.130/32"],
+        "listen_address": "192.168.100.129",
+        "clients": ["192.168.100.130/32"],
         "allowed_domains": ["example.org"],
     },
 ]
@@ -36,7 +37,7 @@ def config() -> list[str]:
     env = Environment(undefined=StrictUndefined)
     text = env.from_string((ROLE / "templates/squid.conf.j2").read_text()).render(
         ansible_managed="managed",
-        egress_proxy_networks=NETWORKS,
+        egress_proxy_all_networks=NETWORKS,
         egress_proxy_cache_dir="/var/spool/squid",
         egress_proxy_cache_size_mb=20480,
     )
@@ -46,8 +47,8 @@ def config() -> list[str]:
 def test_listens_only_on_each_bridge_address() -> None:
     ports = [line for line in config() if line.startswith("http_port")]
     assert ports == [
-        "http_port 192.0.2.113:3128 name=agent_windows",
-        "http_port 192.0.2.129:3128 name=other",
+        "http_port 192.168.100.113:3128 name=agent_windows",
+        "http_port 192.168.100.129:3128 name=other",
     ]
 
 
@@ -114,7 +115,7 @@ def run_guard(
 
     monkeypatch.setattr(module, "run", fake)
     argv = ["agent_windows", "cookscodeinc_agent_guard_virbr_windows", "virbr-windows"]
-    result = module.main([*argv, "192.0.2.113", "192.0.2.114", "3128", action])
+    result = module.main([*argv, "192.168.100.113", "192.168.100.114", "3128", action])
     return result, calls
 
 
@@ -159,8 +160,8 @@ def test_guard_refuses_non_agent_tables() -> None:
             "x",
             "filter",
             "eth0",
-            "10.0.0.1",
-            "10.0.0.2",
+            "10.99.0.1",
+            "10.99.0.2",
             "3128",
             "apply",
         ],
@@ -187,11 +188,11 @@ def test_boot_service_reapplies_after_the_saved_guards() -> None:
         (ROLE / "templates/egress-proxy-guards.service.j2").read_text()
     ).render(
         ansible_managed="m",
-        egress_proxy_networks=networks,
+        egress_proxy_all_networks=networks,
         egress_proxy_guard_helper="/h.py",
     )
     assert "After=cookscodeinc-agent-guards.service" in text
-    assert "virbr-windows 192.0.2.113 192.0.2.114 3128 apply" in text
+    assert "virbr-windows 192.168.100.113 192.168.100.114 3128 apply" in text
 
 
 def _input_checks_pass(network: dict) -> bool:
@@ -211,13 +212,172 @@ def test_the_guarded_windows_network_passes_the_input_checks() -> None:
     """The exact network of the first example-vm run (2026-12-15), refused by is match('/32$')."""
     network = {
         "name": "agent_windows",
-        "listen_address": "192.0.2.113",
+        "listen_address": "192.168.100.113",
         "port": 3128,
-        "clients": ["192.0.2.114/32"],
+        "clients": ["192.168.100.114/32"],
         "allowed_domains": [".windowsupdate.com", ".update.microsoft.com"],
         "bridge": "virbr-windows",
         "guard_table": "cookscodeinc_agent_guard_virbr_windows",
     }
     assert _input_checks_pass(network)
-    assert not _input_checks_pass({**network, "clients": ["192.0.2.112/28"]})
+    assert not _input_checks_pass({**network, "clients": ["192.168.100.112/28"]})
     assert not _input_checks_pass({**network, "listen_address": "0.0.0.0"})
+
+
+# --- Networks on record: every caller manages only its own (files/egress_proxy_networks.py) ---
+
+_RECORD_SPEC = importlib.util.spec_from_file_location(
+    "egress_proxy_networks", ROLE / "files/egress_proxy_networks.py"
+)
+assert _RECORD_SPEC and _RECORD_SPEC.loader
+RECORD = importlib.util.module_from_spec(_RECORD_SPEC)
+_RECORD_SPEC.loader.exec_module(RECORD)
+
+WINDOWS = {
+    **NETWORKS[0],
+    "bridge": "virbr-windows",
+    "guard_table": "cookscodeinc_agent_guard_virbr_windows",
+}
+UBUNTU = {
+    "name": "agent_mcp_test",
+    "listen_address": "192.168.100.33",
+    "port": 3128,
+    "clients": ["192.168.100.34/32"],
+    "allowed_domains": ["archive.ubuntu.com", "security.ubuntu.com"],
+    "bridge": "virbr-mcptest",
+    "guard_table": "cookscodeinc_agent_guard_virbr_mcptest",
+}
+
+
+def record(tmp_path, networks, action="record"):
+    """Call the helper the way the role does; the folder check is relaxed to the test folder."""
+    args = [
+        str(tmp_path / "etc/networks.d"),
+        str(tmp_path / "squid.conf"),
+        str(tmp_path / "guards.service"),
+        action,
+    ]
+    return RECORD.main(args, json.dumps(networks))
+
+
+@pytest.fixture(autouse=True)
+def _folder_under_tmp(monkeypatch):
+    real = RECORD.require
+
+    def relaxed(value, message):
+        if message == "the folder must be under /etc":
+            return
+        real(value, message)
+
+    monkeypatch.setattr(RECORD, "require", relaxed)
+
+
+def test_two_callers_each_keep_only_their_own_network(tmp_path) -> None:
+    first = record(tmp_path, [WINDOWS])
+    assert first["changed"] and [n["name"] for n in first["networks"]] == ["agent_windows"]
+    second = record(tmp_path, [UBUNTU])
+    assert [n["name"] for n in second["networks"]] == ["agent_mcp_test", "agent_windows"]
+    again = record(tmp_path, [WINDOWS])
+    assert again["changed"] is False
+    assert [n["name"] for n in again["networks"]] == ["agent_mcp_test", "agent_windows"]
+    changed = record(tmp_path, [{**UBUNTU, "allowed_domains": ["archive.ubuntu.com"]}])
+    assert changed["changed"]
+    assert changed["networks"][0]["allowed_domains"] == ["archive.ubuntu.com"]
+    assert changed["networks"][1] == RECORD.clean(WINDOWS)
+
+
+def test_forget_removes_one_network_and_leaves_the_rest(tmp_path) -> None:
+    record(tmp_path, [WINDOWS])
+    record(tmp_path, [UBUNTU])
+    left = record(tmp_path, [UBUNTU], "forget")
+    assert left["changed"] and [n["name"] for n in left["networks"]] == ["agent_windows"]
+    assert record(tmp_path, [UBUNTU], "forget")["changed"] is False
+    assert record(tmp_path, [WINDOWS], "forget")["networks"] == []
+
+
+def test_a_network_set_up_before_this_change_is_carried_over(tmp_path) -> None:
+    """The first run after the change must not drop the Windows network when another VM's play runs first."""
+    env = Environment(undefined=StrictUndefined)
+    env.filters["regex_replace"] = lambda value, pattern, repl="": re.sub(pattern, repl, value)
+    (tmp_path / "squid.conf").write_text(
+        env.from_string((ROLE / "templates/squid.conf.j2").read_text()).render(
+            ansible_managed="managed",
+            egress_proxy_all_networks=[WINDOWS],
+            egress_proxy_cache_dir="/var/spool/squid",
+            egress_proxy_cache_size_mb=20480,
+        )
+    )
+    (tmp_path / "guards.service").write_text(
+        env.from_string((ROLE / "templates/egress-proxy-guards.service.j2").read_text()).render(
+            ansible_managed="m",
+            egress_proxy_all_networks=[WINDOWS],
+            egress_proxy_guard_helper="/usr/local/libexec/cookscodeinc/egress_proxy_guard.py",
+        )
+    )
+    result = record(tmp_path, [UBUNTU])
+    assert result["migrated"] == ["agent_windows"]
+    assert result["networks"] == [RECORD.clean(UBUNTU), RECORD.clean(WINDOWS)]
+    assert record(tmp_path, [UBUNTU])["migrated"] == []
+
+
+def test_nothing_is_carried_over_from_a_configuration_the_role_did_not_write(tmp_path) -> None:
+    (tmp_path / "squid.conf").write_text("http_port 10.99.0.1:3128 name=someone_else\n")
+    assert record(tmp_path, [UBUNTU])["migrated"] == []
+
+
+def test_records_are_root_only_and_names_are_checked(tmp_path) -> None:
+    record(tmp_path, [UBUNTU])
+    path = tmp_path / "etc/networks.d/agent_mcp_test.json"
+    assert oct(path.stat().st_mode & 0o777) == "0o600"
+    assert oct(path.parent.stat().st_mode & 0o777) == "0o700"
+    with pytest.raises(ValueError, match="bad network name"):
+        record(tmp_path, [{**UBUNTU, "name": "../escape"}])
+    with pytest.raises(ValueError, match="listed twice"):
+        record(tmp_path, [UBUNTU, UBUNTU])
+
+
+def test_the_role_writes_its_files_from_every_network_on_record() -> None:
+    for template in ("squid.conf.j2", "egress-proxy-guards.service.j2"):
+        text = (ROLE / "templates" / template).read_text()
+        assert "egress_proxy_all_networks" in text and "in egress_proxy_networks" not in text
+    install = (ROLE / "tasks/state/install.yml").read_text()
+    assert install.index("configure/00_networks.yml") < install.index("Write the egress proxy configuration")
+    uninstall = (ROLE / "tasks/state/uninstall.yml").read_text()
+    assert 'egress_proxy_networks_action: "forget"' in uninstall
+    assert "egress_proxy_all_networks | length == 0" in uninstall
+
+
+def listeners_service() -> str:
+    env = Environment(undefined=StrictUndefined)
+    return env.from_string((ROLE / "templates/egress-proxy-listeners.service.j2").read_text()).render(
+        ansible_managed="managed",
+        egress_proxy_all_networks=NETWORKS,
+        egress_proxy_service="squid",
+    )
+
+
+@pytest.mark.parametrize("up_after", [0, 2, 1000])
+def test_boot_service_restarts_squid_once_the_bridges_are_up(tmp_path, up_after) -> None:
+    """The service's own command, with stand-ins: the second network's address appears after a few looks, or never."""
+    (command,) = re.findall(r"^ExecStart=/bin/sh -c '(.*)'$", listeners_service(), re.M)
+    log = tmp_path / "log"
+    for name, body in {
+        "ip": f'echo "$*" >> {log}; [ "$6" = {NETWORKS[0]["listen_address"]}/32 ] && echo up && exit 0; '
+        f'[ "$(grep -c {NETWORKS[1]["listen_address"]} {log})" -gt {up_after} ] && echo up; exit 0',
+        "sleep": f'echo "sleep $1" >> {log}',
+        "systemctl": f'echo "systemctl $*" >> {log}',
+    }.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp_path / name).chmod(0o755)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+    subprocess.run(["/bin/sh", "-c", command], env=env, check=True, timeout=60)
+    lines = log.read_text().splitlines()
+    assert lines[-1] == "systemctl restart squid.service"
+    assert lines.count("sleep 2") == min(up_after, 59)
+
+
+def test_boot_service_covers_every_network_and_leaves_with_the_proxy() -> None:
+    install = (ROLE / "tasks/state/install.yml").read_text()
+    uninstall = (ROLE / "tasks/state/uninstall.yml").read_text()
+    assert "configure/02_listeners.yml" in install and "configure/02_listeners.yml" in uninstall
+    assert "{{ egress_proxy_listeners_unit }}" in uninstall

@@ -17,7 +17,7 @@
     <text x="52" y="111" font-size="13" font-weight="700" fill="#475569">HYPERVISOR</text>
     <rect x="58" y="130" width="220" height="105" rx="9" fill="#edf4fc" stroke="#7899bf"/>
     <text x="74" y="154" font-size="16" font-weight="700">Trusted controller</text>
-    <text x="74" y="176" font-size="13">Host bridge: 192.0.2.1</text>
+    <text x="74" y="176" font-size="13">Host bridge: 192.168.100.1</text>
     <text x="74" y="197" font-size="13">Pinned SSH host key</text>
     <text x="74" y="218" font-size="13">Dedicated fixture identity</text>
     <rect x="58" y="302" width="220" height="110" rx="9" fill="#fff5f4" stroke="#d5a39d"/>
@@ -40,12 +40,12 @@
     <rect x="682" y="130" width="220" height="126" rx="9" fill="#edf4fc" stroke="#7899bf"/>
     <text x="698" y="155" font-size="16" font-weight="700">Dedicated bridge</text>
     <text x="698" y="177" font-size="13">virbr-agent / agent-sandbox</text>
-    <text x="698" y="198" font-size="13">Example: 192.0.2.0/28</text>
+    <text x="698" y="198" font-size="13">Example: 192.168.100.0/28</text>
     <text x="698" y="219" font-size="13">No NAT, DHCP or DNS</text>
     <text x="698" y="239" font-size="13">Transient; no autostart</text>
     <rect x="682" y="302" width="220" height="110" rx="9" fill="#edf4fc" stroke="#7899bf"/>
     <text x="698" y="326" font-size="16" font-weight="700">Disposable Ubuntu VM</text>
-    <text x="698" y="348" font-size="13">192.0.2.2/28</text>
+    <text x="698" y="348" font-size="13">192.168.100.2/28</text>
     <text x="698" y="369" font-size="13">One virtual network adapter</text>
     <text x="698" y="390" font-size="13">No default route or DNS</text>
     <g stroke="#237c51" stroke-width="2.5" fill="none" marker-start="url(#allow)" marker-end="url(#allow)">

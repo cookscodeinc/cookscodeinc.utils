@@ -5,6 +5,8 @@ libvirt_guest_debug: false
 libvirt_guest_create_approved: false
 libvirt_guest_define_only: false
 libvirt_guest_name: "agent-sandbox-test"
+# UUID of a new Ubuntu guest, for settings that pin it before it exists. Empty: libvirt picks one.
+libvirt_guest_uuid: ""
 libvirt_guest_image_path: ""
 libvirt_guest_image_sha256: ""
 libvirt_guest_ssh_public_key: ""
@@ -19,6 +21,8 @@ libvirt_guest_stop_on_reboot: false
 libvirt_guest_state: "present"
 libvirt_guest_expected_uuid: ""
 libvirt_guest_expected_host_uuid: ""
+# UUID of libvirt_guest_network, needed to remove a guest that has a network (state teardown).
+libvirt_guest_expected_network_uuid: ""
 libvirt_guest_teardown_approved: false
 libvirt_guest_boot_approved: false
 libvirt_guest_boot_timeout: 300
@@ -44,7 +48,7 @@ libvirt_guest_windows_admin_password: ""
 # libvirt_guest_ssh_public_key as the Administrator's authorized key, so agents reach the guest over SSH only.
 libvirt_guest_windows_openssh_msi: ""
 libvirt_guest_windows_openssh_msi_sha256: ""
-# Windows only: proxy Windows Update and Defender use (for example http://192.0.2.113:3128, the
+# Windows only: proxy Windows Update and Defender use (for example http://192.168.100.113:3128, the
 # cookscodeinc.utils.egress_proxy on the guest's bridge). Empty: no proxy.
 libvirt_guest_windows_proxy: ""
 # Windows only: the edition installed (the image name inside the ISO's install.wim) and the key written into the
@@ -58,3 +62,37 @@ libvirt_guest_windows_product_key: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
 libvirt_guest_windows_boot_keys: 30
 # Windows: a guest whose disk holds less than this has not started Setup (state/windows_installer_boot.yml).
 libvirt_guest_windows_unstarted_bytes: 268435456
+# Windows: repair of an existing guest whose out-of-box setup waits at the console (state/windows_oobe_repair.yml).
+# The guest's SSH address and port (empty address: the repair is not run), how long one SSH check waits, how long a
+# shutdown may take before the guest is powered off, and whether the libguestfs Python bindings are installed on the
+# host.
+libvirt_guest_windows_ssh_host: ""
+libvirt_guest_windows_ssh_port: 22
+libvirt_guest_windows_ssh_probe_seconds: 20
+libvirt_guest_windows_shutdown_seconds: 120
+libvirt_guest_windows_repair_install_tools: true
+# Windows: stop Windows 11 from encrypting C: with BitLocker by itself (it does on a guest with a TPM and Secure Boot),
+# so the host can still read and repair the disk. Off by default: Windows' own behaviour.
+libvirt_guest_windows_prevent_device_encryption: false
+# Windows: more ssh-ed25519 public keys for the Administrator's SSH login (e.g. an agent's own key), written at
+# install beside libvirt_guest_ssh_public_key; the SSH session cannot add keys later.
+libvirt_guest_windows_extra_public_keys: []
+# Windows: state/windows_reinstall.yml deletes an existing guest's disk and installs Windows again; it acts only with
+# this set to true (give it with -e on the run that should do it) and libvirt_guest_expected_uuid.
+libvirt_guest_windows_reinstall_approved: false
+# Entry point resize (tasks_from: resize): change an existing guest to libvirt_guest_vcpus and libvirt_guest_memory_mib.
+# The host that runs libvirt, when the play runs on the guest (needed to stop services in it first); empty: this host.
+libvirt_guest_resize_host: ""
+# In the guest, before it shuts down: wait until this command prints nothing (no work left), at most this many
+# seconds, then stop these services. Empty: do not wait, stop nothing.
+libvirt_guest_resize_idle_command: []
+libvirt_guest_resize_idle_timeout: 1800
+libvirt_guest_resize_units: []
+# Start those services again afterwards. false: the next role does it (they stay disabled until then).
+libvirt_guest_resize_restart_units: true
+# Start a guest that was found off. A running guest is always started again.
+libvirt_guest_resize_start: false
+# Memory the host must have left beside the guest's new size, in MiB; the resize is refused otherwise.
+libvirt_guest_resize_reserve_mib: 8192
+# Seconds the guest may take to answer again after it started.
+libvirt_guest_resize_boot_timeout: 240

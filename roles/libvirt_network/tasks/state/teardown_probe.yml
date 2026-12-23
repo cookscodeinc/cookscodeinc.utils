@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Look at the network, its guard, what persist saved and who still uses it"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/teardown_probe.py') }}"
+      - "{{ libvirt_network_teardown_request | to_json }}"
+  vars:
+    libvirt_network_teardown_request:
+      uri: "{{ libvirt_network_uri }}"
+      name: "{{ libvirt_network_name }}"
+      uuid: "{{ libvirt_network_expected_uuid }}"
+      host_uuid: "{{ libvirt_network_expected_host_uuid }}"
+      bridge: "{{ libvirt_network_bridge }}"
+      subnet: "{{ libvirt_network_subnet }}"
+      table: "{{ libvirt_network_guard_table }}"
+      guard_dir: "{{ libvirt_network_guard_dir }}"
+  register: libvirt_network_teardown_probe
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Record what is left of the network"
+  ansible.builtin.set_fact:
+    libvirt_network_teardown_found: "{{ libvirt_network_teardown_probe.stdout | from_json }}"
+    libvirt_network_addresses: "{{ (libvirt_network_teardown_probe.stdout | from_json).addresses }}"

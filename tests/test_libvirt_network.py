@@ -60,8 +60,8 @@ def test_network_templates_do_not_enable_egress() -> None:
         "libvirt_network_bridge": "virbr-agent",
         "libvirt_network_guard_table": "cookscodeinc_agent_guard",
         "libvirt_network_addresses": {
-            "host": "192.0.2.1",
-            "guest": "192.0.2.2",
+            "host": "192.168.100.1",
+            "guest": "192.168.100.2",
             "prefix": 28,
         },
     }
@@ -95,7 +95,7 @@ def test_guest_static_network_has_no_routes_or_dns() -> None:
         env.from_string((GUEST / "templates/network-config.yml.j2").read_text()).render(
             libvirt_network_verified={
                 "mac": "52:54:00:00:00:02",
-                "addresses": {"guest": "192.0.2.2", "prefix": 28},
+                "addresses": {"guest": "192.168.100.2", "prefix": 28},
             }
         )
     )
@@ -104,7 +104,7 @@ def test_guest_static_network_has_no_routes_or_dns() -> None:
     assert interface["dhcp6"] is False
     assert interface["accept-ra"] is False
     assert interface["link-local"] == []
-    assert interface["addresses"] == ["192.0.2.2/28"]
+    assert interface["addresses"] == ["192.168.100.2/28"]
     assert not {"routes", "gateway4", "nameservers"} & interface.keys()
 
 
@@ -168,11 +168,11 @@ def test_actual_collision_preflight(
     """Execute the actual read-only preflight against synthetic command output."""
     tasks = yaml.safe_load((NETWORK / "tasks/preflight/02_inputs.yml").read_text())
     source = tasks[1]["ansible.builtin.command"]["argv"][2]
-    subnet = "8.8.8.0/28" if scenario == "public" else "192.0.2.0/28"
+    subnet = "8.8.8.0/28" if scenario == "public" else "192.168.100.0/28"
 
     name = "agent-sandbox" if scenario == "reserved-network" else "default"
     bridge = "virbr-agent" if scenario == "reserved-bridge" else "virbr0"
-    ip = "192.0.2.1" if scenario == "reserved-subnet" else "192.168.122.1"
+    ip = "192.168.100.1" if scenario == "reserved-subnet" else "192.168.122.1"
     network = "agent-sandbox" if scenario == "guest-network" else "default"
     mac = "52:54:00:00:00:02" if scenario == "guest-mac" else "52:54:00:00:00:01"
     virsh = ("virsh", "-c", "qemu:///system")
@@ -190,7 +190,7 @@ def test_actual_collision_preflight(
                 {
                     "ifname": "eth0",
                     "addr_info": [
-                        {"family": "inet", "local": "192.0.2.1", "prefixlen": 24}
+                        {"family": "inet", "local": "192.168.100.1", "prefixlen": 24}
                     ],
                 }
             ]
@@ -329,8 +329,8 @@ def test_guard_listing_and_creation_policy_match() -> None:
         "libvirt_network_guard_table": "cookscodeinc_agent_guard",
         "libvirt_network_bridge": "virbr-agent",
         "libvirt_network_addresses": {
-            "guest": "192.0.2.2",
-            "host": "192.0.2.1",
+            "guest": "192.168.100.2",
+            "host": "192.168.100.1",
         },
     }
     creation = env.from_string((NETWORK / "templates/guard.nft.j2").read_text()).render(
@@ -372,8 +372,8 @@ def test_actual_guard_listing_comparison(change: str) -> None:
         "libvirt_network_guard_table": "cookscodeinc_agent_guard",
         "libvirt_network_bridge": "virbr-agent",
         "libvirt_network_addresses": {
-            "guest": "192.0.2.2",
-            "host": "192.0.2.1",
+            "guest": "192.168.100.2",
+            "host": "192.168.100.1",
         },
     }
     expected = env.from_string(
@@ -397,7 +397,7 @@ def test_actual_guard_listing_comparison(change: str) -> None:
     elif change == "state":
         actual = actual.replace("ct direction reply", "ct direction original")
     elif change == "address":
-        actual = actual.replace("192.0.2.2", "192.0.2.3", 1)
+        actual = actual.replace("192.168.100.2", "192.168.100.3", 1)
     elif change == "order":
         lines = actual.splitlines()
         lines[3], lines[4] = lines[4], lines[3]
@@ -436,7 +436,7 @@ def test_guard_scope_identity(scope: str, bridge: str, expected: str) -> None:
     creation = env.from_string((NETWORK / "templates/guard.nft.j2").read_text()).render(
         libvirt_network_guard_table=result,
         libvirt_network_bridge=bridge,
-        libvirt_network_addresses={"guest": "192.0.2.18", "host": "192.0.2.17"},
+        libvirt_network_addresses={"guest": "192.168.100.18", "host": "192.168.100.17"},
     )
     assert creation.splitlines()[0] == f"create table inet {expected}"
     assert "flush" not in creation
@@ -503,10 +503,10 @@ def test_scoped_guard_verified_before_evidence() -> None:
 GUARD_VALUES = {
     "libvirt_network_guard_table": "cookscodeinc_agent_guard_virbr_forgejoci",
     "libvirt_network_bridge": "virbr-forgejoci",
-    "libvirt_network_addresses": {"guest": "192.0.2.66", "host": "192.0.2.65"},
+    "libvirt_network_addresses": {"guest": "192.168.100.66", "host": "192.168.100.65"},
 }
 RELAY = (
-    'iifname "virbr-forgejoci" ip saddr 192.0.2.66 ip daddr 192.0.2.65 '
+    'iifname "virbr-forgejoci" ip saddr 192.168.100.66 ip daddr 192.168.100.65 '
     'tcp dport 13300 ct state { established, new } ct direction original accept '
     'comment "forgejo-ci-relay-request"'
 )
@@ -549,7 +549,7 @@ def fake_virsh(monkeypatch: pytest.MonkeyPatch, lists: dict[tuple[str, ...], str
             return (
                 "<network><name>agent-ci</name><uuid>u</uuid>"
                 '<bridge name="virbr-ci" stp="off" delay="0"/><dns enable="no"/>'
-                '<ip address="192.0.2.65" prefix="28"/></network>'
+                '<ip address="192.168.100.65" prefix="28"/></network>'
             )
         return lists.get(args, "")
 
@@ -582,8 +582,8 @@ def test_probe_network_modes(
     )
     arguments = (
         ("agent-ci", "virbr-ci", "u"),
-        ipaddress.IPv4Network("192.0.2.64/28"),
-        "192.0.2.65",
+        ipaddress.IPv4Network("192.168.100.64/28"),
+        "192.168.100.65",
         mode,
     )
     if expected is None:
@@ -618,5 +618,5 @@ def test_every_lifecycle_state_passes_argument_validation() -> None:
     choices = set(spec["argument_specs"]["main"]["options"]["libvirt_network_state"]["choices"])
     lifecycle = (NETWORK / "tasks/state/lifecycle.yml").read_text()
     handled = set(re.findall(r'"(\w+)": "\w+"', lifecycle.split("_approved")[0]))
-    assert {"started", "stopped", "recover", "teardown", "persist"} <= handled
-    assert handled | {"present", "inspect"} <= choices
+    assert {"started", "stopped", "recover", "persist"} <= handled
+    assert handled | {"present", "inspect", "teardown"} == choices

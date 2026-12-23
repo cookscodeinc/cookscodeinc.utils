@@ -45,7 +45,7 @@
 - name: Re-apply the guard exceptions at boot
   ansible.builtin.template:
     src: "egress-proxy-guards.service.j2"
-    dest: "/etc/systemd/system/cookscodeinc-egress-proxy-guards.service"
+    dest: "{{ egress_proxy_guards_unit }}"
     owner: "root"
     group: "root"
     mode: "0644"

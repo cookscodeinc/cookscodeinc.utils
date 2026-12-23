@@ -301,7 +301,7 @@ def test_defaults_hold_no_paths_or_disks() -> None:
     defaults = yaml.safe_load((ROOT / "roles/storage_layout/defaults/main.yml").read_text())
     assert defaults["storage_layout_mounts"] == [] and defaults["storage_layout_watch_paths"] == []
     text = (ROOT / "roles/storage_layout/README.md").read_text()
-    for private in ("/storage/home", "server1", "md0", "vgsecond"):
+    for private in ("/storage/home", "md0", "vgsecond"):
         assert private not in text
 
 

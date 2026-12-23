@@ -35,6 +35,11 @@
     pkg_manager_pkgs: "{{ egress_proxy_pkg_names }}"
     pkg_manager_state: present
 
+- name: Keep the networks on record (each caller manages only its own)
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/00_networks.yml"
+  vars:
+    egress_proxy_networks_action: "record"
+
 - name: Write the egress proxy configuration
   ansible.builtin.template:
     src: "squid.conf.j2"
@@ -53,6 +58,37 @@
     enabled: true
   become: true
 
+# Squid skips a listener whose address does not exist yet and never tries again. A run opens a missing listener with a
+# restart, and the boot service (tasks/configure/02_listeners.yml) does the same after a host reboot.
+- name: Apply a changed configuration first
+  ansible.builtin.meta: flush_handlers
+
+- name: Read which of this run's networks are up without their listener
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      ip -4 -o address show to {{ egress_proxy_network.listen_address }}/32 | grep -q . || exit 0;
+      for _ in 1 2 3 4 5; do
+      ss -H -l -t -n src {{ egress_proxy_network.listen_address }}:{{ egress_proxy_network.port | default(3128) | int }}
+      | grep -q . && exit 0; sleep 1; done; echo missing
+    executable: "/bin/bash"
+  register: egress_proxy_listeners
+  changed_when: false
+  loop: "{{ egress_proxy_networks }}"
+  loop_control:
+    loop_var: egress_proxy_network
+    label: "{{ egress_proxy_network.name }}"
+
+- name: Restart the egress proxy to open a missing listener
+  ansible.builtin.systemd_service:
+    name: "{{ egress_proxy_service }}"
+    state: restarted
+  when: egress_proxy_listeners.results | map(attribute='stdout') | select('equalto', 'missing') | list | length > 0
+  become: true
+
 - name: Open each guarded network's guard for its guest and the proxy
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_guard.yml"
-  when: egress_proxy_networks | selectattr('guard_table', 'defined') | list | length > 0
+  when: egress_proxy_all_networks | selectattr('guard_table', 'defined') | list | length > 0
+
+- name: Open the listeners of every network at boot
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/02_listeners.yml"

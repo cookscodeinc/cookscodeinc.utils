@@ -22,9 +22,9 @@ matches the domain and every subdomain); for a guarded network also `bridge` and
 ```yaml
 egress_proxy_networks:
   - name: agent_windows
-    listen_address: 192.0.2.113
+    listen_address: 192.168.100.113
     port: 3128
-    clients: ["192.0.2.114/32"]
+    clients: ["192.168.100.114/32"]
     allowed_domains:
       - .windowsupdate.com
       - .update.microsoft.com
@@ -33,6 +33,15 @@ egress_proxy_networks:
       - .wdcp.microsoft.com
       - .wd.microsoft.com
 ```
+
+## Several callers
+
+Each play or role that calls this role lists only its own networks. The role keeps every network it is given as a
+small root-only file on the host (`/etc/cookscodeinc-egress-proxy/networks.d/<name>.json`) and writes Squid's
+configuration and the boot guards service from all of them, so a run for one guest never removes another guest's
+network. `egress_proxy_state: absent` (or `teardown`) takes only the listed networks out; the package, the service
+and the cache go only when no network is left. On the first run after an upgrade from a version without this
+record, the networks already in the role-written configuration are carried over.
 
 ## What the configuration allows
 
@@ -55,12 +64,18 @@ guards. `absent` and `teardown` take the two rules out again.
 ```yaml
 egress_proxy_networks:
   - name: agent_windows
-    listen_address: 192.0.2.113
-    clients: ["192.0.2.114/32"]
+    listen_address: 192.168.100.113
+    clients: ["192.168.100.114/32"]
     allowed_domains: [.windowsupdate.com, .update.microsoft.com]
     bridge: virbr-windows
     guard_table: cookscodeinc_agent_guard_virbr_windows
 ```
+
+## After a host reboot
+
+Squid skips a listener whose address does not exist yet and does not try again, so it can miss a guest network's bridge
+that comes up after it. `cookscodeinc-egress-proxy-listeners` waits at boot until the bridges have their addresses
+(two minutes at most) and then restarts Squid. A run of the role does the same check for its own networks.
 
 ## Author Information
 

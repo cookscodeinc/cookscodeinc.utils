@@ -76,3 +76,19 @@ libvirt_guest_windows_extra_public_keys: []
 # Windows: state/windows_reinstall.yml deletes an existing guest's disk and installs Windows again; it acts only with
 # this set to true (give it with -e on the run that should do it) and libvirt_guest_expected_uuid.
 libvirt_guest_windows_reinstall_approved: false
+# Entry point resize (tasks_from: resize): change an existing guest to libvirt_guest_vcpus and libvirt_guest_memory_mib.
+# The host that runs libvirt, when the play runs on the guest (needed to stop services in it first); empty: this host.
+libvirt_guest_resize_host: ""
+# In the guest, before it shuts down: wait until this command prints nothing (no work left), at most this many
+# seconds, then stop these services. Empty: do not wait, stop nothing.
+libvirt_guest_resize_idle_command: []
+libvirt_guest_resize_idle_timeout: 1800
+libvirt_guest_resize_units: []
+# Start those services again afterwards. false: the next role does it (they stay disabled until then).
+libvirt_guest_resize_restart_units: true
+# Start a guest that was found off. A running guest is always started again.
+libvirt_guest_resize_start: false
+# Memory the host must have left beside the guest's new size, in MiB; the resize is refused otherwise.
+libvirt_guest_resize_reserve_mib: 8192
+# Seconds the guest may take to answer again after it started.
+libvirt_guest_resize_boot_timeout: 240

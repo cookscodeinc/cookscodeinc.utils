@@ -193,3 +193,37 @@ argument_specs:
         type: "bool"
         default: true
         description: "Windows: install the libguestfs Python bindings on the host for the out-of-box repair."
+      libvirt_guest_resize_host:
+        type: "str"
+        default: ""
+        description: "Resize: host that runs libvirt, when the play runs on the guest itself; empty for this host."
+      libvirt_guest_resize_idle_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Resize: command in the guest that prints nothing when the guest has no work; empty to not wait."
+      libvirt_guest_resize_idle_timeout:
+        type: "int"
+        default: 1800
+        description: "Resize: seconds to wait for a guest without work; after that nothing is stopped or changed."
+      libvirt_guest_resize_units:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Resize: services in the guest to stop and disable before it shuts down."
+      libvirt_guest_resize_restart_units:
+        type: "bool"
+        default: true
+        description: "Resize: start and enable those services again after the resize."
+      libvirt_guest_resize_start:
+        type: "bool"
+        default: false
+        description: "Resize: start a guest that was found off."
+      libvirt_guest_resize_reserve_mib:
+        type: "int"
+        default: 8192
+        description: "Resize: memory in MiB the host must keep beside the guest's new size."
+      libvirt_guest_resize_boot_timeout:
+        type: "int"
+        default: 240
+        description: "Resize: seconds the guest may take to answer again after it started."

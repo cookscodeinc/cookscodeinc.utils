@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point "resize" (include_role with tasks_from: resize): give an existing guest libvirt_guest_vcpus and
+# libvirt_guest_memory_mib. Nothing happens when it already has them. See README.md, "Resize an existing guest".
+- name: "Require the exact guest and its new size"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_name | length > 0
+      - libvirt_guest_expected_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+      - libvirt_guest_vcpus | int >= 1
+      - libvirt_guest_memory_mib | int >= 1024
+      - libvirt_guest_shutdown_timeout | int >= 15
+      - libvirt_guest_resize_reserve_mib | int >= 0
+      - libvirt_guest_resize_units | length == 0 or libvirt_guest_resize_host | length > 0
+      - libvirt_guest_resize_idle_command | length == 0 or libvirt_guest_resize_host | length > 0
+    fail_msg: >-
+      Set libvirt_guest_name, its libvirt_guest_expected_uuid, libvirt_guest_vcpus and libvirt_guest_memory_mib (at
+      least 1024). To stop services in the guest first, run this on the guest and set libvirt_guest_resize_host.
+    quiet: true
+
+- name: "Compare the guest's size with the settings"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_resize_argv + ['inspect', libvirt_guest_resize_request | to_json] }}"
+  register: libvirt_guest_resize_plan
+  changed_when: false
+  become: true
+  delegate_to: "{{ libvirt_guest_resize_host | default(inventory_hostname, true) }}"
+
+- name: "Resize the guest"
+  ansible.builtin.include_tasks: "state/resize_apply.yml"
+  when:
+    - (libvirt_guest_resize_plan.stdout | from_json).changed
+    - not ansible_check_mode

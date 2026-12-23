@@ -35,3 +35,26 @@
   vars:
     __container_app_backup_python: "{{ __container_app_backup_versions.results[0].stdout | trim }}"
     __container_app_backup_systemd: "{{ __container_app_backup_versions.results[1].stdout | regex_search('[0-9]+') }}"
+
+# Every run of the program checks this too (backup.py). Here it comes before the first change, so the message is true.
+- name: Look for the backup disk
+  ansible.builtin.command:
+    argv: ["mountpoint", "--quiet", "{{ container_app_backup_mount_point }}"]
+  register: __container_app_backup_disk
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  when: container_app_backup_mount_point | length > 0
+
+- name: Stop while the backup disk is missing
+  ansible.builtin.assert:
+    that: __container_app_backup_disk.rc == 0
+    fail_msg: >-
+      THE BACKUP DISK IS MISSING: nothing is mounted on {{ container_app_backup_mount_point }}, the disk that holds the
+      backups of {{ container_app_backup_app }} ({{ container_app_backup_dir }}). This step changed nothing:
+      {{ container_app_backup_app }} and every other part of this machine were left as they are. The run stops here
+      on purpose, because no backup of {{ container_app_backup_app }} is made until the disk is back. What to do:
+      connect or repair the disk, mount it on {{ container_app_backup_mount_point }}, and run this again.
+    quiet: true
+  when: container_app_backup_mount_point | length > 0

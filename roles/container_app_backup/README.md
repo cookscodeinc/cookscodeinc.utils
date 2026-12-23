@@ -114,6 +114,9 @@ little room. The room is counted from the files rsync would write, also those wi
 the database counts twice, because SQLite checks a copy of its own. Until a backup is complete its folder is called
 `.unfinished-...`.
 
+While nothing is mounted on the mount point, the role itself stops as well, before it changes anything, and says what to
+do. A play that includes it then ends there. That is on purpose: otherwise nobody would hear that no backups are made.
+
 The app is started again whatever happens: when a copy fails or takes too long, when the run is stopped or killed
 (`ExecStopPost`), and at the next boot when the host went down in between. When the start itself fails, for example
 because Docker is down, `<unit>-start-again.service` tries again every minute until the app runs. A container that was

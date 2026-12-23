@@ -172,8 +172,15 @@ def test_the_run_waits_for_the_backup_disk(host: Host) -> None:
     """The unit names the mount point; the templates are rendered by the real role on a machine without that disk."""
     disk = host.backups.parent
     code, said = role(host, mount_point=str(disk))
-    assert code != 0 and f"nothing is mounted on {disk}" in said
-    assert not disk.exists() and not host.systemctl()
+    assert code != 0 and f"THE BACKUP DISK IS MISSING: nothing is mounted on {disk}, the disk that holds the" in said
+    assert f"backups of Example ({host.backups}). This step changed nothing" in said
+    assert f"mount it on {disk}, and run this again" in said
+    # And that is true: no file, no unit, no folder, and the app was not even asked.
+    assert "changed=0" in said and host.files() == [] and not host.state.exists() and not disk.exists()
+    assert host.systemctl() == [] and host.calls("docker") == [] and host.runs
+    # A real mount point (this one always is) passes the same check.
+    code, said = role(host, mount_point="/", dir="/nowhere/backups", check=True)
+    assert "THE BACKUP DISK IS MISSING" not in said
     tasks = [
         {
             "ansible.builtin.template": {

@@ -567,3 +567,43 @@ def test_connected_reboot_policy_is_explicit_and_opt_in() -> None:
         and "not libvirt_guest_define_only" in condition
         for condition in conditions
     )
+
+
+@pytest.mark.parametrize(
+    ("memory_mib", "allowed"),
+    [(2047, False), (24576, True), (32768, True), (32769, False)],
+)
+def test_memory_of_a_new_guest_is_bounded(
+    tmp_path: Path, memory_mib: int, allowed: bool
+) -> None:
+    """The role's own input check through ansible-playbook."""
+    ansible = shutil.which("ansible-playbook")
+    assert ansible, "ansible-playbook is a test dependency"
+    check = yaml.safe_load((ROLE / "tasks/preflight/02_inputs.yml").read_text())[0]
+    variables = {
+        **yaml.safe_load((ROLE / "defaults/main.yml").read_text()),
+        "libvirt_guest_image_path": "/var/lib/libvirt/images/example.qcow2",
+        "libvirt_guest_image_sha256": "0" * 64,
+        "libvirt_guest_ssh_public_key": "ssh-ed25519 " + "A" * 68,
+        "libvirt_guest_memory_mib": memory_mib,
+        "ansible_facts": {"os_family": "Debian", "architecture": "x86_64"},
+    }
+    book = [{"hosts": "localhost", "gather_facts": False, "tasks": [check]}]
+    (tmp_path / "play.yml").write_text(yaml.safe_dump(book))
+    (tmp_path / "vars.json").write_text(json.dumps(variables))
+    done = subprocess.run(
+        [ansible, "-i", "localhost,", "-c", "local", "-e", "@vars.json", "play.yml"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "ANSIBLE_LOCAL_TEMP": str(tmp_path / "tmp"),
+            "ANSIBLE_NOCOLOR": "1",
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (done.returncode == 0) is allowed, done.stdout + done.stderr
+    if not allowed:
+        assert "Assertion failed" in done.stdout
+        assert "libvirt_guest_memory_mib | int >= 2048" in done.stdout

@@ -9,7 +9,7 @@ Requires=docker.service
 RequiresMountsFor={{ container_app_backup_mount_point }}
 {% endif %}
 # Goes on trying when the app could not be started again; does nothing when it runs.
-OnFailure={{ container_app_backup_unit }}-start-again.service
+OnFailure={{ __container_app_backup_start_again }}
 
 [Service]
 Type=oneshot

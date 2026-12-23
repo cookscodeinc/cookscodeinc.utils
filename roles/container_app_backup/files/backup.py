@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
-import fnmatch
 import glob
 import http.client
 import json
@@ -61,6 +60,18 @@ INSPECT = '{{.State.Running}} {{.Image}} {{.Config.Image}} {{index .Config.Label
 # rsync's answers when files vanished (24) or changed (23) while it read them. Never allowed for the stopped app.
 VANISHED, PARTIAL = 24, 23
 SIGNALS = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+# The settings that are numbers. Some versions of Ansible write them as text.
+NUMBERS = (
+    "keep_days",
+    "min_free_gib",
+    "stop_seconds",
+    "longest_stop_seconds",
+    "docker_seconds",
+    "answer_seconds",
+    "pause_seconds",
+)
+# How long the backup disk may take to write down what it still holds in memory.
+SYNC_SECONDS = 3600
 
 
 class BackupError(Exception):
@@ -69,6 +80,10 @@ class BackupError(Exception):
 
 class BusyError(BackupError):
     """Another backup is being made."""
+
+
+class ChangedError(BackupError):
+    """Files changed while rsync read them (its code 23)."""
 
 
 def require(condition: bool, message: str) -> None:
@@ -121,7 +136,8 @@ def command(
         end(process)
         raise
     if process.returncode not in allowed:
-        raise BackupError(
+        changed = arguments[0] == "rsync" and process.returncode == PARTIAL
+        raise (ChangedError if changed else BackupError)(
             f"{' '.join(arguments[:3])} ended with code {process.returncode}: {complaint.strip()[-1500:]}"
         )
     return said
@@ -230,7 +246,7 @@ def destination(config: dict[str, Any]) -> Path:
 def require_room(config: dict[str, Any], folder: Path, needed: int) -> None:
     free = shutil.disk_usage(folder).free
     require(
-        free - needed >= int(config["min_free_gib"]) * GIB,
+        free - needed >= config["min_free_gib"] * GIB,
         f"too little room on {folder}: {size(free)} free, this needs {size(needed)}, and "
         f"{config['min_free_gib']} GiB must stay free. Nothing was copied.",
     )
@@ -252,6 +268,10 @@ def when(name: str) -> datetime:
     return datetime.strptime(name, NAME_FORMAT).replace(tzinfo=UTC)
 
 
+def hours_since(moment: float) -> float:
+    return round((time.time() - moment) / 3600, 1)
+
+
 def clear_leftovers(folder: Path) -> None:
     for path in folder.iterdir():
         # A stand-in this old was left by a proof that was cut off; a younger one may be in use.
@@ -262,7 +282,7 @@ def clear_leftovers(folder: Path) -> None:
 
 def expire(config: dict[str, Any], folder: Path, newest: str) -> int:
     """Remove finished backups older than the days kept, never one of the newest. Returns how many are left."""
-    oldest = when(newest) - timedelta(days=int(config["keep_days"]))
+    oldest = when(newest) - timedelta(days=config["keep_days"])
     names = finished(folder)
     old = [name for name in names[:-KEEP_LEAST] if when(name) < oldest and name != newest]
     for name in old:
@@ -287,7 +307,8 @@ def app_sources(config: dict[str, Any], folder: Path) -> dict[str, Path]:
     found: dict[str, Path] = {}
     for source in config["sources"]:
         place = source.get("path") or command(
-            "docker", "volume", "inspect", "--format", "{{.Mountpoint}}", source["volume"]
+            *("docker", "volume", "inspect", "--format", "{{.Mountpoint}}", source["volume"]),
+            seconds=config["docker_seconds"],
         )
         path = Path(place.strip())
         require(path.is_dir(), f"{path} ({source['name']} of {config['app']}) is not a folder")
@@ -309,6 +330,12 @@ def require_database_inside(config: dict[str, Any], sources: dict[str, Path]) ->
             f"there is a link on the way to the database {folder / path}, so a backup would not hold it. "
             f"{config['app']} was not touched.",
         )
+
+
+def database_size(config: dict[str, Any], folder: Path) -> int:
+    """The room SQLite's check needs: it reads a copy of its own (check_database)."""
+    paths = [folder / f"{path}{side}" for path in config["database"]["paths"] for side in BESIDE]
+    return sum(path.stat().st_size for path in paths if path.is_file())
 
 
 def host_paths(config: dict[str, Any], folder: Path) -> list[Path]:
@@ -334,6 +361,22 @@ def copy(
     """rsync SOURCE into the new folder TARGET; files that are the same in BEFORE become hard links to it."""
     link = [f"--link-dest={before}"] if before is not None and before.is_dir() else []
     return command(*RSYNC, *options, *link, source, f"{target}/", allowed=allowed, seconds=seconds)
+
+
+def copy_settings(path: Path, target: Path, before: Path | None, pause: int) -> None:
+    """Copy one of the helpers' folders or files. Its own timer may write it at this moment: one more try then."""
+    try:
+        copy(str(path), target, before, allowed=(0, VANISHED))
+    except ChangedError as error:
+        print(f"{path} changed while it was copied, so it is copied once more ({error})")
+        time.sleep(pause)
+        # A new copy: rsync would change files of the backup before through the ones it shares with this half made one.
+        half = target / path.name
+        if half.is_dir() and not half.is_symlink():
+            shutil.rmtree(half)
+        else:
+            half.unlink(missing_ok=True)
+        copy(str(path), target, before, allowed=(0, VANISHED))
 
 
 def measure(source: str, target: Path, before: Path | None) -> tuple[int, int]:
@@ -363,9 +406,10 @@ def links_outside(copied: dict[Path, Path]) -> list[dict[str, str]]:
     """Every link whose target is in none of the copied places: what is behind it is not in the backup.
 
     COPIED: place on this host -> its copy. The copies are searched, because they do not change, and each link is
-    followed from its place on the host.
+    followed from its place on the host. A place that is itself a link was copied as a link, so what it leads to does
+    not count as copied.
     """
-    places = [Path(os.path.realpath(place)) for place in copied]
+    places = [Path(os.path.realpath(place)) for place, copy_of_it in copied.items() if not copy_of_it.is_symlink()]
     found = []
     for place, copy_of_it in copied.items():
         links = [copy_of_it] if copy_of_it.is_symlink() else []
@@ -487,11 +531,11 @@ class App:
         for attempt in range(5):
             if attempt:
                 time.sleep(self.config["pause_seconds"])
-            # A stop that was cut off may still be going on in Docker, and a start would do nothing then.
-            try:
-                cut_off = self.note.exists() and self.note.read_text() != "stopped"
-            except OSError:
-                cut_off = True
+            # A stop that was cut off may still be going on in Docker, and a start would do nothing then. A note that
+            # cannot be read, or holds anything else, counts as cut off.
+            cut_off = True
+            with contextlib.suppress(Exception):
+                cut_off = self.note.exists() and self.note.read_bytes() != b"stopped"
             if cut_off:
                 with contextlib.suppress(Exception):
                     self.compose_stop()
@@ -602,7 +646,7 @@ def make_backup(config: dict[str, Any], app: App) -> str:
             (work / place).mkdir(parents=True, exist_ok=True)
             sizes.append(measure(str(path), work / place, old(*place.parts)))
         total, new = sum(both[0] for both in sizes), sum(both[1] for both in sizes)
-        require_room(config, folder, new)
+        require_room(config, folder, new + database_size(config, sources[config["database"]["source"]]))
 
         # The database is left out here, so it is always copied while the app is stopped.
         database = [f"--exclude=/{path}{side}" for path in config["database"]["paths"] for side in BESIDE]
@@ -615,7 +659,7 @@ def make_backup(config: dict[str, Any], app: App) -> str:
         answered = app.answers()
         for path in helpers:
             place = Path("host", *path.parent.parts[1:])
-            copy(str(path), work / place, old(*place.parts), allowed=(0, VANISHED))
+            copy_settings(path, work / place, old(*place.parts), config["pause_seconds"])
 
         check_database(config, folder, work)
         container = app.container()
@@ -643,7 +687,7 @@ def make_backup(config: dict[str, Any], app: App) -> str:
             },
         )
         shutil.rmtree(first)
-        command("sync", "--file-system", str(folder))
+        command("sync", "--file-system", str(folder), seconds=SYNC_SECONDS)
         work.rename(folder / name)
     finally:
         for path in (work, first):
@@ -695,21 +739,22 @@ def start_again(config: dict[str, Any]) -> None:
 
 
 def status(config: dict[str, Any]) -> dict[str, Any]:
+    """For people and for the proof. The age of the newest backup is the honest number: it grows whatever the reason is
+    that none is made, also when the program is not even started."""
     last = Path(config["state"]) / "last-run.json"
     outcome = json.loads(last.read_text()) if last.is_file() else None
     folder = Path(config["destination"])
     names = finished(folder)
     links = json.loads((folder / names[-1] / RECORD).read_text()).get("links_outside", []) if names else []
-    accepted = config["accepted_links"]
     return {
+        "newest_backup_hours_old": hours_since(when(names[-1]).timestamp()) if names else None,
+        "last_run_failed": not outcome["ok"] if outcome else None,
         "last_run": outcome,
-        "hours_ago": round((time.time() - outcome["started"]) / 3600, 1) if outcome else None,
+        "hours_ago": hours_since(outcome["started"]) if outcome else None,
         "backups": names,
         # Of the newest backup: what lies behind these links is not in it, and which of them nobody has accepted.
         "links_outside": links,
-        "links_not_accepted": [
-            link for link in links if not any(fnmatch.fnmatchcase(link["path"], pattern) for pattern in accepted)
-        ],
+        "links_not_accepted": [link for link in links if link["path"] not in config["accepted_links"]],
     }
 
 
@@ -724,15 +769,23 @@ def stand_in(config: dict[str, Any]) -> dict[str, Any]:
             remove(target)
         target.mkdir(mode=0o700)
         parts = [source["name"] for source in config["sources"]]
+        needed = sum(measure(f"{backup / part}/", target / part, None)[1] for part in parts)
+        require_room(config, folder, needed + database_size(config, backup / config["database"]["source"]))
         for part in parts:
-            require_room(config, folder, measure(f"{backup / part}/", target / part, None)[1])
             copy(f"{backup / part}/", target / part, None)
             differences = copy(
                 f"{backup / part}/", target / part, None, "--dry-run", "--checksum", "--delete", "--itemize-changes"
             )
             require(not differences.strip(), f"the restored {part} differs from the backup {backup.name}")
         check_database(config, folder, target)
-        return {"name": backup.name, "path": str(target), **App(config).container()}
+        return {
+            "name": backup.name,
+            "path": str(target),
+            "database": str(database_files(config, target)),
+            # Where each folder is on this host: the live data.
+            "live": json.loads((backup / RECORD).read_text("utf-8"))["folders"],
+            **App(config).container(),
+        }
 
 
 ACTIONS = {
@@ -742,6 +795,11 @@ ACTIONS = {
     "status": status,
     "stand-in": stand_in,
 }
+
+
+def settings(path: str) -> dict[str, Any]:
+    config = json.loads(Path(path).read_text("utf-8"))
+    return {**config, **{name: int(config[name]) for name in NUMBERS}}
 
 
 def interrupted(number: int, _frame: Any) -> None:
@@ -757,7 +815,7 @@ def main(arguments: list[str]) -> int:
         signal.signal(number, interrupted)
     app = "App"
     try:
-        config = json.loads(Path(arguments[1]).read_text("utf-8"))
+        config = settings(arguments[1])
         app = config["app"]
         answer = ACTIONS[arguments[0]](config)
         if answer is not None:

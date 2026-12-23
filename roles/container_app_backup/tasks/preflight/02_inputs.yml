@@ -45,7 +45,7 @@
     fail_msg: >-
       The role that backs up {{ container_app_backup_app }} must give the folder of its Compose file, the service, an
       http address that answers, its sources (each with a name of its own and either path or volume), and its database
-      (source, paths inside that source, table). Accepted links are full paths or patterns that start with /.
+      (source, paths inside that source, table). Accepted links are full paths, as a run prints them.
     quiet: true
 
 - name: Require the backup folder and what is backed up or installed to be apart

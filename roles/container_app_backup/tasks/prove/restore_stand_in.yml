@@ -1,9 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# The first half of a proof (README.md, "The proof"): make a backup now, restore it into a stand-in folder beside the
-# backups and compare every file. The app's role then lets the app itself open container_app_backup_restored.path, and
-# runs remove_stand_in in every case.
+# The first half of prove_restore: make a backup now, restore it into a stand-in folder beside the backups and compare
+# every file. The app's own proof then finds the copy in container_app_backup_restored.
 - name: Read how the last backup went
   ansible.builtin.command:
     argv: "{{ __container_app_backup_command + ['status', __container_app_backup_config_file] }}"

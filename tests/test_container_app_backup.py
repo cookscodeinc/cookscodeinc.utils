@@ -357,6 +357,8 @@ def test_a_restored_copy_is_the_same_and_opening_it_leaves_the_backup_alone(here
     assert restored == {
         "name": made.name,
         "path": str(here.backups / ".stand-in"),
+        "database": str(here.backups / ".stand-in/data/data/gitea.db"),
+        "live": {"data": str(here.volume), "deployment": str(here.deployment)},
         "running": True,
         "image_id": IMAGE_ID,
         "image": "example.invalid/app:1.2.3",
@@ -397,6 +399,8 @@ def test_without_a_backup_there_is_nothing_to_restore(here: Machine) -> None:
     done = here.run("stand-in")
     assert done.returncode == 1 and "no finished backup" in done.stderr
     assert json.loads(here.run("status").stdout) == {
+        "newest_backup_hours_old": None,
+        "last_run_failed": None,
         "last_run": None,
         "hours_ago": None,
         "backups": [],
@@ -642,7 +646,9 @@ def test_a_link_that_leaves_what_is_copied_is_named_and_one_that_stays_is_not(he
     ]
     (name,) = here.names()
     assert json.loads((here.backups / name / "backup.json").read_text())["links_outside"] == wanted
-    status = json.loads(here.run("status", accepted_links=[wanted[0]["path"], f"{here.volume}/pack*"]).stdout)
+    accepted = [wanted[0]["path"], wanted[2]["path"], "/*", f"{here.volume}/leave?"]
+    status = json.loads(here.run("status", accepted_links=accepted).stdout)
+    # Letter for letter: a pattern accepts nothing.
     assert status["links_outside"] == wanted and status["links_not_accepted"] == [wanted[1]]
 
 
@@ -663,3 +669,130 @@ def test_a_link_with_the_name_of_a_backup_is_not_a_backup(here: Machine) -> None
     good = backup(here)
     (here.backups / "20200101T000000Z").symlink_to(good)
     assert json.loads(here.run("status").stdout)["backups"] == [good.name]
+
+
+# --- The points of the second review (2026-12-23) -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("what", ["folder", "file"])
+def test_a_host_path_that_is_itself_a_link_is_named(here: Machine, what: str) -> None:
+    """A helper's folder that was moved to a bigger disk, or its credential file: rsync copies the link, not what is in
+    it, so the password is not in the backup."""
+    moved = here.helper if what == "folder" else here.helper / "password"
+    other = here.top / "bigger-disk"
+    moved.rename(other)
+    moved.symlink_to(other)
+    paths = [str(here.top / "etc/hel*") if what == "folder" else str(moved)]
+    assert here.run("prepare").returncode == 0
+    done = here.run(host_paths=paths)
+    assert done.returncode == 0, done.stderr
+    gap = {"path": str(moved), "target": str(other)}
+    assert f"NOT IN THE BACKUP: the link {json.dumps(str(moved))} leads to {json.dumps(str(other))}" in done.stdout
+    status = json.loads(here.run("status", host_paths=paths).stdout)
+    assert status["links_outside"] == status["links_not_accepted"] == [gap]
+    # It is no gap when the target is copied as well.
+    again = here.run(host_paths=[*paths, str(other)])
+    assert again.returncode == 0 and "NOT IN THE BACKUP" not in again.stdout
+
+
+@pytest.mark.parametrize(("action", "note"), [("start-again", b"\xff\xfe\x00"), ("run", b"\xff\xfe\x00"), ("run", b"")])
+def test_a_damaged_note_does_not_keep_the_app_down(here: Machine, action: str, note: bytes) -> None:
+    backup(here)
+    (here.top / "running").write_text("false")
+    (here.state / "stopped").write_bytes(note)
+    here.hook()
+    done = here.run(action)
+    assert done.returncode == 0, done.stderr
+    assert here.runs and not (here.state / "stopped").exists()
+    # What it says cannot be trusted, so the stop is finished first.
+    assert here.calls("docker")[0] == "compose stop --timeout=1 web"
+
+
+def test_status_says_how_old_the_newest_backup_is_and_whether_the_last_run_failed(here: Machine) -> None:
+    made = backup(here)
+    good = json.loads(here.run("status").stdout)
+    assert good["newest_backup_hours_old"] == 0.0 and good["last_run_failed"] is False
+    earlier = (datetime.now(timezone.utc) - timedelta(hours=50)).strftime("%Y%m%dT%H%M%SZ")  # noqa: UP017
+    made.rename(made.with_name(earlier))
+    here.hook(rsync_1="exit 1")
+    assert here.run().returncode == 1
+    bad = json.loads(here.run("status").stdout)
+    # The last run was a moment ago; the last backup was not.
+    assert bad["newest_backup_hours_old"] == 50.0 and bad["last_run_failed"] is True and bad["hours_ago"] == 0.0
+
+
+def test_numbers_written_as_text_are_numbers(here: Machine) -> None:
+    """As some versions of Ansible write the settings file."""
+    names = ("keep_days", "min_free_gib", "stop_seconds", "longest_stop_seconds", "docker_seconds", "answer_seconds")
+    text = {name: str(here.settings[name]) for name in (*names, "pause_seconds")}
+    made = backup(here, **text)
+    assert "compose stop --timeout=1 web" in here.calls("docker")
+    assert json.loads(here.run("stand-in", **text).stdout)["name"] == made.name
+
+
+def test_a_docker_that_hangs_before_the_stop_ends_the_run(here: Machine) -> None:
+    good = backup(here)
+    here.hook(docker_1="sleep 40")
+    began = time.monotonic()
+    assert "docker volume inspect did not end within 2 seconds" in failed(here, here.run(docker_seconds=2), [good.name])
+    assert time.monotonic() - began < 20
+
+
+def run_changed(here: Machine, action: str, line: str, instead: str) -> subprocess.CompletedProcess:
+    """The program with one line changed, for what a test cannot wait for or cannot make on this disk."""
+    program = PROGRAM.read_text("utf-8")
+    assert program.count(line) == 1
+    (here.top / "changed.py").write_text(program.replace(line, instead))
+    return subprocess.run(
+        [sys.executable, "-I", str(here.top / "changed.py"), action, str(here.config())],
+        env=here.environment,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=120,
+    )
+
+
+def test_the_room_for_the_check_of_the_database_is_counted(here: Machine) -> None:
+    """SQLite checks a second copy of the database, on the backup disk too: a run that has no room for it must stop
+    before the app is touched, and a restore before it copies anything."""
+    good = backup(here)
+    with sqlite3.connect(here.database) as database:
+        database.execute("CREATE TABLE large (content BLOB)")
+        database.execute("INSERT INTO large VALUES (zeroblob(400000000))")
+    # Enough is free for one copy of the database, not for two.
+    little = ("free = shutil.disk_usage(folder).free", "free = 600_000_000")
+    here.hook()
+    assert "too little room" in failed(here, run_changed(here, "run", *little), [good.name])
+    assert not any("compose stop" in call for call in here.calls("docker")) and here.calls("rsync") == []
+    backup(here)
+    here.hook()
+    done = run_changed(here, "stand-in", *little)
+    assert done.returncode == 1 and "too little room" in done.stderr and here.calls("rsync") == []
+
+
+def test_a_backup_disk_that_never_finishes_writing_ends_the_run(here: Machine) -> None:
+    good = backup(here)
+    (here.bin / "sync").write_text("#!/bin/sh\nsleep 40\n")
+    (here.bin / "sync").chmod(0o755)
+    done = run_changed(here, "run", "SYNC_SECONDS = 3600", "SYNC_SECONDS = 1")
+    assert "sync --file-system" in failed(here, done, [good.name]) and "did not end within 1 seconds" in done.stderr
+
+
+def test_a_helpers_file_that_changes_while_it_is_copied_gets_one_more_try(here: Machine) -> None:
+    first = backup(here)
+    before = tree(first)
+    password = here.helper / "password"
+    # The try that fails has already linked the file to the one of the backup before; then only its mode changes.
+    rsync, inside = here.environment["BACKUP_RSYNC"], f"host{here.helper.parent}"
+    half = f'{rsync} -aHAX --link-dest={first}/{inside} {here.helper} "$(ls -d {here.backups}/.unf*Z)/{inside}/"'
+    here.hook(rsync_5=f"{half}; chmod 640 {password}; exit 23")
+    second = backup(here)
+    assert len(here.calls("rsync")) == 6 and tree(first) == before
+    assert (second / "host" / str(password).lstrip("/")).stat().st_mode & 0o777 == 0o640
+    # Not for ever, and not for another fault.
+    here.hook(rsync_5="exit 23", rsync_6="exit 23")
+    assert "ended with code 23" in failed(here, here.run(), [first.name, second.name])
+    here.hook(rsync_5="exit 12")
+    assert "ended with code 12" in failed(here, here.run(), [first.name, second.name])
+    assert len(here.calls("rsync")) == 5

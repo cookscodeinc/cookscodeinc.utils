@@ -52,7 +52,7 @@ if args[:2] == ["volume", "inspect"]:
 elif args[:2] == ["container", "inspect"]:
     for name in args[4:]:
         one_off = " True" if name.startswith("run") else " "
-        print(running.read_text(), os.environ["BACKUP_IMAGE_ID"], "example.invalid/app:1.2.3" + one_off)
+        print(running.read_text(), os.environ["BACKUP_IMAGE_ID"], (world / "image").read_text() + one_off)
 elif args[:2] == ["compose", "ps"]:
     print((world / "containers").read_text())
 elif args[:2] == ["compose", "stop"]:
@@ -64,6 +64,12 @@ elif args[:2] == ["compose", "stop"]:
     if not (world / "stubborn").exists():
         running.write_text("false")
 elif args[:2] == ["compose", "start"]:
+    running.write_text("true")
+elif args[:2] == ["compose", "up"]:
+    # Makes the container again when the Compose file names another image, and starts it.
+    named = [line.split()[1].strip(chr(34)) for line in open("compose.yml") if line.strip().startswith("image:")]
+    if named:
+        (world / "image").write_text(named[0])
     running.write_text("true")
 elif args[0] == "run":
     # Runs what the image would run on the mounted folder, without the image.
@@ -127,7 +133,7 @@ def same(path, other):
     return alike and a.st_mtime_ns == b.st_mtime_ns
 folders = []
 for top, goal, prefix in pairs:
-    if not os.path.isdir(top):
+    if os.path.islink(top) or not os.path.isdir(top):
         top, goal, prefix, only = os.path.dirname(top), os.path.dirname(goal), "", os.path.basename(top)
         tree = [(top, [], [only])]
     else:
@@ -191,6 +197,9 @@ SYSTEMCTL = (
     f"#!{sys.executable}\n"
     + r"""
 import json, os, pathlib, shlex, subprocess, sys
+if sys.argv[1:] == ["--version"]:
+    print(os.environ.get("BACKUP_SYSTEMD", "systemd 249 (249.11)") + "\n+PAM +AUDIT")
+    sys.exit(0)
 units, world = pathlib.Path(os.environ["BACKUP_UNITS"]), pathlib.Path(os.environ["BACKUP_WORLD"])
 with (world / "systemctl.log").open("a") as log:
     log.write(" ".join(sys.argv[1:]) + "\n")
@@ -258,6 +267,7 @@ class Machine:
         (top / "calls.log").write_text("")
         (top / "running").write_text("true")
         (top / "containers").write_text("c0ffee")
+        (top / "image").write_text("example.invalid/app:1.2.3")
         self.make_app()
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Healthy)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -305,12 +315,13 @@ class Machine:
             executable(self.bin / name, text)
 
     def make_app(self) -> None:
-        """Data laid out as Forgejo lays out its volume."""
+        """Data laid out as Forgejo lays out its volume. Modes are set, so the umask of the tests does not matter."""
         (self.volume / "custom/conf").mkdir(parents=True)
         (self.volume / "custom/conf/app.ini").write_text(
             "APP_NAME = Example\n[repository]\nROOT = /var/lib/gitea/git/repositories\n"
             f"[security]\nSECRET_KEY = {SECRET}\n"
         )
+        (self.volume / "custom/conf/app.ini").chmod(0o644)
         (self.volume / "packages/ab/blob").write_bytes(os.urandom(200_000))
         self.database = self.volume / "data/gitea.db"
         self.database.parent.mkdir()

@@ -27,6 +27,41 @@ INSTALLED = [
     "units/example-backup.service",
     "units/example-backup.timer",
 ]
+# The role of an app, as cookscodeinc.docker has them: it hands over its values and names its own proof, which finds a
+# file of its own role and lets the app's image work on the restored copy.
+INCLUDE = "ansible.builtin.include_role"
+ACCEPT: list[dict[str, Any]] = [
+    {
+        INCLUDE: {"name": NAME, "tasks_from": "prove_restore"},
+        "vars": {"container_app_backup_proof": "backup/proof.yml"},
+    }
+]
+PROOF: list[dict[str, Any]] = [
+    {
+        "ansible.builtin.copy": {
+            "content": "{{ container_app_backup_restored | to_json }}",
+            "dest": "{{ container_app_backup_paths.units | dirname }}/restored.json",
+            "mode": "0600",
+        },
+        "changed_when": False,
+    },
+    {
+        INCLUDE: {"name": NAME, "tasks_from": "run_without_network"},
+        "vars": {
+            "container_app_backup_run_image": "{{ container_app_backup_restored.image_id }}",
+            "container_app_backup_run_user": "1000:1000",
+            "container_app_backup_run_volume": "{{ container_app_backup_restored.path }}/data:/srv/example",
+            "container_app_backup_run_environment": {"EXAMPLE_B": "2", "EXAMPLE_A": "1"},
+            "container_app_backup_run_command": ["example", "check", "--all"],
+        },
+    },
+    {
+        "ansible.builtin.assert": {
+            "that": "lookup('ansible.builtin.file', 'what-the-app-knows.txt') == wanted | default('mine')",
+            "fail_msg": "the app's own proof fails",
+        }
+    },
+]
 
 
 @pytest.fixture
@@ -44,6 +79,12 @@ def host(tmp_path: Path) -> Iterator[Host]:
         container_app_backup_host_paths=made.settings["host_paths"],
         container_app_backup_database=made.settings["database"],
     )
+    example = tmp_path / "collections/ansible_collections/standin/test/roles/example"
+    (example / "tasks/backup").mkdir(parents=True)
+    (example / "files").mkdir()
+    (example / "tasks/backup_accept.yml").write_text(json.dumps(ACCEPT))
+    (example / "tasks/backup/proof.yml").write_text(json.dumps(PROOF))
+    (example / "files/what-the-app-knows.txt").write_text("mine")
     try:
         yield made
     finally:
@@ -51,7 +92,9 @@ def host(tmp_path: Path) -> Iterator[Host]:
 
 
 def role(host: Host, *entry_points: str, check: bool = False, **changes: Any) -> tuple[int, str]:
-    tasks = [{"ansible.builtin.include_role": {"name": NAME, "tasks_from": e}} for e in entry_points or ["main"]]
+    """Run entry points of the role; "proof" is the acceptance of the app's role above."""
+    proof = {INCLUDE: {"name": "standin.test.example", "tasks_from": "backup_accept"}}
+    tasks = [proof if e == "proof" else {INCLUDE: {"name": NAME, "tasks_from": e}} for e in entry_points or ["main"]]
     code, said = host.play(tasks, check=check, **{f"container_app_backup_{k}": v for k, v in changes.items()})
     return code, " ".join(said.split())
 
@@ -143,6 +186,7 @@ def test_the_run_waits_for_the_backup_disk(host: Host) -> None:
         tasks,
         container_app_backup_mount_point="/mnt/disk",
         __container_app_backup_config_file="/etc/example-backup/config.json",
+        __container_app_backup_start_again="example-backup-start-again.service",
     )
     assert code == 0, said
     assert "RequiresMountsFor=/mnt/disk" in settings(host.units / "example-backup.service")
@@ -171,6 +215,7 @@ WRONG: list[dict[str, Any]] = [
     {"database": {"source": "nowhere", "paths": ["app.db"], "table": "version"}},
     {"database": {"source": "data", "paths": ["../app.db"], "table": "version"}},
     {"accepted_links": ["data/link"]},
+    {"container_engine": "podman"},
 ]
 
 
@@ -209,64 +254,134 @@ def test_the_backup_folder_is_apart_from_what_removal_deletes(host: Host) -> Non
     assert not_refused(host, cases) == []
 
 
+def test_an_old_host_is_refused_before_anything_is_changed(host: Host) -> None:
+    host.environment["BACKUP_SYSTEMD"] = "systemd 239 (239-78.el8)"
+    code, said = role(host)
+    assert code != 0 and "needs Python 3.9 and systemd 244 or newer. This host has Python 3." in said
+    assert "and systemd 239." in said and "changed=0" in said and host.files() == [] and host.systemctl() == []
+
+
 def test_a_backup_is_made_restored_and_proven(host: Host) -> None:
-    show = {"ansible.builtin.debug": {"var": "container_app_backup_restored"}}
-    include = "ansible.builtin.include_role"
-    tasks = [{include: {"name": NAME}}, {include: {"name": NAME, "tasks_from": "restore_stand_in"}}, show]
-    code, said = host.play(tasks)
+    code, said = role(host, "main", "proof")
     assert code == 0, said
-    (stand_in, name) = host.names()
-    assert stand_in == ".stand-in" and IMAGE_ID in said and name in said
-    assert tree(host.backups / name / "data") == tree(host.volume) == tree(host.backups / ".stand-in/data")
-    code, said = role(host, "remove_stand_in", "check_last_run")
-    assert code != 0 and host.names() == [name]  # check_last_run belongs after restore_stand_in, in one play
-    code, said = role(host, "restore_stand_in", "remove_stand_in", "check_last_run")
-    assert code == 0 and len(host.names()) == 2, said
+    (name,) = host.names()  # the stand-in is gone
+    assert f"Backup {name} of Example in {host.backups} was made just now and restored into a stand-in" in said
+    assert "Example's own proof passed" in said
+    assert tree(host.backups / name / "data") == tree(host.volume)
+    # What the app's own proof found, and the container it let work on the copy.
+    stand_in = host.backups / ".stand-in"
+    assert json.loads((host.top / "restored.json").read_text()) == {
+        "name": name,
+        "path": str(stand_in),
+        "database": f"{stand_in}/data/data/gitea.db",
+        "live": {"data": str(host.volume), "deployment": str(host.deployment)},
+        "running": True,
+        "image": "example.invalid/app:1.2.3",
+        "image_id": IMAGE_ID,
+    }
+    (call,) = [call for call in host.calls("docker") if call.startswith("run ")]
+    assert call == (
+        "run --rm --network=none --cap-drop=ALL --security-opt=no-new-privileges:true --user=1000:1000 "
+        f"--volume={stand_in}/data:/srv/example --env=EXAMPLE_A=1 --env=EXAMPLE_B=2 --entrypoint=example {IMAGE_ID} "
+        "check --all"
+    )
+    code, said = role(host, "proof")
+    assert code == 0 and "changed=0" in said and len(host.names()) == 2, said
+
+
+def test_a_check_run_makes_no_backup(host: Host) -> None:
+    assert role(host)[0] == 0
+    code, said = role(host, "proof", check=True)
+    assert code == 0 and host.names() == [] and host.calls("docker") == [], said
+
+
+@pytest.mark.parametrize("fault", ["the proof fails", "the image refuses"])
+def test_the_stand_in_goes_when_the_apps_own_proof_fails(host: Host, fault: str) -> None:
+    assert role(host)[0] == 0
+    if fault == "the image refuses":
+        host.hook(docker_16="exit 1")
+    code, said = host.play(
+        [{INCLUDE: {"name": "standin.test.example", "tasks_from": "backup_accept"}}],
+        wanted="other" if fault == "the proof fails" else "mine",
+    )
+    assert code != 0 and "own proof passed" not in said, said
+    (name,) = host.names()
+    assert not name.startswith("."), "the stand-in holds the app's secrets"
+    assert (host.top / "restored.json").exists()  # the proof was reached
+    assert host.calls("docker")[-1].startswith("run --rm --network=none")
+
+
+def test_the_image_gets_its_input(host: Host) -> None:
+    given = {"image": "example.invalid/tool:1", "user": "7:7", "volume": f"{host.volume}:/data:ro"}
+    script = 'read -r line; echo "$line" > "$BACKUP_WORLD/heard"'
+    code, said = role(
+        host,
+        "run_without_network",
+        **{f"run_{k}": v for k, v in given.items()},
+        run_command=["/bin/sh", "-c", script],
+        run_stdin="/data/one\n/data/two",
+    )
+    assert code == 0, said
+    (call,) = host.calls("docker")
+    assert "--volume=" + given["volume"] + " --interactive --entrypoint=/bin/sh example.invalid/tool:1 -c " in call
+    assert (host.top / "heard").read_text() == f"{host.volume}/one\n"
 
 
 def test_the_proof_says_why_a_backup_failed(host: Host) -> None:
     assert role(host)[0] == 0
     host.hook(rsync_3="exit 1")
-    code, said = role(host, "restore_stand_in")
+    code, said = role(host, "proof")
     assert code != 0 and "The backup of Example failed: rsync" in said
     assert host.runs and host.names() == []
 
 
 def test_the_proof_is_about_the_backup_that_was_just_made(host: Host) -> None:
     """A folder dated in the future (a clock that was wrong) would otherwise be proven again and again."""
-    code, said = role(host, "main", "restore_stand_in")
+    code, said = role(host, "main", "proof")
     assert code == 0, said
-    (_, name) = host.names()
+    (name,) = host.names()
     (host.backups / name).rename(host.backups / "20990101T000000Z")
-    code, said = role(host, "restore_stand_in")
+    code, said = role(host, "proof")
     assert code != 0 and "The newest backup in the folder is 20990101T000000Z" in said
 
 
 def test_the_check_tells_that_the_nightly_backups_were_failing(host: Host) -> None:
-    proof = ("restore_stand_in", "remove_stand_in", "check_last_run")
     assert role(host)[0] == 0
     last = host.state / "last-run.json"
     last.write_text(json.dumps({"started": 1.0, "ok": False, "error": "nothing is mounted on /mnt/disk"}))
-    code, said = role(host, *proof)
+    code, said = role(host, "proof")
     assert code != 0 and "failed: nothing is mounted on /mnt/disk" in said
     assert len(host.names()) == 1
     record = json.loads(last.read_text())
     assert record["ok"] is True
     last.write_text(json.dumps({**record, "started": record["started"] - 50 * 3600}))
-    code, said = role(host, *proof)
+    code, said = role(host, "proof")
     assert code != 0 and "was 50.0 hours ago" in said
-    assert role(host, *proof)[0] == 0
+    assert role(host, "proof")[0] == 0
 
 
 def test_the_check_names_a_gap_until_it_is_accepted(host: Host) -> None:
-    proof = ("main", "restore_stand_in", "remove_stand_in", "check_last_run")
     link = host.volume / "leaves"
     link.symlink_to(host.top / "other-disk")
-    code, said = role(host, *proof)
+    code, said = role(host, "main", "proof")
     assert code != 0 and f"does not hold what is behind these links: {link} -> {host.top}/other-disk." in said
-    assert "Add each target" in said and len(host.names()) == 1
-    code, said = role(host, *proof, accepted_links=[str(link)])
+    assert "Three ways to settle it" in said and len(host.names()) == 1
+    code, said = role(host, "main", "proof", accepted_links=[str(link)])
     assert code == 0, said
+
+
+def test_the_proof_fails_for_a_linked_settings_folder_and_a_linked_credential_file(host: Host) -> None:
+    """A helper's folder was moved to a bigger disk and a link left behind; and so was a credential file."""
+    credential = host.helper.parent / "credential"
+    (host.top / "secret-file").write_text("mine")
+    credential.symlink_to(host.top / "secret-file")
+    host.helper.rename(host.top / "bigger-disk")
+    host.helper.symlink_to(host.top / "bigger-disk")
+    code, said = role(host, "main", "proof", host_paths=[str(host.helper), str(credential)])
+    assert code != 0 and (
+        f"does not hold what is behind these links: {credential} -> {host.top}/secret-file; "
+        f"{host.helper} -> {host.top}/bigger-disk." in said
+    )
 
 
 def test_a_failed_start_hands_over_to_the_unit_that_goes_on_trying(host: Host) -> None:
@@ -286,7 +401,7 @@ def test_a_failed_start_hands_over_to_the_unit_that_goes_on_trying(host: Host) -
 
 @pytest.mark.parametrize("state", ["absent", "teardown"])
 def test_removal_keeps_every_backup(host: Host, state: str) -> None:
-    assert role(host, "main", "restore_stand_in", "remove_stand_in")[0] == 0
+    assert role(host, "main", "proof")[0] == 0
     (host.top / "stamps").mkdir()
     (host.top / "stamps/stamp-example-backup.timer").touch()
     kept = tree(host.backups)
@@ -310,6 +425,10 @@ def test_removal_starts_an_app_that_a_backup_left_stopped(host: Host) -> None:
     code, said = role(host, state="absent")
     assert code != 0 and "IS STOPPED" in said and (host.state / "stopped").exists()
     assert "install/backup.py" in host.files(), "the program must stay while the app is down"
+    # Nothing makes a new backup, and the unit that goes on trying is still on: also at the next boot.
+    units = json.loads((host.top / "systemd.json").read_text())
+    assert units["example-backup.timer"] == {"active": False, "enabled": False}
+    assert units["example-backup-start-again.service"]["enabled"] is True
     host.hook()
     code, said = role(host, state="absent")
     assert code == 0 and host.runs and not host.state.exists(), said
@@ -318,10 +437,10 @@ def test_removal_starts_an_app_that_a_backup_left_stopped(host: Host) -> None:
 def test_the_settings_are_documented() -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text("utf-8"))
     guide = (ROLE / "README.md").read_text("utf-8")
-    options = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text("utf-8"))["argument_specs"]
-    assert set(options) == {"main", "restore_stand_in", "remove_stand_in", "check_last_run"}
-    assert set(options["main"]["options"]) == set(defaults)
+    specs = yaml.safe_load((ROLE / "meta/argument_specs.yml").read_text("utf-8"))["argument_specs"]
+    assert set(specs) == {"main", "prove_restore", "run_without_network"}
+    options = {name: option for spec in reversed(specs.values()) for name, option in spec["options"].items()}
+    assert set(options) == set(defaults)
     for name, value in defaults.items():
         assert f"| `{name}` |" in guide, name
-        if "default" in options["main"]["options"][name]:
-            assert options["main"]["options"][name]["default"] == value, name
+        assert options[name].get("required") or options[name]["default"] == value, name

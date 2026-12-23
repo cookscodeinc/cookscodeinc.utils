@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Let an image work on one folder and on nothing else: no network, no rights, no other folder of this host. For a copy
+# that must never reach the live app: the restored stand-in of a proof, or the rehearsal of an upgrade.
+- name: Run the image on the one folder, without network
+  ansible.builtin.command:
+    argv: >-
+      {{ ["docker", "run", "--rm", "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+          "--user=" ~ container_app_backup_run_user, "--volume=" ~ container_app_backup_run_volume]
+         + (container_app_backup_run_environment | dictsort | map("join", "=") | map("regex_replace", "^", "--env=")
+            | list)
+         + (["--interactive"] if container_app_backup_run_stdin | length > 0 else [])
+         + ["--entrypoint=" ~ (container_app_backup_run_command | first), container_app_backup_run_image]
+         + container_app_backup_run_command[1:] }}
+    stdin: "{{ container_app_backup_run_stdin | default(omit, true) }}"
+  changed_when: false
+  become: true

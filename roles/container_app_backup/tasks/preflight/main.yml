@@ -8,3 +8,7 @@
 - name: Check the settings of the backup
   ansible.builtin.include_tasks: "02_inputs.yml"
   when: container_app_backup_state == "present"
+
+- name: Check that this host can run the backup
+  ansible.builtin.include_tasks: "03_host.yml"
+  when: container_app_backup_state == "present"

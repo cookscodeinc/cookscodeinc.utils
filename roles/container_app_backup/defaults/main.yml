@@ -24,6 +24,9 @@ container_app_backup_keep_days: 14
 # Free space in GiB that must be left on the backup disk after a run; a run that would leave less does not start.
 container_app_backup_min_free_gib: 20
 
+# The engine that runs the app. The backup works with docker only; an app's role that has a choice passes it, and
+# another engine is refused before anything is changed.
+container_app_backup_container_engine: "docker"
 # The folder of the app's Compose file, its service in that file, and an address that answers when the app runs.
 container_app_backup_project: ""
 container_app_backup_service: ""
@@ -39,8 +42,21 @@ container_app_backup_longest_stop_minutes: 30
 container_app_backup_sources: []
 # Settings and state of the app's helpers on this host (paths or patterns), copied while the app runs.
 container_app_backup_host_paths: []
-# Links that lead out of everything that is copied, and that you accept as a gap in the backup (paths on this host or
-# patterns). Every other such link makes the proof fail, because what is behind it is not in the backup.
+# Links that lead out of everything that is copied, and that you accept as a gap in the backup: full paths on this host,
+# exactly as a run prints them. Every other such link makes the proof fail, because what is behind it is not in the
+# backup.
 container_app_backup_accepted_links: []
 # The app's SQLite database: {source: name of a source, paths: [where it may be inside it], table: one it must have}.
 container_app_backup_database: {}
+
+# Entry point prove_restore: the app's own proof, a task file in the tasks folder of the role that includes this one.
+container_app_backup_proof: ""
+
+# Entry point run_without_network: the image (name or ID), the account inside it, the one folder it gets
+# (host:container, :ro at the end for read-only), the program with its arguments, its environment and its input.
+container_app_backup_run_image: ""
+container_app_backup_run_user: ""
+container_app_backup_run_volume: ""
+container_app_backup_run_command: []
+container_app_backup_run_environment: {}
+container_app_backup_run_stdin: ""

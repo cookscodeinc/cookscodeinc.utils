@@ -8,11 +8,13 @@ container_app_backup_paths:
   units: "/etc/systemd/system"
   stamps: "/var/lib/systemd/timers"
 
-# Unit on the host: its template.
+# Starts the app again when a backup left it stopped.
+__container_app_backup_start_again: "{{ container_app_backup_unit }}-start-again.service"
+# Unit on the host: its template. The one that starts the app again is last: absent keeps it until the app runs.
 __container_app_backup_units:
-  - {name: "{{ container_app_backup_unit }}.service", template: "backup.service.j2"}
   - {name: "{{ container_app_backup_unit }}.timer", template: "backup.timer.j2"}
-  - {name: "{{ container_app_backup_unit }}-start-again.service", template: "backup-start-again.service.j2"}
+  - {name: "{{ container_app_backup_unit }}.service", template: "backup.service.j2"}
+  - {name: "{{ __container_app_backup_start_again }}", template: "backup-start-again.service.j2"}
 
 __container_app_backup_config_file: "{{ container_app_backup_paths.config }}/config.json"
 __container_app_backup_command: ["/usr/bin/python3", "-I", "{{ container_app_backup_paths.install }}/backup.py"]

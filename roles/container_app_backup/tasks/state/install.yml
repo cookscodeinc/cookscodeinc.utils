@@ -66,7 +66,7 @@
 
 - name: Start the app again at boot when the host went down in the middle of a backup
   ansible.builtin.systemd_service:
-    name: "{{ container_app_backup_unit }}-start-again.service"
+    name: "{{ __container_app_backup_start_again }}"
     # Only when a unit file changed: on some hosts a reload stalls systemd long enough to end desktop sessions.
     daemon_reload: "{{ __container_app_backup_unit_files is changed }}"
     enabled: true

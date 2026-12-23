@@ -5,8 +5,9 @@ argument_specs:
   main:
     short_description: "A full backup every day of one app that runs in Docker Compose (systemd timer)."
     description: >-
-      Called by the role that deploys the app. The backup is a dated folder that is complete by itself; the app is
-      stopped only for the short second of two copies and started again whatever happens.
+      Called by the role that deploys the app. The backup is a dated folder that is complete by itself. The app is
+      stopped only for the second of two copies, which copies what changed since the first one, and is started again
+      whatever happens.
     author: "Jared W. Cook"
     options:
       container_app_backup_state:
@@ -42,6 +43,10 @@ argument_specs:
         type: "int"
         default: 20
         description: "Free space in GiB that must be left on the backup disk after a run."
+      container_app_backup_container_engine:
+        type: "str"
+        default: "docker"
+        description: "The engine that runs the app. Only docker works; another one is refused before any change."
       container_app_backup_project:
         type: "path"
         default: ""
@@ -87,16 +92,19 @@ argument_specs:
         type: "list"
         elements: "str"
         default: []
-        description: "Links out of the copied folders accepted as a gap (paths or patterns); others fail a proof."
+        description: "Links out of the copied folders accepted as a gap (full paths, no patterns); others fail a proof."
       container_app_backup_database:
         type: "dict"
         default: {}
         description: "The app's SQLite database: source (name of a source), paths (inside it), table (one it has)."
-  restore_stand_in:
-    short_description: "Make a backup now, restore the newest one into a stand-in folder and compare every file."
+  prove_restore:
+    short_description: "Make a backup now, restore it into a stand-in and let the app's own proof check it."
     description: >-
-      Sets the fact container_app_backup_restored: name (of the backup), path (the stand-in, a folder for each source),
-      image and image_id (of the app's container). Run remove_stand_in afterwards in every case.
+      Compares every restored file with the backup, runs the task file container_app_backup_proof of the role that
+      includes this one, removes the stand-in in every case, says what was proven, and fails when the backup has a gap
+      nobody accepted or when the run before this one had failed or was too long ago. The proof finds the restored copy
+      in the fact container_app_backup_restored - name (of the backup), path (the stand-in, a folder for each source),
+      database (its file), live (where each source is on this host), image and image_id (of the app's container).
     options:
       container_app_backup_app:
         type: "str"
@@ -106,21 +114,39 @@ argument_specs:
         type: "str"
         required: true
         description: "Name of the systemd units and of the folders in /opt, /etc and /var/lib; it ends in -backup."
-  remove_stand_in:
-    short_description: "Remove the stand-in folder of restore_stand_in."
-    options:
       container_app_backup_dir:
         type: "path"
         required: true
         description: "Folder that holds this app's backups."
-  check_last_run:
-    short_description: "Fail when the newest backup has a gap, or the one before restore_stand_in failed or is too old."
+      container_app_backup_proof:
+        type: "str"
+        required: true
+        description: "The app's own proof: a task file in the tasks folder of the role that includes this one."
+  run_without_network:
+    short_description: "Let an image work on one folder, without network, rights or any other folder of this host."
     options:
-      container_app_backup_app:
+      container_app_backup_run_image:
         type: "str"
         required: true
-        description: "The app's name in messages and records."
-      container_app_backup_unit:
+        description: "The image, by name or by ID."
+      container_app_backup_run_user:
         type: "str"
         required: true
-        description: "Name of the systemd units and of the folders in /opt, /etc and /var/lib; it ends in -backup."
+        description: "Account inside the container, for example 1000:1000."
+      container_app_backup_run_volume:
+        type: "str"
+        required: true
+        description: "The one folder it gets, host:container (:ro at the end for read-only)."
+      container_app_backup_run_command:
+        type: "list"
+        elements: "str"
+        required: true
+        description: "The program to run instead of the image's own, and its arguments."
+      container_app_backup_run_environment:
+        type: "dict"
+        default: {}
+        description: "Environment variables for it."
+      container_app_backup_run_stdin:
+        type: "str"
+        default: ""
+        description: "Text for its standard input."

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# After restore_stand_in. First the backup it made: a gap in it must never go unsaid.
+# The end of prove_restore. First the backup it made: a gap in it must never go unsaid.
 - name: "Say what is not in the backup"
   ansible.builtin.assert:
     that: __container_app_backup_gaps | length == 0
@@ -9,8 +9,9 @@
       The backup of {{ container_app_backup_app }} made just now does not hold what is behind these links:
       {{ __container_app_backup_gaps | map(attribute='path')
          | zip(__container_app_backup_gaps | map(attribute='target')) | map('join', ' -> ') | join('; ') }}.
-      Add each target to what is backed up as a folder of its own, or accept the gap: list the link's path in the
-      setting for accepted links (container_app_backup_accepted_links, or the app role's own name for it).
+      Three ways to settle it: put the real folder in the link's place (or mount it there: a mounted folder is
+      copied), have the target backed up as a folder of its own, or accept the gap by listing the link's path in
+      the setting for accepted links (container_app_backup_accepted_links, or the app role's own name for it).
     quiet: true
   vars:
     __container_app_backup_gaps: "{{ (__container_app_backup_made.stdout | from_json).links_not_accepted }}"

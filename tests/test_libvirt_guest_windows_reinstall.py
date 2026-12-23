@@ -66,7 +66,7 @@ def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: 
         "libvirt_guest_windows_ssh_port": port or _free_port(),
         "libvirt_guest_windows_ssh_probe_seconds": 1,
         "libvirt_guest_windows_admin_password": "S3cret<&>pass!",
-        "libvirt_guest_windows_proxy": "http://192.0.2.113:3128",
+        "libvirt_guest_windows_proxy": "http://192.168.100.113:3128",
         "libvirt_guest_windows_image_name": "Windows 11 Enterprise Evaluation",
         "libvirt_guest_windows_product_key": "",
         "libvirt_guest_windows_openssh_msi": str(tmp / "openssh.msi"),
@@ -74,7 +74,7 @@ def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: 
         "libvirt_guest_ssh_public_key": ROOT_KEY,
         "libvirt_network_verified": {
             "mac": "52:54:00:00:00:72",
-            "addresses": {"host": "192.0.2.113", "guest": "192.0.2.114", "prefix": 28},
+            "addresses": {"host": "192.168.100.113", "guest": "192.168.100.114", "prefix": 28},
         },
         **settings,
     }

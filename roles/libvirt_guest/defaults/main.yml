@@ -46,7 +46,7 @@ libvirt_guest_windows_admin_password: ""
 # libvirt_guest_ssh_public_key as the Administrator's authorized key, so agents reach the guest over SSH only.
 libvirt_guest_windows_openssh_msi: ""
 libvirt_guest_windows_openssh_msi_sha256: ""
-# Windows only: proxy Windows Update and Defender use (for example http://192.0.2.113:3128, the
+# Windows only: proxy Windows Update and Defender use (for example http://192.168.100.113:3128, the
 # cookscodeinc.utils.egress_proxy on the guest's bridge). Empty: no proxy.
 libvirt_guest_windows_proxy: ""
 # Windows only: the edition installed (the image name inside the ISO's install.wim) and the key written into the

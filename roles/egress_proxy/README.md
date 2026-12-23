@@ -22,9 +22,9 @@ matches the domain and every subdomain); for a guarded network also `bridge` and
 ```yaml
 egress_proxy_networks:
   - name: agent_windows
-    listen_address: 192.0.2.113
+    listen_address: 192.168.100.113
     port: 3128
-    clients: ["192.0.2.114/32"]
+    clients: ["192.168.100.114/32"]
     allowed_domains:
       - .windowsupdate.com
       - .update.microsoft.com
@@ -64,8 +64,8 @@ guards. `absent` and `teardown` take the two rules out again.
 ```yaml
 egress_proxy_networks:
   - name: agent_windows
-    listen_address: 192.0.2.113
-    clients: ["192.0.2.114/32"]
+    listen_address: 192.168.100.113
+    clients: ["192.168.100.114/32"]
     allowed_domains: [.windowsupdate.com, .update.microsoft.com]
     bridge: virbr-windows
     guard_table: cookscodeinc_agent_guard_virbr_windows

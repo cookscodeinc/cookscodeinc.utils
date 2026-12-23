@@ -13,6 +13,10 @@ argument_specs:
         type: "str"
         default: "agent"
         description: "Dedicated account and matching private group name."
+      agent_sandbox_name_pattern:
+        type: "str"
+        default: "^(agent|ai-agent-[a-z0-9][a-z0-9-]{0,19})$"
+        description: "Regular expression the account name must match (refuses a person's or an admin's account)."
       agent_sandbox_uid:
         type: "int"
         default: 0

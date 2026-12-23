@@ -18,15 +18,15 @@ VARS = {
     "ansible_managed": "managed",
     "libvirt_guest_name": "example-vm",
     "libvirt_guest_windows_admin_password": "S3cret<&>pass!",
-    "libvirt_guest_windows_proxy": "http://192.0.2.113:3128",
+    "libvirt_guest_windows_proxy": "http://192.168.100.113:3128",
     "libvirt_guest_windows_image_name": "Windows 11 Pro",
     "libvirt_guest_windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T",
     "libvirt_guest_windows_prevent_device_encryption": False,
     "libvirt_network_verified": {
         "mac": "52:54:00:00:00:72",
         "addresses": {
-            "host": "192.0.2.113",
-            "guest": "192.0.2.114",
+            "host": "192.168.100.113",
+            "guest": "192.168.100.114",
             "prefix": 28,
         },
     },
@@ -148,7 +148,7 @@ def test_answer_file_is_valid_and_static() -> None:
     root = ET.fromstring(render("autounattend.xml.j2"))
     interface = root.find(".//u:Interface", NS)
     assert interface.find("u:Identifier", NS).text == "52-54-00-AC-00-72"
-    assert interface.find(".//u:IpAddress", NS).text == "192.0.2.114/28"
+    assert interface.find(".//u:IpAddress", NS).text == "192.168.100.114/28"
     assert (
         root.find(".//u:Routes", NS) is None
     ), "no default route: updates go through the proxy only"
@@ -182,8 +182,8 @@ def test_first_logon_installs_openssh_and_sets_the_proxy() -> None:
     for line in ("powercfg.exe /change standby-timeout-ac 0", "powercfg.exe /change hibernate-timeout-ac 0",
                  "powercfg.exe /hibernate off"):
         assert line in script, "a guest that sleeps switches itself off (owner 2026-12-18)"
-    assert 'proxy-server="192.0.2.113:3128"' in script
-    assert "Set-MpPreference -ProxyServer 'http://192.0.2.113:3128'" in script
+    assert 'proxy-server="192.168.100.113:3128"' in script
+    assert "Set-MpPreference -ProxyServer 'http://192.168.100.113:3128'" in script
     assert "winhttp" not in render("setup.ps1.j2", libvirt_guest_windows_proxy="")
 
 

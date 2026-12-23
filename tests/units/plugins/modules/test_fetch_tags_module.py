@@ -101,18 +101,18 @@ def test_main_failure(mock_fetch: MagicMock, mock_ansible_module: MagicMock) -> 
 @pytest.mark.parametrize(
     "platform,owner,repo,expected_url",
     [
-        ("github", "user", "utils", "https://api.github.com/repos/user/utils/tags"),
+        ("github", "example-owner", "utils", "https://api.github.com/repos/example-owner/utils/tags"),
         (
             "gitlab",
-            "user",
+            "example-owner",
             "utils",
-            "https://gitlab.com/api/v4/projects/user%2Futils/repository/tags",
+            "https://gitlab.com/api/v4/projects/example-owner%2Futils/repository/tags",
         ),
         (
             "gitlab-freedesktop",
-            "user",
+            "example-owner",
             "utils",
-            "https://gitlab.freedesktop.org/api/v4/projects/user%2Futils/repository/tags",
+            "https://gitlab.freedesktop.org/api/v4/projects/example-owner%2Futils/repository/tags",
         ),
     ],
 )

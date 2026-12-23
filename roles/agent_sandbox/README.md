@@ -12,7 +12,8 @@ and access denial before deploying the agent.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `agent_sandbox_name` | `"agent"` | Dedicated identity, or an approved ai-agent-prefixed name. |
+| `agent_sandbox_name` | `"agent"` | Dedicated account and matching private group name. |
+| `agent_sandbox_name_pattern` | `"^(agent\|ai-agent-[a-z0-9][a-z0-9-]{0,19})$"` | The account name must match this regular expression, so the role is never pointed at a person's or an admin's account. A site whose agent account has another name sets both. |
 | `agent_sandbox_uid` | `0` | Allocate or preserve UID, or require an explicit identifier. |
 | `agent_sandbox_gid` | `0` | Allocate or preserve GID, or require an explicit identifier. |
 | `agent_sandbox_protected_paths` | `[]` | Existing canonical protected directory paths. |

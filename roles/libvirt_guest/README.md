@@ -268,6 +268,36 @@ shutdown. This does not redefine the guest, regenerate SSH identity, recreate
 disks, or force stop. The existing bounded disconnected boot is unchanged.
 Validate the complete site transaction on a disposable fixture before recovery.
 
+## The first boot's medium
+
+State `present` starts a new guest with its cloud-init data in a CD drive (`virt-install --cloud-init`) and saves the
+guest's definition with that drive empty. The running guest therefore keeps the medium until it is shut off once, and
+the start check of the connected lifecycle (state `started`) refuses a running guest whose CD drive holds a medium:
+"Unexpected guest media".
+
+The entry point `first_boot_media` takes that medium off the running guest. It empties every CD drive that holds a
+medium in the running guest and none in the saved definition (`virsh change-media --eject --live`); a medium the saved
+definition also has is the guest's own and is never touched. Nothing happens when no drive holds such a medium or when
+the guest is not running, so it can stand in a play that runs often. The guest is given by its name and its UUID, and
+another guest of that name is refused.
+
+Call it once the guest's first boot has finished (for an Ubuntu guest: after `cloud-init status --wait` has returned
+inside it). A medium taken away earlier leaves the guest without its first-boot settings.
+
+```yaml
+- name: "Take the first boot's medium off the running guest"
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.libvirt_guest
+    tasks_from: first_boot_media
+  vars:
+    libvirt_guest_name: "agent-example"
+    libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
+```
+
+An emptied drive keeps an empty `<source index='N'/>` in libvirt's running definition (the drive's place in the storage
+chain). The start check accepts exactly that, in a running guest only: one attribute, nothing inside. Any source that
+names a medium is refused as before, and so is any source at all in a saved definition.
+
 ## Resize an existing guest
 
 The entry point `resize` gives an existing guest the size in `libvirt_guest_vcpus` and `libvirt_guest_memory_mib`. It

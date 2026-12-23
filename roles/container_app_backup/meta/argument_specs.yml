@@ -83,6 +83,11 @@ argument_specs:
         elements: "str"
         default: []
         description: "Settings and state of the app's helpers on this host (paths or patterns), kept under host/."
+      container_app_backup_accepted_links:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Links out of the copied folders accepted as a gap (paths or patterns); others fail a proof."
       container_app_backup_database:
         type: "dict"
         default: {}
@@ -109,7 +114,7 @@ argument_specs:
         required: true
         description: "Folder that holds this app's backups."
   check_last_run:
-    short_description: "Fail when the last backup before restore_stand_in had failed or was too long ago."
+    short_description: "Fail when the newest backup has a gap, or the one before restore_stand_in failed or is too old."
     options:
       container_app_backup_app:
         type: "str"

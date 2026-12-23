@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import fnmatch
 import glob
 import http.client
 import json
@@ -124,6 +125,16 @@ def command(
             f"{' '.join(arguments[:3])} ended with code {process.returncode}: {complaint.strip()[-1500:]}"
         )
     return said
+
+
+def remove(folder: Path) -> None:
+    """Remove a folder this program made. Never through a link: that would be somebody else's data."""
+    require(
+        folder.is_dir() and not folder.is_symlink(),
+        f"{folder} is not a folder made by this program (a link or a file is in its place). Look at it and remove it "
+        "by hand; nothing was removed.",
+    )
+    shutil.rmtree(folder)
 
 
 def size(number: float) -> str:
@@ -232,7 +243,9 @@ def finished(folder: Path) -> list[str]:
     """Names of the finished backups, oldest first."""
     if not folder.is_dir():
         return []
-    return sorted(p.name for p in folder.iterdir() if NAME.fullmatch(p.name) and (p / RECORD).is_file())
+    return sorted(
+        p.name for p in folder.iterdir() if NAME.fullmatch(p.name) and not p.is_symlink() and (p / RECORD).is_file()
+    )
 
 
 def when(name: str) -> datetime:
@@ -242,9 +255,9 @@ def when(name: str) -> datetime:
 def clear_leftovers(folder: Path) -> None:
     for path in folder.iterdir():
         # A stand-in this old was left by a proof that was cut off; a younger one may be in use.
-        forgotten = path.name == STAND_IN and time.time() - path.stat().st_mtime > 24 * 3600
+        forgotten = path.name == STAND_IN and time.time() - path.lstat().st_mtime > 24 * 3600
         if path.name.startswith(LEFTOVERS) or forgotten:
-            shutil.rmtree(path)
+            remove(path)
 
 
 def expire(config: dict[str, Any], folder: Path, newest: str) -> int:
@@ -254,7 +267,7 @@ def expire(config: dict[str, Any], folder: Path, newest: str) -> int:
     old = [name for name in names[:-KEEP_LEAST] if when(name) < oldest and name != newest]
     for name in old:
         # Renamed first: a half removed backup must never look like a finished one.
-        shutil.rmtree((folder / name).rename(folder / f".expired-{name}"))
+        remove((folder / name).rename(folder / f".expired-{name}"))
     return len(names) - len(old)
 
 
@@ -344,6 +357,26 @@ def measure(source: str, target: Path, before: Path | None) -> tuple[int, int]:
         raise BackupError(f"rsync did not say how much it would copy from {source}")
     written = re.findall(r"^[^h\s]f\S* (\d+)$", said, re.MULTILINE)
     return int(total[1].replace(",", "")), sum(int(number) for number in written)
+
+
+def links_outside(copied: dict[Path, Path]) -> list[dict[str, str]]:
+    """Every link whose target is in none of the copied places: what is behind it is not in the backup.
+
+    COPIED: place on this host -> its copy. The copies are searched, because they do not change, and each link is
+    followed from its place on the host.
+    """
+    places = [Path(os.path.realpath(place)) for place in copied]
+    found = []
+    for place, copy_of_it in copied.items():
+        links = [copy_of_it] if copy_of_it.is_symlink() else []
+        for base, folders, files in os.walk(copy_of_it):
+            links += [path for name in folders + files if (path := Path(base, name)).is_symlink()]
+        for link in links:
+            here = place / link.relative_to(copy_of_it)
+            target = Path(os.path.realpath(here))
+            if not any(target.is_relative_to(inside) for inside in places):
+                found.append({"path": str(here), "target": str(target)})
+    return sorted(found, key=lambda each: each["path"])
 
 
 def database_files(config: dict[str, Any], copied: Path) -> Path:
@@ -586,6 +619,12 @@ def make_backup(config: dict[str, Any], app: App) -> str:
 
         check_database(config, folder, work)
         container = app.container()
+        copied = {path: work / part for part, path in sources.items()}
+        copied |= {path: work / "host" / path.relative_to("/") for path in helpers}
+        links = links_outside(copied)
+        for link in links:
+            # As JSON: a name may hold any character, a line break too.
+            print(f"NOT IN THE BACKUP: the link {json.dumps(link['path'])} leads to {json.dumps(link['target'])}")
         write_json(
             work / RECORD,
             {
@@ -600,6 +639,7 @@ def make_backup(config: dict[str, Any], app: App) -> str:
                 "new_bytes": new,
                 "folders": {part: str(path) for part, path in sources.items()},
                 "host": [str(path) for path in helpers],
+                "links_outside": links,
             },
         )
         shutil.rmtree(first)
@@ -657,10 +697,19 @@ def start_again(config: dict[str, Any]) -> None:
 def status(config: dict[str, Any]) -> dict[str, Any]:
     last = Path(config["state"]) / "last-run.json"
     outcome = json.loads(last.read_text()) if last.is_file() else None
+    folder = Path(config["destination"])
+    names = finished(folder)
+    links = json.loads((folder / names[-1] / RECORD).read_text()).get("links_outside", []) if names else []
+    accepted = config["accepted_links"]
     return {
         "last_run": outcome,
         "hours_ago": round((time.time() - outcome["started"]) / 3600, 1) if outcome else None,
-        "backups": finished(Path(config["destination"])),
+        "backups": names,
+        # Of the newest backup: what lies behind these links is not in it, and which of them nobody has accepted.
+        "links_outside": links,
+        "links_not_accepted": [
+            link for link in links if not any(fnmatch.fnmatchcase(link["path"], pattern) for pattern in accepted)
+        ],
     }
 
 
@@ -672,7 +721,7 @@ def stand_in(config: dict[str, Any]) -> dict[str, Any]:
         require(len(names) > 0, f"there is no finished backup in {folder}")
         backup, target = folder / names[-1], folder / STAND_IN
         if os.path.lexists(target):
-            shutil.rmtree(target)
+            remove(target)
         target.mkdir(mode=0o700)
         parts = [source["name"] for source in config["sources"]]
         for part in parts:

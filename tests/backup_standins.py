@@ -291,6 +291,7 @@ class Machine:
                 {"name": "deployment", "path": str(self.deployment)},
             ],
             "host_paths": [str(top / "etc/hel*")],
+            "accepted_links": [],
             "database": {"source": "data", "paths": ["data/gitea.db", "gitea.db"], "table": "version"},
         }
 

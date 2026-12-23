@@ -396,7 +396,13 @@ def test_without_a_backup_there_is_nothing_to_restore(here: Machine) -> None:
     assert here.run("prepare").returncode == 0
     done = here.run("stand-in")
     assert done.returncode == 1 and "no finished backup" in done.stderr
-    assert json.loads(here.run("status").stdout) == {"last_run": None, "hours_ago": None, "backups": []}
+    assert json.loads(here.run("status").stdout) == {
+        "last_run": None,
+        "hours_ago": None,
+        "backups": [],
+        "links_outside": [],
+        "links_not_accepted": [],
+    }
 
 
 def test_wrong_words_are_refused(here: Machine) -> None:
@@ -611,3 +617,49 @@ def test_a_forgotten_stand_in_is_removed_and_one_in_use_is_not(here: Machine) ->
     os.utime(stand_in, (time.time() - 90_000,) * 2)
     backup(here)
     assert not stand_in.exists()
+
+
+def test_a_link_that_leaves_what_is_copied_is_named_and_one_that_stays_is_not(here: Machine) -> None:
+    other = here.top / "other-disk"
+    other.mkdir()
+    (here.volume / "stays").symlink_to("packages/ab")
+    (here.volume / "to-another-source").symlink_to(here.deployment)
+    (here.volume / "leaves").symlink_to(other)
+    (here.volume / "packages/leaves too\n").symlink_to("../../other-disk/file")
+    (here.helper / "helper-leaves").symlink_to(other)
+    assert here.run("prepare").returncode == 0
+    done = here.run()
+    assert done.returncode == 0, done.stderr
+    wanted = [
+        {"path": str(here.helper / "helper-leaves"), "target": str(other)},
+        {"path": str(here.volume / "leaves"), "target": str(other)},
+        {"path": str(here.volume / "packages/leaves too\n"), "target": str(other / "file")},
+    ]
+    said = [line for line in done.stdout.splitlines() if line.startswith("NOT IN THE BACKUP: ")]
+    assert said == [
+        f"NOT IN THE BACKUP: the link {json.dumps(link['path'])} leads to {json.dumps(link['target'])}"
+        for link in wanted
+    ]
+    (name,) = here.names()
+    assert json.loads((here.backups / name / "backup.json").read_text())["links_outside"] == wanted
+    status = json.loads(here.run("status", accepted_links=[wanted[0]["path"], f"{here.volume}/pack*"]).stdout)
+    assert status["links_outside"] == wanted and status["links_not_accepted"] == [wanted[1]]
+
+
+@pytest.mark.parametrize("name", [".unfinished-20260101T000000Z", ".stand-in"])
+def test_a_link_in_the_place_of_a_leftover_is_refused_in_plain_words(here: Machine, name: str) -> None:
+    good = backup(here)
+    other = here.top / "other-disk"
+    other.mkdir()
+    (other / "precious").write_text("mine")
+    (here.backups / name).symlink_to(other)
+    done = here.run("stand-in" if name == ".stand-in" else "run")
+    assert done.returncode == 1 and len(done.stderr.splitlines()) == 1
+    assert f"{here.backups / name} is not a folder made by this program" in done.stderr
+    assert (other / "precious").read_text() == "mine" and here.runs and here.names() == sorted([name, good.name])
+
+
+def test_a_link_with_the_name_of_a_backup_is_not_a_backup(here: Machine) -> None:
+    good = backup(here)
+    (here.backups / "20200101T000000Z").symlink_to(good)
+    assert json.loads(here.run("status").stdout)["backups"] == [good.name]

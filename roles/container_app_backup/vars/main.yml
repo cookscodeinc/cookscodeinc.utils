@@ -36,4 +36,5 @@ __container_app_backup_config:
   pause_seconds: 5
   sources: "{{ container_app_backup_sources }}"
   host_paths: "{{ container_app_backup_host_paths }}"
+  accepted_links: "{{ container_app_backup_accepted_links }}"
   database: "{{ container_app_backup_database }}"

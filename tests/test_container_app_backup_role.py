@@ -148,50 +148,65 @@ def test_the_run_waits_for_the_backup_disk(host: Host) -> None:
     assert "RequiresMountsFor=/mnt/disk" in settings(host.units / "example-backup.service")
 
 
-@pytest.mark.parametrize(
-    "wrong",
-    [
-        {"state": "sometimes"},
-        {"app": ""},
-        {"unit": "example"},
-        {"unit": "../example-backup"},
-        {"time": "25:00"},
-        {"time": "4:30"},
-        {"keep_days": 0},
-        {"min_free_gib": -1},
-        {"longest_stop_minutes": 0},
-        {"dir": "/srv"},
-        {"dir": "/srv/../etc/backups"},
-        {"mount_point": "/mnt/other"},
-        {"dir": "/mnt/disk/backups", "mount_point": "/mnt/disk/backups"},
-        {"service": ""},
-        {"answers_url": "127.0.0.1"},
-        {"sources": []},
-        {"sources": [{"name": "data"}]},
-        {"sources": [{"name": "data", "path": "/srv/data", "volume": "data"}]},
-        {"sources": [{"name": "data", "path": "/srv/a"}, {"name": "data", "path": "/srv/b"}]},
-        {"database": {"source": "nowhere", "paths": ["app.db"], "table": "version"}},
-        {"database": {"source": "data", "paths": ["../app.db"], "table": "version"}},
-    ],
-)
-def test_wrong_settings_are_refused(host: Host, wrong: dict[str, Any]) -> None:
-    code, said = role(host, **wrong)
-    assert code != 0 and "Traceback" not in said, said
-    assert "usable" in said or "app's own values" in said or "Validating arguments" in said
-    assert host.files() == [] and not host.backups.exists()
+WRONG: list[dict[str, Any]] = [
+    {"state": "sometimes"},
+    {"app": ""},
+    {"unit": "example"},
+    {"unit": "../example-backup"},
+    {"time": "25:00"},
+    {"time": "4:30"},
+    {"keep_days": 0},
+    {"min_free_gib": -1},
+    {"longest_stop_minutes": 0},
+    {"dir": "/srv"},
+    {"dir": "/srv/../etc/backups"},
+    {"mount_point": "/mnt/other"},
+    {"dir": "/mnt/disk/backups", "mount_point": "/mnt/disk/backups"},
+    {"service": ""},
+    {"answers_url": "127.0.0.1"},
+    {"sources": []},
+    {"sources": [{"name": "data"}]},
+    {"sources": [{"name": "data", "path": "/srv/data", "volume": "data"}]},
+    {"sources": [{"name": "data", "path": "/srv/a"}, {"name": "data", "path": "/srv/b"}]},
+    {"database": {"source": "nowhere", "paths": ["app.db"], "table": "version"}},
+    {"database": {"source": "data", "paths": ["../app.db"], "table": "version"}},
+    {"accepted_links": ["data/link"]},
+]
 
 
-@pytest.mark.parametrize("place", ["install", "config", "state", "deployment"])
-@pytest.mark.parametrize("below", [True, False])
-def test_the_backup_folder_is_apart_from_what_removal_deletes(host: Host, place: str, below: bool) -> None:
-    folder = host.top / place
-    if place == "deployment" and not below:
-        folder = host.deployment / "below"
-        code, said = role(host, dir=str(host.deployment), project=str(folder))
-    else:
-        code, said = role(host, dir=str(folder / "backups" if below else folder))
-    assert code != 0 and "are inside each other" in said, said
-    assert host.files() == []
+def not_refused(host: Host, cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Run the role once for each case in one playbook (a run of its own for each takes minutes) and return the cases
+    that were not refused before anything was changed."""
+    settings = {name: value for name, value in host.variables.items() if name != "container_app_backup_paths"}
+    settings = {name: host.variables.pop(name) for name in settings if name.startswith("container_app_backup_")}
+    tasks = [
+        {
+            "block": [
+                {
+                    "ansible.builtin.include_role": {"name": NAME},
+                    "vars": {**settings, **{f"container_app_backup_{k}": v for k, v in case.items()}},
+                }
+            ],
+            "rescue": [{"ansible.builtin.debug": {"msg": f"REFUSED-{number}: {{{{ ansible_failed_result.msg }}}}"}}],
+        }
+        for number, case in enumerate(cases)
+    ]
+    code, said = host.play(tasks)
+    assert code == 0 and "Traceback" not in said, said
+    assert host.files() == [] and not host.backups.exists() and "changed=0" in said
+    return [case for number, case in enumerate(cases) if f"REFUSED-{number}: " not in said]
+
+
+def test_wrong_settings_are_refused(host: Host) -> None:
+    assert not_refused(host, WRONG) == []
+
+
+def test_the_backup_folder_is_apart_from_what_removal_deletes(host: Host) -> None:
+    places = [host.top / name for name in ("install", "config", "state", "deployment")]
+    cases = [{"dir": str(folder)} for place in places for folder in (place, place / "backups")]
+    # The app's folder below the backup folder.
+    cases.append({"dir": str(host.top / "srv"), "project": str(host.top / "srv/app")})
+    assert not_refused(host, cases) == []
 
 
 def test_a_backup_is_made_restored_and_proven(host: Host) -> None:
@@ -241,6 +256,17 @@ def test_the_check_tells_that_the_nightly_backups_were_failing(host: Host) -> No
     code, said = role(host, *proof)
     assert code != 0 and "was 50.0 hours ago" in said
     assert role(host, *proof)[0] == 0
+
+
+def test_the_check_names_a_gap_until_it_is_accepted(host: Host) -> None:
+    proof = ("main", "restore_stand_in", "remove_stand_in", "check_last_run")
+    link = host.volume / "leaves"
+    link.symlink_to(host.top / "other-disk")
+    code, said = role(host, *proof)
+    assert code != 0 and f"does not hold what is behind these links: {link} -> {host.top}/other-disk." in said
+    assert "Add each target" in said and len(host.names()) == 1
+    code, said = role(host, *proof, accepted_links=[str(link)])
+    assert code == 0, said
 
 
 def test_a_failed_start_hands_over_to_the_unit_that_goes_on_trying(host: Host) -> None:

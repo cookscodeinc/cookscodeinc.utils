@@ -37,7 +37,7 @@ for role boundaries, traffic policy, validation and failure recovery.
 | `libvirt_network_teardown_approved` | bool | Separate explicit approval for transient network teardown. | `false` |
 | `libvirt_network_persistent` | bool | Treat the fixture as persistent: a defined, autostarted network whose guard is reloaded from `/etc` before libvirt at boot. | `false` |
 | `libvirt_network_persist_approved` | bool | Explicit approval for `libvirt_network_state: persist`. | `false` |
-| `libvirt_network_guest_autostart` | bool | During persist, also set the guest to autostart. | `false` |
+| `libvirt_network_guest_autostart` | bool | During persist, whether the guest autostarts with libvirt: `true` sets it, `false` removes it. | `false` |
 | `libvirt_network_guard_extra_comments` | list | Comments of reviewed tagged accept rules (for example a relay) excluded from the exact base-guard comparison. | `[]` |
 
 Read-only preflight is the default. Creation requires explicit approval
@@ -105,5 +105,6 @@ guard to `/etc/cookscodeinc-agent-guards/<table>.nft`, enables `cookscodeinc-age
 (loads every saved guard before libvirt), installs a libvirt network hook that refuses to start a
 guarded network whose guard is not loaded and disables IPv6 on its bridge, defines the same
 network persistently (same UUID) and autostarts it. The guest autostarts only with
-`libvirt_network_guest_autostart: true`. Later lifecycle runs pass
+`libvirt_network_guest_autostart: true`; with `false`, a guest that still has autostart from an earlier run loses
+it, so the setting decides both ways. Later lifecycle runs pass
 `libvirt_network_persistent: true`; a stopped persistent network is started, never recreated.

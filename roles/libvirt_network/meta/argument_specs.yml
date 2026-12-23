@@ -86,7 +86,7 @@ argument_specs:
       libvirt_network_guest_autostart:
         type: "bool"
         default: false
-        description: "During persist, also set the fixture guest to autostart with libvirt."
+        description: "During persist: true sets the fixture guest's autostart with libvirt, false removes it."
       libvirt_network_guard_extra_comments:
         type: "list"
         elements: "str"

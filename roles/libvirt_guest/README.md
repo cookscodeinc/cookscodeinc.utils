@@ -53,6 +53,14 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_windows_ssh_probe_seconds` | `20` | Windows only: how long the out-of-box repair waits for SSH before it looks at the guest's disk. |
 | `libvirt_guest_windows_shutdown_seconds` | `120` | Windows only: how long the out-of-box repair waits for a shutdown before it powers the guest off (out-of-box setup holds no user data). |
 | `libvirt_guest_windows_repair_install_tools` | `true` | Windows only: install the libguestfs Python bindings (`python3-guestfs`; `python3-libguestfs` on RHEL) on the host for the out-of-box repair. |
+| `libvirt_guest_resize_host` | `""` | Resize: host that runs libvirt, when the play runs on the guest itself; empty for this host. |
+| `libvirt_guest_resize_idle_command` | `[]` | Resize: command in the guest that prints nothing when the guest has no work; empty to not wait. |
+| `libvirt_guest_resize_idle_timeout` | `1800` | Resize: seconds to wait for a guest without work; after that nothing is stopped or changed. |
+| `libvirt_guest_resize_units` | `[]` | Resize: services in the guest to stop and disable before it shuts down. |
+| `libvirt_guest_resize_restart_units` | `true` | Resize: start and enable those services again after the resize. |
+| `libvirt_guest_resize_start` | `false` | Resize: start a guest that was found off. |
+| `libvirt_guest_resize_reserve_mib` | `8192` | Resize: memory in MiB the host must keep beside the guest's new size. |
+| `libvirt_guest_resize_boot_timeout` | `240` | Resize: seconds the guest may take to answer again after it started. |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.
@@ -259,3 +267,38 @@ transport socket and service to be inactive and uses only bounded graceful ACPI
 shutdown. This does not redefine the guest, regenerate SSH identity, recreate
 disks, or force stop. The existing bounded disconnected boot is unchanged.
 Validate the complete site transaction on a disposable fixture before recovery.
+
+## Resize an existing guest
+
+The entry point `resize` gives an existing guest the size in `libvirt_guest_vcpus` and `libvirt_guest_memory_mib`. It
+does nothing when the guest already has it, so it can stand in a play that runs often. Otherwise it:
+
+1. checks the guest's and the host's UUID, and that the host has the CPU threads and memory
+   (`libvirt_guest_resize_reserve_mib` stays free);
+2. in the guest, waits until `libvirt_guest_resize_idle_command` prints nothing, then stops
+   `libvirt_guest_resize_units`;
+3. on the host, holds the libvirt lifecycle lock, asks the guest to shut down (never by force), changes only its vCPUs,
+   memory and CPU topology, and starts it again. Disk, network, UUID and autostart stay;
+4. waits for the guest and starts the services again (`libvirt_guest_resize_restart_units`).
+
+If the guest does not shut down in `libvirt_guest_shutdown_timeout`, or does not start with the new size, the run stops
+with the reason, the old size stays or is put back, and the services are started again. Guests with NUMA cells, pinned
+or individually managed vCPUs are refused.
+
+Run it on the guest to use step 2, with the libvirt host in `libvirt_guest_resize_host`:
+
+```yaml
+- hosts: "build_guests"
+  tasks:
+    - ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+        tasks_from: "resize"
+      vars:
+        libvirt_guest_name: "agent-build"
+        libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
+        libvirt_guest_vcpus: 8
+        libvirt_guest_memory_mib: 16384
+        libvirt_guest_resize_host: "kvm-host.example.invalid"
+        libvirt_guest_resize_idle_command: ["docker", "ps", "--quiet"]
+        libvirt_guest_resize_units: ["build-worker.service"]
+```

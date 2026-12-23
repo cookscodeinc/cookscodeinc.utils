@@ -13,6 +13,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Authorize temporary test network creation."
+      libvirt_network_uuid:
+        type: "str"
+        default: ""
+        description: "UUID of a new network; empty lets libvirt pick one."
       libvirt_network_name:
         type: "str"
         default: "agent-sandbox"

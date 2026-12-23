@@ -24,6 +24,7 @@
       - >-
         not libvirt_guest_define_only
         or (libvirt_guest_network == "" and not libvirt_guest_nested_virtualization)
+      - libvirt_guest_uuid == "" or libvirt_guest_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
       - libvirt_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
       - >-
         libvirt_guest_os == "windows"

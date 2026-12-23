@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest, libvirt_network - ``libvirt_guest_uuid`` and ``libvirt_network_uuid`` choose the UUID of a new guest
+    and network, so an inventory can pin them before they exist. Empty (the default) lets libvirt pick one.

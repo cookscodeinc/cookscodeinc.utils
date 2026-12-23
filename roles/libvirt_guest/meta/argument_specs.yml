@@ -17,6 +17,10 @@ argument_specs:
         type: "bool"
         default: false
         description: "Prepare and define a networkless guest without starting it."
+      libvirt_guest_uuid:
+        type: "str"
+        default: ""
+        description: "UUID of a new Ubuntu guest; empty lets libvirt pick one."
       libvirt_guest_name:
         type: "str"
         default: "agent-sandbox-test"

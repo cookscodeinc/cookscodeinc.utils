@@ -4,6 +4,8 @@
 libvirt_network_debug: false
 libvirt_network_create_approved: false
 libvirt_network_name: "agent-sandbox"
+# UUID of a new network (state present), for settings that pin it before it exists. Empty: libvirt picks one.
+libvirt_network_uuid: ""
 libvirt_network_bridge: "virbr-agent"
 libvirt_network_subnet: ""
 libvirt_network_mac: "52:54:00:00:00:02"

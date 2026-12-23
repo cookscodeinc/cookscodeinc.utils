@@ -73,7 +73,7 @@ def verify_domain(xml, expected, *, live=False):
     require(
         all(
             item.get("device") == "disk"
-            or (item.get("device") == "cdrom" and item.find("source") is None)
+            or (item.get("device") == "cdrom" and empty_drive(item, live=live))
             for item in media
         ),
         "Unexpected guest media",
@@ -81,6 +81,26 @@ def verify_domain(xml, expected, *, live=False):
     disks = [item for item in media if item.get("device") == "disk"]
     require(len(disks) == 1, "Expected one enrolled guest disk")
     verify_disk_source(disks[0], disk, live=live)
+
+
+def empty_drive(drive_xml, *, live):
+    """A CD drive that holds no medium.
+
+    A saved definition names no source for it. After a medium is taken out of a running guest
+    (the first boot's cloud-init medium, entry point first_boot_media), libvirt's live output
+    keeps an empty <source index='N'/>: the drive's place in the storage-chain enumeration. It
+    names no medium, so it is accepted in live output only, with that one attribute and nothing
+    inside it.
+    """
+    source = drive_xml.find("source")
+    if source is None:
+        return True
+    return (
+        live
+        and set(source.attrib) == {"index"}
+        and re.fullmatch(r"[1-9][0-9]{0,9}", source.get("index", "")) is not None
+        and len(source) == 0
+    )
 
 
 def verify_disk_source(disk_xml, expected_disk, *, live):

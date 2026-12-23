@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point "first_boot_media" (include_role with tasks_from: first_boot_media): take the first boot's medium off a
+# running guest. State present starts a new guest with the generated cloud-init ISO in a CD drive (virt-install
+# --cloud-init) and saves its definition with that drive empty, so the running guest keeps the medium until it is
+# shut off once, and the start check (state started) refuses it with "Unexpected guest media". Call this once the
+# guest's first boot has finished (cloud-init status --wait). Nothing happens when no drive holds such a medium, or
+# when the guest is not running. See README.md, "The first boot's medium".
+- name: "Require the exact guest"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_name | length > 0
+      - libvirt_guest_expected_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+    fail_msg: "Set libvirt_guest_name and its libvirt_guest_expected_uuid."
+    quiet: true
+
+- name: "Read which media the running guest still holds from its first boot"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_first_boot_media_argv + ['inspect'] }}"
+  register: libvirt_guest_first_boot_media
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Take the first boot's medium off the running guest"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_first_boot_media_argv + ['eject'] }}"
+  register: libvirt_guest_first_boot_media_taken
+  changed_when: (libvirt_guest_first_boot_media_taken.stdout | from_json).changed
+  become: true
+  when:
+    - (libvirt_guest_first_boot_media.stdout | from_json).media | length > 0
+    - not ansible_check_mode

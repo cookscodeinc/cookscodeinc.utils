@@ -23,6 +23,16 @@ libvirt_guest_resize_argv:
   - "-B"
   - "-c"
   - "{{ lookup('ansible.builtin.file', 'resize_guest.py') }}"
+# Entry point first_boot_media (tasks/first_boot_media.yml): the program, the libvirt connection and the exact guest.
+libvirt_guest_first_boot_media_argv:
+  - "/usr/bin/python3"
+  - "-I"
+  - "-B"
+  - "-c"
+  - "{{ lookup('ansible.builtin.file', 'first_boot_media.py') }}"
+  - "{{ libvirt_guest_uri }}"
+  - "{{ libvirt_guest_name }}"
+  - "{{ libvirt_guest_expected_uuid }}"
 libvirt_guest_resize_request:
   uri: "{{ libvirt_guest_uri }}"
   name: "{{ libvirt_guest_name }}"

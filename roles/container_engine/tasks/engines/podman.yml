@@ -1,6 +1,12 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# podman-compose accepts --remove-orphans for "up" without acting on it, so the option is refused, not ignored.
+- name: "Refuse the removal of containers of other services with Podman"
+  ansible.builtin.fail:
+    msg: "container_engine_remove_orphans works with Docker only. Turn it off, or remove those containers yourself."
+  when: container_engine_remove_orphans | bool
+
 - name: "Check for a Podman Compose project file"
   ansible.builtin.stat:
     path: "{{ container_engine_file.compose }}"

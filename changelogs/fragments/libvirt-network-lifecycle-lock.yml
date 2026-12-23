@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    libvirt_network - new entry point ``lifecycle_lock`` (``tasks_from: lifecycle_lock``): a role of any collection can
+    require the host's libvirt lifecycle lock before its own first change, without reading this role's files.

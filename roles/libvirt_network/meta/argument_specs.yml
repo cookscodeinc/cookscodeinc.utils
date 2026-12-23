@@ -92,3 +92,6 @@ argument_specs:
         elements: "str"
         default: []
         description: "Comments of reviewed tagged accept rules other helpers add to this guard."
+  lifecycle_lock:
+    short_description: "Stop unless this run's root-owned transaction holds the host's libvirt lifecycle lock."
+    options: {}

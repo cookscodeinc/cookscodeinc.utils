@@ -74,8 +74,8 @@ egress_proxy_networks:
 ## After a host reboot
 
 Squid skips a listener whose address does not exist yet and does not try again, so it can miss a guest network's bridge
-that comes up after it. Each run of the role checks the listeners of its own networks and restarts Squid when one is
-missing. Run the role from the play that recovers the guest at boot, after its network is up.
+that comes up after it. `cookscodeinc-egress-proxy-listeners` waits at boot until the bridges have their addresses
+(two minutes at most) and then restarts Squid. A run of the role does the same check for its own networks.
 
 ## Author Information
 

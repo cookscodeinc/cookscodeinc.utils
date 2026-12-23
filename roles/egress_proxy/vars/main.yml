@@ -14,3 +14,4 @@ egress_proxy_guard_helper: "/usr/local/libexec/cookscodeinc/egress_proxy_guard.p
 egress_proxy_networks_helper: "/usr/local/libexec/cookscodeinc/egress_proxy_networks.py"
 egress_proxy_networks_dir: "/etc/cookscodeinc-egress-proxy/networks.d"
 egress_proxy_guards_unit: "/etc/systemd/system/cookscodeinc-egress-proxy-guards.service"
+egress_proxy_listeners_unit: "/etc/systemd/system/cookscodeinc-egress-proxy-listeners.service"

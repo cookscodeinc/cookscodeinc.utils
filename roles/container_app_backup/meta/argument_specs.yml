@@ -145,7 +145,10 @@ argument_specs:
       container_app_backup_run_environment:
         type: "dict"
         default: {}
-        description: "Environment variables for it."
+        description:
+          - "Environment variables for it."
+          - "Not for secrets: the values stand on the command line of docker, so the process list shows them while it
+            runs, and Ansible prints them when the task fails."
       container_app_backup_run_stdin:
         type: "str"
         default: ""

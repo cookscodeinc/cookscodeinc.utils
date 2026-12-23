@@ -175,6 +175,9 @@ host. It is for any copy that must not reach the live app.
 | `container_app_backup_run_environment` | dict | Environment variables for it. | `{}` |
 | `container_app_backup_run_stdin` | str | Text for its standard input. | `""` |
 
+`container_app_backup_run_environment` is not for secrets: its values stand on the command line of `docker`, so the
+process list shows them while it runs, and Ansible prints them when the task fails.
+
 ## How to see that it worked
 
 ```bash

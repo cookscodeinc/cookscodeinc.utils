@@ -58,13 +58,21 @@
       when: egress_proxy_guard_unit is changed
       become: true
 
+    - name: Write the boot service for the remaining listeners
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/02_listeners.yml"
+
 - name: Remove the proxy when no network remains
   when: egress_proxy_all_networks | length == 0
   block:
-    - name: Remove the boot service for the guard exceptions
+    - name: Remove the boot services
       ansible.builtin.file:
-        path: "{{ egress_proxy_guards_unit }}"
+        path: "{{ egress_proxy_path }}"
         state: absent
+      loop:
+        - "{{ egress_proxy_guards_unit }}"
+        - "{{ egress_proxy_listeners_unit }}"
+      loop_control:
+        loop_var: egress_proxy_path
       become: true
 
     - name: Stop the egress proxy

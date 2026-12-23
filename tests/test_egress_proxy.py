@@ -345,3 +345,39 @@ def test_the_role_writes_its_files_from_every_network_on_record() -> None:
     uninstall = (ROLE / "tasks/state/uninstall.yml").read_text()
     assert 'egress_proxy_networks_action: "forget"' in uninstall
     assert "egress_proxy_all_networks | length == 0" in uninstall
+
+
+def listeners_service() -> str:
+    env = Environment(undefined=StrictUndefined)
+    return env.from_string((ROLE / "templates/egress-proxy-listeners.service.j2").read_text()).render(
+        ansible_managed="managed",
+        egress_proxy_all_networks=NETWORKS,
+        egress_proxy_service="squid",
+    )
+
+
+@pytest.mark.parametrize("up_after", [0, 2, 1000])
+def test_boot_service_restarts_squid_once_the_bridges_are_up(tmp_path, up_after) -> None:
+    """The service's own command, with stand-ins: the second network's address appears after a few looks, or never."""
+    (command,) = re.findall(r"^ExecStart=/bin/sh -c '(.*)'$", listeners_service(), re.M)
+    log = tmp_path / "log"
+    for name, body in {
+        "ip": f'echo "$*" >> {log}; [ "$6" = {NETWORKS[0]["listen_address"]}/32 ] && echo up && exit 0; '
+        f'[ "$(grep -c {NETWORKS[1]["listen_address"]} {log})" -gt {up_after} ] && echo up; exit 0',
+        "sleep": f'echo "sleep $1" >> {log}',
+        "systemctl": f'echo "systemctl $*" >> {log}',
+    }.items():
+        (tmp_path / name).write_text(f"#!/bin/sh\n{body}\n")
+        (tmp_path / name).chmod(0o755)
+    env = {"PATH": f"{tmp_path}:/usr/bin:/bin"}
+    subprocess.run(["/bin/sh", "-c", command], env=env, check=True, timeout=60)
+    lines = log.read_text().splitlines()
+    assert lines[-1] == "systemctl restart squid.service"
+    assert lines.count("sleep 2") == min(up_after, 59)
+
+
+def test_boot_service_covers_every_network_and_leaves_with_the_proxy() -> None:
+    install = (ROLE / "tasks/state/install.yml").read_text()
+    uninstall = (ROLE / "tasks/state/uninstall.yml").read_text()
+    assert "configure/02_listeners.yml" in install and "configure/02_listeners.yml" in uninstall
+    assert "{{ egress_proxy_listeners_unit }}" in uninstall

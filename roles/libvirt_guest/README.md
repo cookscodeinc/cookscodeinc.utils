@@ -23,6 +23,7 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_debug` | `false` | Show non-sensitive plan details. |
 | `libvirt_guest_create_approved` | `false` | Explicitly authorize creating a new guest; false runs preflight only. |
 | `libvirt_guest_define_only` | `false` | Prepare and register a stopped networkless guest; incompatible with nested virtualization or a named network. |
+| `libvirt_guest_uuid` | `""` | UUID of a new Ubuntu guest; empty lets libvirt pick one. |
 | `libvirt_guest_name` | `"agent-sandbox-test"` | Unique guest name beginning with agent-. |
 | `libvirt_guest_image_path` | `""` | Existing root-owned verified standalone QCOW2 cloud image under /var/lib/libvirt/images. |
 | `libvirt_guest_image_sha256` | `""` | Expected SHA-256 digest from verified image provenance. |

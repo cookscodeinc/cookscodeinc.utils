@@ -7,6 +7,7 @@
       - ansible_facts["distribution"] == "Ubuntu"
       - ansible_facts["distribution_version"] in ["22.04", "24.04"]
       - libvirt_network_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - libvirt_network_uuid == "" or libvirt_network_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
       - libvirt_network_bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
       - libvirt_network_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
       - libvirt_network_subnet is match("^[0-9.]+/28$")

@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+# Restart the egress proxy at boot once the guest networks' bridges have their addresses (they come up with libvirt):
+# Squid skips a listener whose address does not exist yet and never tries again
+# (role cookscodeinc.utils.egress_proxy).
+[Unit]
+Description=Open the egress proxy's listeners when their bridges are up
+After=libvirtd.service {{ egress_proxy_service }}.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=300
+ExecStart=/bin/sh -c 'i=0; until (for a in {{ egress_proxy_all_networks | map(attribute="listen_address") | unique | join(" ") }}; do ip -4 -o addr show to "$a/32" | grep -q . || exit 1; done); do i=$((i+1)); [ "$i" -ge 60 ] && break; sleep 2; done; exec systemctl restart {{ egress_proxy_service }}.service'
+
+[Install]
+WantedBy=multi-user.target

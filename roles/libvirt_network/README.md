@@ -22,6 +22,7 @@ for role boundaries, traffic policy, validation and failure recovery.
 | `libvirt_network_create_approved` | bool | Authorize temporary test network creation. | `false` |
 | `libvirt_network_reuse_guard_approved` | bool | Reuse an exact existing guard on a vacant fixture network. | `false` |
 | `libvirt_network_guard_scope` | str | Legacy table or separate bridge-specific table. | `"legacy"` |
+| `libvirt_network_uuid` | str | UUID of a new network; empty lets libvirt pick one. | `""` |
 | `libvirt_network_name` | str | Dedicated test network name. | `"agent-sandbox"` |
 | `libvirt_network_bridge` | str | Dedicated bridge name. | `"virbr-agent"` |
 | `libvirt_network_subnet` | str | Reviewed unused private IPv4 /28 subnet. | `""` |

@@ -13,4 +13,8 @@
 
 - name: "Inspect or reconcile an existing fixture network"
   ansible.builtin.include_tasks: "state/lifecycle.yml"
-  when: libvirt_network_state != "present"
+  when: libvirt_network_state not in ["present", "teardown"]
+
+- name: "Remove the network completely, once no guest is defined on it"
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: libvirt_network_state == "teardown"

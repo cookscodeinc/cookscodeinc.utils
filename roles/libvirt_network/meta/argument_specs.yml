@@ -74,7 +74,7 @@ argument_specs:
       libvirt_network_teardown_approved:
         type: "bool"
         default: false
-        description: "Explicit authorization for teardown."
+        description: "Explicit authorization for teardown: remove the network, its guard and what persist saved."
       libvirt_network_persistent:
         type: "bool"
         default: false

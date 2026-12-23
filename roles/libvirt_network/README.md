@@ -27,14 +27,14 @@ for role boundaries, traffic policy, validation and failure recovery.
 | `libvirt_network_bridge` | str | Dedicated bridge name. | `"virbr-agent"` |
 | `libvirt_network_subnet` | str | Reviewed unused private IPv4 /28 subnet. | `""` |
 | `libvirt_network_mac` | str | Dedicated guest network MAC address. | `"52:54:00:00:00:02"` |
-| `libvirt_network_state` | str | `present`, `inspect`, `started`, `stopped`, `recover`, or `teardown`. | `"present"` |
+| `libvirt_network_state` | str | `present`, `inspect`, `started`, `stopped`, `recover`, `persist`, or `teardown`. | `"present"` |
 | `libvirt_network_expected_uuid` | str | Exact original transient network UUID. | `""` |
 | `libvirt_network_expected_host_uuid` | str | Exact Libvirt host UUID. | `""` |
 | `libvirt_network_expected_guest_uuid` | str | Exact enrolled guest UUID. | `""` |
 | `libvirt_network_recover_approved` | bool | Explicit approval for network recovery. | `false` |
 | `libvirt_network_start_approved` | bool | Explicit approval for network start. | `false` |
 | `libvirt_network_stop_approved` | bool | Explicit approval for network stop. | `false` |
-| `libvirt_network_teardown_approved` | bool | Separate explicit approval for transient network teardown. | `false` |
+| `libvirt_network_teardown_approved` | bool | Separate explicit approval to remove the network, its guard and what `persist` saved. | `false` |
 | `libvirt_network_persistent` | bool | Treat the fixture as persistent: a defined, autostarted network whose guard is reloaded from `/etc` before libvirt at boot. | `false` |
 | `libvirt_network_persist_approved` | bool | Explicit approval for `libvirt_network_state: persist`. | `false` |
 | `libvirt_network_guest_autostart` | bool | During persist, whether the guest autostarts with libvirt: `true` sets it, `false` removes it. | `false` |
@@ -57,8 +57,8 @@ as a typed Boolean in the dedicated inventory, or as JSON extra vars
 The reuse path does not write firewall rules. Use exclusive operator
 control and retain retirement evidence; this is not an atomic lifecycle
 or a guarantee against concurrent firewall changes.
-Cleanup requires a separately reviewed operator action after the guest is
-stopped. Do not flush firewall tables or remove an active guard.
+Cleanup is the separately approved [complete teardown](#complete-teardown),
+after the guest is removed. Do not flush firewall tables or remove an active guard.
 
 ## Separate fixture networks
 
@@ -88,9 +88,9 @@ as needing repair, not as ready. A running guest with missing containment
 fails inspection.
 
 Recovery is intended to repair containment before creating the original
-transient network from its recorded UUID. Stop and teardown leave any
-reviewed firewall guard in place; neither state undefines a persistent
-network or removes guest storage. Mutation requires an enclosing root-owned
+transient network from its recorded UUID. Stop leaves any reviewed
+firewall guard in place, undefines no persistent network and removes no
+guest storage. Mutation requires an enclosing root-owned
 host transaction holding the exclusive lifecycle lock; the role checks the
 actual process ancestry before inspecting or changing the fixture. Use only
 the reviewed site entrypoint once it has passed runtime acceptance. Check
@@ -108,3 +108,24 @@ network persistently (same UUID) and autostarts it. The guest autostarts only wi
 `libvirt_network_guest_autostart: true`; with `false`, a guest that still has autostart from an earlier run loses
 it, so the setting decides both ways. Later lifecycle runs pass
 `libvirt_network_persistent: true`; a stopped persistent network is started, never recreated.
+
+## Complete teardown
+
+`libvirt_network_state: teardown` with `libvirt_network_teardown_approved: true` removes a network, saved or transient, so
+that nothing of it is left: the network and its definition, its live guard table, and in `/etc/cookscodeinc-agent-guards`
+its saved guard, its saved definition and its entry in `networks.json`. The other networks' entries stay as they are.
+
+It needs the exact `libvirt_network_expected_uuid` and `libvirt_network_expected_host_uuid`, the bridge, the subnet and
+`libvirt_network_guard_scope: "bridge"`, and the same host transaction as every other change of this role. It refuses,
+with nothing removed, while
+
+- a guest is still defined on the network, running or off (it names them);
+- a proxy or relay still has its tagged rules in the guard (it names them): the boot services of those would fail at the
+  next boot, so they are taken away first, also when `libvirt_network_guard_extra_comments` lists them;
+- the guard holds any other rule than this role's own;
+- the name, UUID, bridge, guard or saved files belong to another network.
+
+A second run finds nothing and changes nothing. The guard goes after the network, so nothing runs on the bridge without
+it. The guard loader service, the libvirt hook and the folder stay: every network of the host shares them. After the
+last network `networks.json` is `{}`, and the loader and the hook have nothing to do.
+The order of all calls that remove a VM is in the README of `cookscodeinc.utils.libvirt_guest`, "Remove a VM completely".

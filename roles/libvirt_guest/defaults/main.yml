@@ -21,6 +21,8 @@ libvirt_guest_stop_on_reboot: false
 libvirt_guest_state: "present"
 libvirt_guest_expected_uuid: ""
 libvirt_guest_expected_host_uuid: ""
+# UUID of libvirt_guest_network, needed to remove a guest that has a network (state teardown).
+libvirt_guest_expected_network_uuid: ""
 libvirt_guest_teardown_approved: false
 libvirt_guest_boot_approved: false
 libvirt_guest_boot_timeout: 300

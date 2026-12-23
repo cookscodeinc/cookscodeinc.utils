@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The one clean shutdown of the exact guest, at most libvirt_guest_shutdown_timeout seconds, never by force. Used by the
+# connected stop and restart (connected.yml) and by the teardown of a guest with a network (connected_teardown.yml).
+- name: "Request a bounded graceful shutdown of the exact guest"
+  ansible.builtin.command:
+    argv:
+      - "virsh"
+      - "-c"
+      - "{{ libvirt_guest_uri }}"
+      - "shutdown"
+      - "{{ libvirt_guest_expected_uuid }}"
+      - "--mode"
+      - "acpi"
+  changed_when: true
+  become: true
+
+- name: "Wait for verified normal shutdown with no forced stop"
+  ansible.builtin.command:
+    argv:
+      - "virsh"
+      - "-r"
+      - "-c"
+      - "{{ libvirt_guest_uri }}"
+      - "domstate"
+      - "{{ libvirt_guest_expected_uuid }}"
+      - "--reason"
+  environment:
+    LC_ALL: C
+  register: libvirt_guest_connected_shutdown
+  changed_when: false
+  until: libvirt_guest_connected_shutdown.stdout | trim == "shut off (shutdown)"
+  retries: "{{ (libvirt_guest_shutdown_timeout | int) // 3 }}"
+  delay: 3
+  become: true

@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Lifecycle: present writes the iPXE menu, WinPE files and answer file; absent and teardown remove them. The Windows
+# image tree, wimboot and the SMB shares are never created or removed by this role.
+pxe_windows_state: "present"
+pxe_windows_debug: false
+
+# Where the boot server's web server publishes the files, and the URL clients use to reach that folder. The
+# boot URL has no default: set it per site.
+pxe_windows_web_root: "/var/www/html/pxe"
+pxe_windows_boot_url: ""
+# Folder under the boot URL holding the extracted Windows ISO and wimboot.
+pxe_windows_image_path: "windows"
+
+# The menu boots the local disk after the timeout; the install, which erases a disk, is only ever picked by hand.
+# Set pxe_windows_menu_manage to false once another role owns menu.ipxe. The title is the menu's first line.
+pxe_windows_menu_manage: true
+pxe_windows_menu_title: "Network boot"
+pxe_windows_menu_timeout: 10
+
+# SMB share holding the same extracted ISO (WinPE reads install.wim from it), and an optional share of .inf
+# drivers. Both use pxe_windows_share_user; an empty user means guest access. Keep the password in Vault.
+pxe_windows_install_share: ""
+pxe_windows_install_wim: "sources\\install.wim"
+pxe_windows_drivers_share: ""
+pxe_windows_share_user: ""
+pxe_windows_share_password: ""
+
+# What setup installs. The default key is Microsoft's generic Windows 11 Pro installation key: it selects the
+# edition and does not activate. An empty key leaves the ProductKey element out.
+pxe_windows_image_name: "Windows 11 Pro"
+pxe_windows_product_key: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+# Which disk setup ERASES. With pxe_windows_confirm_disk, WinPE lists the disks and setup waits until someone types
+# the number of the disk to erase (0 to pxe_windows_disk_choices - 1), or Q to cancel. Turned off, setup erases
+# pxe_windows_disk_id without asking.
+pxe_windows_confirm_disk: true
+pxe_windows_disk_choices: 8
+pxe_windows_disk_id: 0
+
+# The one local administrator setup creates. The password is required; keep it in Vault. It reaches the machine over
+# the network, so by default it is temporary: Windows requires a new one at the first sign-in.
+pxe_windows_admin_user: "admin"
+pxe_windows_admin_password: ""
+pxe_windows_admin_password_change: true
+pxe_windows_locale: "en-US"
+pxe_windows_timezone: "UTC"

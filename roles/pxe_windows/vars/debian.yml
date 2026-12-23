@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+pxe_windows_os_web_group: "www-data"

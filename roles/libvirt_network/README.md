@@ -96,6 +96,22 @@ actual process ancestry before inspecting or changing the fixture. Use only
 the reviewed site entrypoint once it has passed runtime acceptance. Check
 mode performs only inspection and does not prove runtime acceptance.
 
+## Check the lifecycle lock from another role
+
+A role that removes or changes something before it calls this one (a relay, a proxy) can ask first whether the run may
+change libvirt at all:
+
+```yaml
+- name: "Require the host's libvirt lifecycle lock"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.libvirt_network"
+    tasks_from: "lifecycle_lock"
+```
+
+It stops with `Lifecycle lock refused: ...` unless root holds `/run/cookscodeinc-libvirt-lifecycle/host.lock` exclusively
+in a process this run descends from. It takes no settings, takes no lock and changes nothing. In check mode, which needs
+no lock, it does nothing.
+
 ## Surviving host reboots (`persist`)
 
 A transient fixture loses its network and guard at every host reboot. Run the role once with

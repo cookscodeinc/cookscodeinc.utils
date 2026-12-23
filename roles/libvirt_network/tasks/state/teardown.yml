@@ -44,9 +44,10 @@
       - libvirt_network_teardown_found.guests | length == 0
       - libvirt_network_teardown_found.guard_tags | length == 0
     fail_msg: >-
-      {{ libvirt_network_name }} is still used; nothing was removed. Remove first what is listed here. Guests defined on
-      it: {{ libvirt_network_teardown_found.guests | join(', ') | default('none', true) }}. Rules of a proxy or relay in
-      its guard: {{ libvirt_network_teardown_found.guard_tags | join(', ') | default('none', true) }}.
+      The network {{ libvirt_network_name }} is still used; nothing of it was removed. Remove first what is listed
+      here. Guests defined on it: {{ libvirt_network_teardown_found.guests | join(', ') | default('none', true) }}.
+      Rules of a proxy or relay in its guard:
+      {{ libvirt_network_teardown_found.guard_tags | join(', ') | default('none', true) }}.
   when: not ansible_check_mode
 
 - name: "Require the exact guard of this role before it is deleted"

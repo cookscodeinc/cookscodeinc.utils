@@ -54,10 +54,16 @@ def end(text="", code=0):
     (sys.stdout if code == 0 else sys.stderr).write(text + "\\n")
     sys.exit(code)
 command = args[0]
+if state.get("hangs"):
+    import time
+    time.sleep(30)
 if command == "domuuid":
     # As the real virsh: this command finds a guest by its name, never by its UUID.
     if args[1] != "agent-example": end("error: failed to get domain '%s'" % args[1], 1)
     end(state["uuid"])
+# Stricter than the real virsh, on purpose: once the name is checked, the program must go by the UUID.
+asked = [a for a in args[1:] if not a.startswith("--")][0]
+if asked != state["uuid"]: end("error: failed to get domain '%s'" % asked, 1)
 if command == "domstate": end(state["state"])
 if command == "dumpxml": end(state["saved" if "--inactive" in args else "live"])
 if command == "change-media":
@@ -99,12 +105,13 @@ class Host:
     def ejects(self):
         return [call[2] for call in self.get()["calls"] if call[0] == "change-media"]
 
-    def run(self, action, name="agent-example", uuid=UUID):
+    def run(self, action, name="agent-example", uuid=UUID, *, program=None, env=None):
         return subprocess.run(
-            [sys.executable, "-I", "-B", "-c", PROGRAM.read_text(), "qemu:///system", name, uuid, action],
+            [sys.executable, "-I", "-B", "-c", program or PROGRAM.read_text(), "qemu:///system", name, uuid, action],
             capture_output=True,
             text=True,
             check=False,
+            env=env,
         )
 
 
@@ -159,6 +166,44 @@ def test_a_drive_that_does_not_open_stops_the_run_with_the_reason(host):
     host.set(locked=False, obeys=False)
     still = host.run("eject")
     assert still.returncode != 0 and "still in the running guest after the eject: sda" in still.stderr
+
+
+def test_two_media_left_from_the_first_boot_are_both_taken_off(host):
+    host.set(live=definition(("sda", ISO), ("sdb", ISO)), saved=definition(("sda", None), ("sdb", None)))
+    assert answer(host.run("eject")) == {"state": "running", "media": ["sda", "sdb"], "changed": True}
+    assert host.ejects() == ["sda", "sdb"] and ISO not in host.get()["live"]
+
+
+def test_a_cd_drive_with_a_name_it_does_not_expect_stops_the_run_before_any_change(host):
+    host.set(live=definition(("sda", ISO), ("fda", ISO)), saved=definition(("sda", None), ("fda", None)))
+    for action in ("inspect", "eject"):
+        refused = host.run(action)
+        assert refused.returncode != 0 and "unexpected CD drive name 'fda'" in refused.stderr
+    assert host.ejects() == []
+
+
+def test_every_error_ends_in_one_line_and_virsh_has_a_time_limit(host):
+    """The task shows the program's one line, never a traceback; a virsh that hangs is cut off."""
+    host.set(live="<domain><devices>")
+    broken = host.run("inspect")
+    assert broken.returncode != 0 and broken.stderr.startswith("First boot medium refused: ParseError"), broken.stderr
+    missing = host.run("inspect", env={**os.environ, "PATH": str(host.dir / "nowhere")})
+    assert missing.returncode != 0, missing.stdout
+    assert missing.stderr.startswith("First boot medium refused: FileNotFoundError"), missing.stderr
+    host.set(hangs=True)
+    quick = PROGRAM.read_text().replace("TIMEOUT = 60", "TIMEOUT = 1")
+    assert "TIMEOUT = 1\n" in quick
+    slow = host.run("inspect", program=quick)
+    assert slow.returncode != 0 and slow.stderr.startswith("First boot medium refused: TimeoutExpired"), slow.stderr
+    assert "Traceback" not in broken.stderr + missing.stderr + slow.stderr
+
+
+def test_both_commands_run_as_root_and_only_the_look_runs_in_check_mode():
+    tasks = yaml.safe_load((ROLE / "tasks/first_boot_media.yml").read_text(encoding="utf-8"))
+    look, take = [task for task in tasks if "ansible.builtin.command" in task]
+    assert look["become"] is True and take["become"] is True
+    assert look["check_mode"] is False and "check_mode" not in take
+    assert "not ansible_check_mode" in take["when"]
 
 
 def play(host, *arguments):
@@ -217,6 +262,15 @@ def test_the_entry_point_takes_the_medium_off_and_repeats_without_change(host):
     assert host.ejects() == []
 
 
+def test_a_failed_eject_shows_the_programs_reason(host):
+    host.set(locked=True)
+    failed = play(host)
+    shown = failed.stdout + failed.stderr
+    assert failed.returncode == 2 and "non-zero return code" in shown, shown[-3000:]
+    assert "First boot medium refused: virsh change-media failed: error: Unable to eject media" in shown, shown[-3000:]
+    assert host.ejects() == ["sda"] and ISO in host.get()["live"]
+
+
 def test_check_mode_looks_and_changes_nothing(host):
     looked = play(host, "--check")
     assert looked.returncode == 0 and "changed=0" in looked.stdout, looked.stdout[-3000:] + looked.stderr[-1000:]
@@ -248,11 +302,16 @@ def test_the_roles_own_start_check_refuses_the_medium_and_accepts_the_guest_afte
     probe.verify_domain(emptied, scope, live=True)
     with pytest.raises(ValueError, match="Unexpected guest media"):
         probe.verify_domain(emptied, scope)
+    # An empty backing-store element says "nothing behind it", as libvirt writes for every disk.
+    probe.verify_domain(emptied.replace("<source index='3'/>", "<source index='3'/><backingStore/>"), scope, live=True)
     for medium in (
         "<source index='3' file='/srv/other.iso'/>",
         "<source index='3'><host name='x'/></source>",
         "<source index='0'/>",
         "<source dev='/dev/sr0'/>",
+        "<source index='3'/><source file='/srv/other.iso'/>",
+        "<source index='3'/><backingStore type='file'><source file='/srv/other.iso'/></backingStore>",
+        "<source index='3'/><mirror type='file'><source file='/srv/other.iso'/></mirror>",
     ):
         with pytest.raises(ValueError, match="Unexpected guest media"):
             probe.verify_domain(emptied.replace("<source index='3'/>", medium), scope, live=True)

@@ -25,6 +25,8 @@ import xml.etree.ElementTree as ET
 NAME = r"[a-z][a-z0-9-]{0,62}"
 UUID = r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 DRIVE = r"(sd|hd|vd)[a-z]{1,2}"
+# Longer than libvirt's own wait for a busy guest (30 seconds), so libvirt's reason is the one that is shown.
+TIMEOUT = 60
 
 
 def refuse(message):
@@ -37,6 +39,7 @@ def virsh(uri, *arguments):
         capture_output=True,
         text=True,
         check=False,
+        timeout=TIMEOUT,
         env={**os.environ, "LC_ALL": "C"},
     )
     if result.returncode != 0:
@@ -99,4 +102,7 @@ def main(arguments):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except (OSError, subprocess.SubprocessError, ET.ParseError) as error:
+        refuse(f"{type(error).__name__}: {error}")

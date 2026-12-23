@@ -27,7 +27,9 @@
   ansible.builtin.command:
     argv: "{{ libvirt_guest_first_boot_media_argv + ['eject'] }}"
   register: libvirt_guest_first_boot_media_taken
-  changed_when: (libvirt_guest_first_boot_media_taken.stdout | from_json).changed
+  changed_when: >-
+    libvirt_guest_first_boot_media_taken.rc == 0
+    and (libvirt_guest_first_boot_media_taken.stdout | from_json).changed
   become: true
   when:
     - (libvirt_guest_first_boot_media.stdout | from_json).media | length > 0

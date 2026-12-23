@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# {{ ansible_managed }} (role cookscodeinc.utils.container_app_backup). Manual edits will be overwritten.
+[Unit]
+Description=Full backup of {{ container_app_backup_app }} to {{ container_app_backup_dir }}
+After=docker.service
+Requires=docker.service
+{% if container_app_backup_mount_point | length > 0 %}
+RequiresMountsFor={{ container_app_backup_mount_point }}
+{% endif %}
+# Goes on trying when the app could not be started again; does nothing when it runs.
+OnFailure={{ container_app_backup_unit }}-start-again.service
+
+[Service]
+Type=oneshot
+UMask=0077
+Nice=10
+ExecStart=/usr/bin/python3 -I {{ container_app_backup_paths.install }}/backup.py run {{ __container_app_backup_config_file }}
+# Runs after every backup, however it ended (also when it was killed), and does nothing while the app runs.
+ExecStopPost=/usr/bin/python3 -I {{ container_app_backup_paths.install }}/backup.py start-again {{ __container_app_backup_config_file }}
+TimeoutStartSec=12h
+TimeoutStopSec=15min
+NoNewPrivileges=true
+# No ProtectSystem or ReadWritePaths here: they mount the backup folder onto itself for this unit, and then a missing
+# backup disk would look mounted to the program.

@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A role that deploys an app in Docker Compose calls this one with its own values (README.md has an example). The
+# defaults name no app: container_app_backup_app and the values below it have to be given.
+
+# Lifecycle: present installs the daily backup; absent and teardown remove it. No state ever deletes a backup.
+container_app_backup_state: "present"
+
+# The app's name in messages and records, for example "Example".
+container_app_backup_app: ""
+# Name of the systemd units and of the folders in /opt, /etc and /var/lib; it ends in -backup.
+container_app_backup_unit: ""
+
+# Where the backups go: a folder of its own for each app, root only. Best on another disk than the app's data.
+container_app_backup_dir: ""
+# The mount point of the disk that holds container_app_backup_dir. When set, a run refuses to write while nothing is
+# mounted there, so a missing backup disk never fills the system disk. Empty turns the check off.
+container_app_backup_mount_point: ""
+# Time of day of the daily run (HH:MM, 24 hours, the host's own clock and time zone).
+container_app_backup_time: "04:30"
+# Backups older than this many days are removed after a new one is finished. The three newest always stay.
+container_app_backup_keep_days: 14
+# Free space in GiB that must be left on the backup disk after a run; a run that would leave less does not start.
+container_app_backup_min_free_gib: 20
+
+# The folder of the app's Compose file, its service in that file, and an address that answers when the app runs.
+container_app_backup_project: ""
+container_app_backup_service: ""
+container_app_backup_answers_url: ""
+# Seconds the app gets to stop by itself.
+container_app_backup_stop_seconds: 120
+# The longest time in minutes a backup may keep the app stopped. After it the copy is ended, the app is started and
+# the run fails.
+container_app_backup_longest_stop_minutes: 30
+
+# The folders the app writes, copied while it is stopped: {name: folder in the backup, path: folder on this host} or
+# {name: ..., volume: name of a Docker volume}.
+container_app_backup_sources: []
+# Settings and state of the app's helpers on this host (paths or patterns), copied while the app runs.
+container_app_backup_host_paths: []
+# The app's SQLite database: {source: name of a source, paths: [where it may be inside it], table: one it must have}.
+container_app_backup_database: {}

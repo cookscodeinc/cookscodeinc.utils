@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "A full backup every day of one app that runs in Docker Compose (systemd timer)."
+    description: >-
+      Called by the role that deploys the app. The backup is a dated folder that is complete by itself; the app is
+      stopped only for the short second of two copies and started again whatever happens.
+    author: "Jared W. Cook"
+    options:
+      container_app_backup_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: "present installs the daily backup; absent and teardown remove it, never the backups."
+      container_app_backup_app:
+        type: "str"
+        required: true
+        description: "The app's name in messages and records."
+      container_app_backup_unit:
+        type: "str"
+        required: true
+        description: "Name of the systemd units and of the folders in /opt, /etc and /var/lib; it ends in -backup."
+      container_app_backup_dir:
+        type: "path"
+        default: ""
+        description: "Folder that holds this app's backups (root only, one dated folder per backup)."
+      container_app_backup_mount_point:
+        type: "str"
+        default: ""
+        description: "Mount point of the backup disk; a run refuses while nothing is mounted there. Empty: no check."
+      container_app_backup_time:
+        type: "str"
+        default: "04:30"
+        description: "Time of day of the daily run, HH:MM (24 hours), by the host's own clock and time zone."
+      container_app_backup_keep_days:
+        type: "int"
+        default: 14
+        description: "Backups older than this many days are removed after a new one; the three newest always stay."
+      container_app_backup_min_free_gib:
+        type: "int"
+        default: 20
+        description: "Free space in GiB that must be left on the backup disk after a run."
+      container_app_backup_project:
+        type: "path"
+        default: ""
+        description: "Folder of the app's Compose file."
+      container_app_backup_service:
+        type: "str"
+        default: ""
+        description: "The app's service in the Compose file."
+      container_app_backup_answers_url:
+        type: "str"
+        default: ""
+        description: "Address that answers with a good status when the app runs."
+      container_app_backup_stop_seconds:
+        type: "int"
+        default: 120
+        description: "Seconds the app gets to stop by itself."
+      container_app_backup_longest_stop_minutes:
+        type: "int"
+        default: 30
+        description: "Longest time a backup may keep the app stopped; then it is started and the run fails."
+      container_app_backup_sources:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "The folders the app writes, copied while it is stopped."
+        options:
+          name:
+            type: "str"
+            required: true
+            description: "Name of the folder in the backup (a-z, 0-9, - and _)."
+          path:
+            type: "str"
+            description: "Folder on this host. Give this or volume."
+          volume:
+            type: "str"
+            description: "Name of a Docker volume. Give this or path."
+      container_app_backup_host_paths:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Settings and state of the app's helpers on this host (paths or patterns), kept under host/."
+      container_app_backup_database:
+        type: "dict"
+        default: {}
+        description: "The app's SQLite database: source (name of a source), paths (inside it), table (one it has)."
+  restore_stand_in:
+    short_description: "Make a backup now, restore the newest one into a stand-in folder and compare every file."
+    description: >-
+      Sets the fact container_app_backup_restored: name (of the backup), path (the stand-in, a folder for each source),
+      image and image_id (of the app's container). Run remove_stand_in afterwards in every case.
+    options:
+      container_app_backup_app:
+        type: "str"
+        required: true
+        description: "The app's name in messages and records."
+      container_app_backup_unit:
+        type: "str"
+        required: true
+        description: "Name of the systemd units and of the folders in /opt, /etc and /var/lib; it ends in -backup."
+  remove_stand_in:
+    short_description: "Remove the stand-in folder of restore_stand_in."
+    options:
+      container_app_backup_dir:
+        type: "path"
+        required: true
+        description: "Folder that holds this app's backups."
+  check_last_run:
+    short_description: "Fail when the last backup before restore_stand_in had failed or was too long ago."
+    options:
+      container_app_backup_app:
+        type: "str"
+        required: true
+        description: "The app's name in messages and records."
+      container_app_backup_unit:
+        type: "str"
+        required: true
+        description: "Name of the systemd units and of the folders in /opt, /etc and /var/lib; it ends in -backup."

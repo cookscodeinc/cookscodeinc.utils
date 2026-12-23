@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Remove the stand-in (it holds the app's data and secrets)
+  ansible.builtin.file:
+    path: "{{ container_app_backup_dir }}/.stand-in"
+    state: absent
+  changed_when: false
+  become: true

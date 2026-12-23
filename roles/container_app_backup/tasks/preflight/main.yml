@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preflight: tasks/main.yml includes this before any state, so nothing is changed when the inputs are wrong.
+- name: Check the lifecycle state and the names
+  ansible.builtin.include_tasks: "01_state.yml"
+
+- name: Check the settings of the backup
+  ansible.builtin.include_tasks: "02_inputs.yml"
+  when: container_app_backup_state == "present"

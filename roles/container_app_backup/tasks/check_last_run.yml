@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# After restore_stand_in, which read how the run before its own went. The new backup is good, but nobody would notice
+# that the nightly ones are not being made.
+- name: "Say when the nightly backups before this one were failing"
+  ansible.builtin.assert:
+    that:
+      - __container_app_backup_last.last_run is none or __container_app_backup_last.last_run.ok
+      - __container_app_backup_last.last_run is none or __container_app_backup_last.hours_ago <= 36
+    fail_msg: >-
+      The backup of {{ container_app_backup_app }} made just now is good and proven. But the last run before it
+      {{ 'was ' ~ __container_app_backup_last.hours_ago ~ ' hours ago'
+         if (__container_app_backup_last.last_run or {}).ok | default(false)
+         else 'failed: ' ~ (__container_app_backup_last.last_run or {}).error | default('') }}.
+      Look at: systemctl list-timers {{ container_app_backup_unit }}.timer;
+      journalctl -u {{ container_app_backup_unit }}
+    quiet: true
+  vars:
+    __container_app_backup_last: "{{ __container_app_backup_before.stdout | from_json }}"

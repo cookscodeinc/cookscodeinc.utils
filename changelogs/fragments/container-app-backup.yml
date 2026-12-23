@@ -1,0 +1,9 @@
+---
+major_changes:
+  - >-
+    container_app_backup: new role. A full backup every day of one app that runs in Docker Compose, by a systemd
+    timer: one dated folder per backup, unchanged files shared by hard links, the app stopped only for the short
+    second of two copies and started again whatever happens (tried every minute until it runs). A run refuses without
+    the mounted backup disk, without enough free space, or with a link on the way to the database. Entry points
+    restore_stand_in, remove_stand_in and check_last_run are the app-neutral half of a restore proof. The role that
+    deploys the app passes its values; no state deletes a backup.

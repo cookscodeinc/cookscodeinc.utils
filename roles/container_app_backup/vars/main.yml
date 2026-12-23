@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+container_app_backup_paths:
+  install: "/opt/{{ container_app_backup_unit }}"
+  config: "/etc/{{ container_app_backup_unit }}"
+  state: "/var/lib/{{ container_app_backup_unit }}"
+  units: "/etc/systemd/system"
+  stamps: "/var/lib/systemd/timers"
+
+# Unit on the host: its template.
+__container_app_backup_units:
+  - {name: "{{ container_app_backup_unit }}.service", template: "backup.service.j2"}
+  - {name: "{{ container_app_backup_unit }}.timer", template: "backup.timer.j2"}
+  - {name: "{{ container_app_backup_unit }}-start-again.service", template: "backup-start-again.service.j2"}
+
+__container_app_backup_config_file: "{{ container_app_backup_paths.config }}/config.json"
+__container_app_backup_command: ["/usr/bin/python3", "-I", "{{ container_app_backup_paths.install }}/backup.py"]
+
+# What files/backup.py reads.
+__container_app_backup_config:
+  app: "{{ container_app_backup_app }}"
+  destination: "{{ container_app_backup_dir }}"
+  mount_point: "{{ container_app_backup_mount_point }}"
+  keep_days: "{{ container_app_backup_keep_days | int }}"
+  min_free_gib: "{{ container_app_backup_min_free_gib | int }}"
+  state: "{{ container_app_backup_paths.state }}"
+  own: ["{{ container_app_backup_paths.config }}", "{{ container_app_backup_paths.state }}"]
+  project: "{{ container_app_backup_project }}"
+  service: "{{ container_app_backup_service }}"
+  answers: "{{ container_app_backup_answers_url }}"
+  stop_seconds: "{{ container_app_backup_stop_seconds | int }}"
+  longest_stop_seconds: "{{ container_app_backup_longest_stop_minutes | int * 60 }}"
+  docker_seconds: 120
+  answer_seconds: 300
+  pause_seconds: 5
+  sources: "{{ container_app_backup_sources }}"
+  host_paths: "{{ container_app_backup_host_paths }}"
+  database: "{{ container_app_backup_database }}"

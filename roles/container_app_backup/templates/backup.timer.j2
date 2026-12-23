@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# {{ ansible_managed }} (role cookscodeinc.utils.container_app_backup). Manual edits will be overwritten.
+[Unit]
+Description=Back up {{ container_app_backup_app }} every day at {{ container_app_backup_time }}
+
+[Timer]
+OnCalendar=*-*-* {{ container_app_backup_time }}:00
+# A host that was off at that time makes the backup when it is on again.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

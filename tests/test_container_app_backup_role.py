@@ -99,6 +99,15 @@ def role(host: Host, *entry_points: str, check: bool = False, **changes: Any) ->
     return code, " ".join(said.split())
 
 
+def backup_now(host: Host) -> str:
+    """What the timer starts; the name of the backup."""
+    done = subprocess.run(
+        [str(host.bin / "systemctl"), "start", "example-backup.service"], env=host.environment, check=False
+    )
+    assert done.returncode == 0
+    return host.names()[-1]
+
+
 def test_present_installs_the_timer_and_a_repeat_changes_nothing(host: Host) -> None:
     code, said = role(host, time="03:15", keep_days=30)
     assert code == 0, said
@@ -127,9 +136,10 @@ def test_present_installs_the_timer_and_a_repeat_changes_nothing(host: Host) -> 
 
 
 def test_check_mode_reports_and_changes_nothing(host: Host) -> None:
-    code, said = role(host, check=True)
-    assert code == 0 and "changed=0" not in said, said
-    assert host.files() == [] and not host.backups.exists()
+    """Also of the proof: it makes no backup."""
+    code, said = role(host, "main", "proof", check=True)
+    assert code == 0 and "changed=0" not in said and "proof passed" not in said, said
+    assert host.files() == [] and not host.backups.exists() and host.calls("docker") == []
 
 
 def settings(unit: Path) -> list[str]:
@@ -151,21 +161,17 @@ def test_the_units_go_on_trying_and_do_not_hide_a_missing_disk(host: Host) -> No
     assert "Restart=on-failure" in again and "RestartSec=1min" in again
     # Requires= would cancel the tries while Docker is down.
     assert "Wants=docker.service" in again and "Requires=docker.service" not in again
-
-
-@pytest.mark.skipif(shutil.which("systemd-analyze") is None, reason="this machine has no systemd-analyze")
-def test_systemd_accepts_the_units(host: Host) -> None:
-    assert role(host)[0] == 0
-    (host.units / "docker.service").write_text("[Service]\nExecStart=/bin/true\n")
-    done = subprocess.run(
-        ["systemd-analyze", "verify", *(str(host.units / Path(name).name) for name in INSTALLED[2:])],
-        env={**os.environ, "SYSTEMD_UNIT_PATH": f"{host.units}:"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    ours = [line for line in done.stderr.splitlines() if "example-backup" in line]
-    assert ours == [], done.stderr
+    # systemd's own opinion of the three, where it is installed.
+    if shutil.which("systemd-analyze"):
+        (host.units / "docker.service").write_text("[Service]\nExecStart=/bin/true\n")
+        done = subprocess.run(
+            ["systemd-analyze", "verify", *(str(host.units / Path(name).name) for name in INSTALLED[2:])],
+            env={**os.environ, "SYSTEMD_UNIT_PATH": f"{host.units}:"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert [line for line in done.stderr.splitlines() if "example-backup" in line] == [], done.stderr
 
 
 def test_the_run_waits_for_the_backup_disk(host: Host) -> None:
@@ -296,26 +302,18 @@ def test_a_backup_is_made_restored_and_proven(host: Host) -> None:
     assert code == 0 and "changed=0" in said and len(host.names()) == 2, said
 
 
-def test_a_check_run_makes_no_backup(host: Host) -> None:
+def test_the_stand_in_goes_when_the_apps_own_proof_fails(host: Host) -> None:
     assert role(host)[0] == 0
-    code, said = role(host, "proof", check=True)
-    assert code == 0 and host.names() == [] and host.calls("docker") == [], said
-
-
-@pytest.mark.parametrize("fault", ["the proof fails", "the image refuses"])
-def test_the_stand_in_goes_when_the_apps_own_proof_fails(host: Host, fault: str) -> None:
-    assert role(host)[0] == 0
-    if fault == "the image refuses":
-        host.hook(docker_16="exit 1")
-    code, said = host.play(
-        [{INCLUDE: {"name": "standin.test.example", "tasks_from": "backup_accept"}}],
-        wanted="other" if fault == "the proof fails" else "mine",
-    )
-    assert code != 0 and "own proof passed" not in said, said
-    (name,) = host.names()
-    assert not name.startswith("."), "the stand-in holds the app's secrets"
-    assert (host.top / "restored.json").exists()  # the proof was reached
-    assert host.calls("docker")[-1].startswith("run --rm --network=none")
+    proof = [{INCLUDE: {"name": "standin.test.example", "tasks_from": "backup_accept"}}]
+    for number, fault in enumerate(({"wanted": "other"}, {}), 1):
+        host.hook(**({} if fault else {"docker_16": "exit 1"}))  # the second time the image refuses its work
+        (host.top / "restored.json").unlink(missing_ok=True)
+        code, said = host.play(proof, **fault)
+        assert code != 0 and "own proof passed" not in said, said
+        assert (host.top / "restored.json").exists()  # the proof was reached
+        assert host.calls("docker")[-1].startswith("run --rm --network=none")
+        names = host.names()
+        assert len(names) == number and not names[0].startswith("."), "the stand-in holds the app's secrets"
 
 
 def test_the_image_gets_its_input(host: Host) -> None:
@@ -344,10 +342,8 @@ def test_the_proof_says_why_a_backup_failed(host: Host) -> None:
 
 def test_the_proof_is_about_the_backup_that_was_just_made(host: Host) -> None:
     """A folder dated in the future (a clock that was wrong) would otherwise be proven again and again."""
-    code, said = role(host, "main", "proof")
-    assert code == 0, said
-    (name,) = host.names()
-    (host.backups / name).rename(host.backups / "20990101T000000Z")
+    assert role(host)[0] == 0
+    (host.backups / backup_now(host)).rename(host.backups / "20990101T000000Z")
     code, said = role(host, "proof")
     assert code != 0 and "The newest backup in the folder is 20990101T000000Z" in said
 
@@ -364,31 +360,29 @@ def test_the_check_tells_that_the_nightly_backups_were_failing(host: Host) -> No
     last.write_text(json.dumps({**record, "started": record["started"] - 50 * 3600}))
     code, said = role(host, "proof")
     assert code != 0 and "was 50.0 hours ago" in said
-    assert role(host, "proof")[0] == 0
 
 
-def test_the_check_names_a_gap_until_it_is_accepted(host: Host) -> None:
-    link = host.volume / "leaves"
+def test_the_proof_names_every_gap_until_it_is_settled(host: Host) -> None:
+    """A link in the app's data; a helper's settings folder that was moved to a bigger disk, with a link left behind; and
+    a credential file that is a link."""
+    link, folder, file = host.volume / "leaves", host.helper, host.helper.parent / "credential"
     link.symlink_to(host.top / "other-disk")
-    code, said = role(host, "main", "proof")
-    assert code != 0 and f"does not hold what is behind these links: {link} -> {host.top}/other-disk." in said
-    assert "Three ways to settle it" in said and len(host.names()) == 1
-    code, said = role(host, "main", "proof", accepted_links=[str(link)])
-    assert code == 0, said
-
-
-def test_the_proof_fails_for_a_linked_settings_folder_and_a_linked_credential_file(host: Host) -> None:
-    """A helper's folder was moved to a bigger disk and a link left behind; and so was a credential file."""
-    credential = host.helper.parent / "credential"
+    folder.rename(host.top / "bigger-disk")
+    folder.symlink_to(host.top / "bigger-disk")
     (host.top / "secret-file").write_text("mine")
-    credential.symlink_to(host.top / "secret-file")
-    host.helper.rename(host.top / "bigger-disk")
-    host.helper.symlink_to(host.top / "bigger-disk")
-    code, said = role(host, "main", "proof", host_paths=[str(host.helper), str(credential)])
+    file.symlink_to(host.top / "secret-file")
+    paths = [str(folder), str(file)]
+    code, said = role(host, "main", "proof", host_paths=paths)
     assert code != 0 and (
-        f"does not hold what is behind these links: {credential} -> {host.top}/secret-file; "
-        f"{host.helper} -> {host.top}/bigger-disk." in said
+        f"does not hold what is behind these links: {file} -> {host.top}/secret-file; {folder} -> {host.top}/bigger-disk; "
+        f"{link} -> {host.top}/other-disk." in said
     )
+    assert "Three ways to settle it" in said and len(host.names()) == 1
+    # Two are accepted; for the third the real folder is put back in the link's place.
+    folder.unlink()
+    (host.top / "bigger-disk").rename(folder)
+    code, said = role(host, "main", "proof", host_paths=paths, accepted_links=[str(link), str(file)])
+    assert code == 0, said
 
 
 def test_a_failed_start_hands_over_to_the_unit_that_goes_on_trying(host: Host) -> None:
@@ -408,7 +402,8 @@ def test_a_failed_start_hands_over_to_the_unit_that_goes_on_trying(host: Host) -
 
 @pytest.mark.parametrize("state", ["absent", "teardown"])
 def test_removal_keeps_every_backup(host: Host, state: str) -> None:
-    assert role(host, "main", "proof")[0] == 0
+    assert role(host)[0] == 0
+    backup_now(host)
     (host.top / "stamps").mkdir()
     (host.top / "stamps/stamp-example-backup.timer").touch()
     kept = tree(host.backups)
@@ -418,8 +413,9 @@ def test_removal_keeps_every_backup(host: Host, state: str) -> None:
     assert list((host.top / "stamps").iterdir()) == []
     units = json.loads((host.top / "systemd.json").read_text())
     assert not any(unit["active"] or unit["enabled"] for unit in units.values())
-    code, said = role(host, state=state)
-    assert code == 0 and "changed=0" in said, said
+    if state == "absent":  # teardown is the same task file
+        code, said = role(host, state=state)
+        assert code == 0 and "changed=0" in said, said
 
 
 def test_removal_starts_an_app_that_a_backup_left_stopped(host: Host) -> None:

@@ -23,6 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ROOT / "roles/container_app_backup/files/backup.py"
 IMAGE_ID = "sha256:" + "ab" * 32
 SECRET = "do-not-print-this-key"
+# The first line of the stand-ins: they need nothing but Python itself, and start much faster this way.
+PYTHON = f"#!{sys.executable} -IS\n"
 
 COUNTED = r"""
 import json, os, pathlib, subprocess, sys
@@ -41,7 +43,7 @@ def step(kind, line):
 """
 
 DOCKER = (
-    f"#!{sys.executable}\n"
+    PYTHON
     + COUNTED
     + r"""
 args = sys.argv[1:]
@@ -92,7 +94,7 @@ else:
 
 # The real rsync, counted. "rsync N" in the hooks is the Nth call that copies (measuring calls are not counted).
 RSYNC = (
-    f"#!{sys.executable}\n"
+    PYTHON
     + COUNTED
     + r"""
 args = sys.argv[1:]
@@ -106,7 +108,7 @@ os.execv(real, [real, *args])
 # For a machine without rsync (the CI image), or with BACKUP_TEST_RSYNC_STANDIN=1: the calls the program makes, done
 # in Python. Copies a tree with modes and times, links what is the same in --link-dest, and says what differs.
 RSYNC_STANDIN = (
-    f"#!{sys.executable}\n"
+    PYTHON
     + r"""
 import filecmp, os, shutil, stat, sys
 options = [a for a in sys.argv[1:] if a.startswith("-")]
@@ -194,7 +196,7 @@ exec "$@"
 
 # Units are files in $BACKUP_UNITS. Starting a service runs its ExecStart and then its ExecStopPost, as systemd does.
 SYSTEMCTL = (
-    f"#!{sys.executable}\n"
+    PYTHON
     + r"""
 import json, os, pathlib, shlex, subprocess, sys
 if sys.argv[1:] == ["--version"]:
@@ -270,7 +272,7 @@ class Machine:
         (top / "image").write_text("example.invalid/app:1.2.3")
         self.make_app()
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Healthy)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/"
         self.environment = {
             **os.environ,

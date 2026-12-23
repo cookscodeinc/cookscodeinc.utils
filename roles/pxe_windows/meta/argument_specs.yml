@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Serve an unattended Windows 11 network install over iPXE."
+    options:
+      pxe_windows_state:
+        type: "str"
+        description: "Role lifecycle state."
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+      pxe_windows_debug:
+        type: "bool"
+        description: "Display non-sensitive role settings."
+        default: false
+      pxe_windows_web_root:
+        type: "path"
+        description: "Directory nginx serves as the boot URL."
+        default: "/var/www/html/pxe"
+      pxe_windows_boot_url:
+        type: "str"
+        description: "HTTP URL that serves pxe_windows_web_root, e.g. http://pxe.example.test/pxe. Required."
+        default: ""
+      pxe_windows_image_path:
+        type: "str"
+        description: "Folder under the boot URL holding the extracted Windows ISO and wimboot."
+        default: "windows"
+      pxe_windows_menu_manage:
+        type: "bool"
+        description: "Write menu.ipxe. Set false once a general PXE menu role owns it."
+        default: true
+      pxe_windows_menu_title:
+        type: "str"
+        description: "Title shown at the top of the iPXE menu."
+        default: "Network boot"
+      pxe_windows_menu_timeout:
+        type: "int"
+        description: "Seconds the iPXE menu waits before booting the local disk."
+        default: 10
+      pxe_windows_install_share:
+        type: "str"
+        description: "SMB share holding the extracted Windows ISO, e.g. \\\\pxe.example.test\\install. Required."
+        default: ""
+      pxe_windows_install_wim:
+        type: "str"
+        description: "Path of install.wim inside pxe_windows_install_share."
+        default: "sources\\install.wim"
+      pxe_windows_drivers_share:
+        type: "str"
+        description: >-
+          Optional SMB share of .inf drivers, loaded in WinPE and added to the installed system.
+          Empty skips drivers.
+        default: ""
+      pxe_windows_share_user:
+        type: "str"
+        description: "User for both shares. Empty uses guest access."
+        default: ""
+      pxe_windows_share_password:
+        type: "str"
+        description: "Password for pxe_windows_share_user; keep it in Vault. Never logged."
+        default: ""
+        no_log: true
+      pxe_windows_image_name:
+        type: "str"
+        description: "Image name inside install.wim to install."
+        default: "Windows 11 Pro"
+      pxe_windows_product_key:
+        type: "str"
+        description: >-
+          Install key. The default is Microsoft's generic Windows 11 Pro key, which selects the edition and does not
+          activate. Empty leaves the key out.
+        default: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+      pxe_windows_confirm_disk:
+        type: "bool"
+        description: "List the disks in WinPE and erase only the one whose number is typed (Q cancels)."
+        default: true
+      pxe_windows_disk_choices:
+        type: "int"
+        description: "Disk numbers offered at the prompt: 0 to this minus 1 (one answer file each)."
+        default: 8
+      pxe_windows_disk_id:
+        type: "int"
+        description: "Disk setup erases without asking when pxe_windows_confirm_disk is false."
+        default: 0
+      pxe_windows_admin_user:
+        type: "str"
+        description: "Local administrator account created by setup."
+        default: "admin"
+      pxe_windows_admin_password:
+        type: "str"
+        description: "Password for pxe_windows_admin_user; keep it in Vault. Required. Never logged."
+        default: ""
+        no_log: true
+      pxe_windows_admin_password_change:
+        type: "bool"
+        description: "Make the network-delivered admin password temporary: Windows requires a new one at first sign-in."
+        default: true
+      pxe_windows_locale:
+        type: "str"
+        description: "Language, input and region locale."
+        default: "en-US"
+      pxe_windows_timezone:
+        type: "str"
+        description: "Windows time zone name."
+        default: "UTC"

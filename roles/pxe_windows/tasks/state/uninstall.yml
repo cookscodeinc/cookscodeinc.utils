@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Remove the WinPE and answer files
+  ansible.builtin.file:
+    path: "{{ pxe_windows_web_root }}/{{ pxe_windows_winpe_file }}"
+    state: "absent"
+  become: true
+  loop:
+    - "winpeshl.ini"
+    - "start.cmd"
+  loop_control:
+    loop_var: "pxe_windows_winpe_file"
+    label: "{{ pxe_windows_winpe_file }}"
+
+- name: Find the answer files
+  ansible.builtin.find:
+    paths: "{{ pxe_windows_web_root }}"
+    patterns: ["autounattend.xml", "autounattend-*.xml"]
+  register: pxe_windows_answer_files_found
+  become: true
+
+- name: Remove the answer files
+  ansible.builtin.file:
+    path: "{{ pxe_windows_answer_file_found.path }}"
+    state: "absent"
+  loop: "{{ pxe_windows_answer_files_found.files }}"
+  loop_control:
+    loop_var: "pxe_windows_answer_file_found"
+    label: "{{ pxe_windows_answer_file_found.path | basename }}"
+  become: true
+
+- name: Remove the iPXE menu
+  ansible.builtin.file:
+    path: "{{ pxe_windows_web_root }}/menu.ipxe"
+    state: "absent"
+  become: true
+  when: pxe_windows_menu_manage | bool

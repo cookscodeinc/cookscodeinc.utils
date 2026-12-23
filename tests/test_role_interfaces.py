@@ -18,6 +18,7 @@ ROLES = (
     "libvirt_network",
     "filesystem",
     "disk_image",
+    "pxe_windows",
 )
 TYPES = {
     str: "str",

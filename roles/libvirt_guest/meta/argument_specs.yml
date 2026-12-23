@@ -79,10 +79,14 @@ argument_specs:
         type: "str"
         default: ""
         description: "Explicit reviewed isolated KVM lab product UUID for inspect, teardown or boot."
+      libvirt_guest_expected_network_uuid:
+        type: "str"
+        default: ""
+        description: "UUID of libvirt_guest_network, needed to remove a guest that has a network (teardown)."
       libvirt_guest_teardown_approved:
         type: "bool"
         default: false
-        description: "Authorize removal of only the identified disposable domain and its dedicated files."
+        description: "Authorize removal of only the identified guest, its disk and its dedicated files."
       libvirt_guest_boot_approved:
         type: "bool"
         default: false

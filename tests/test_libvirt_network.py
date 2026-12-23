@@ -618,5 +618,5 @@ def test_every_lifecycle_state_passes_argument_validation() -> None:
     choices = set(spec["argument_specs"]["main"]["options"]["libvirt_network_state"]["choices"])
     lifecycle = (NETWORK / "tasks/state/lifecycle.yml").read_text()
     handled = set(re.findall(r'"(\w+)": "\w+"', lifecycle.split("_approved")[0]))
-    assert {"started", "stopped", "recover", "teardown", "persist"} <= handled
-    assert handled | {"present", "inspect"} <= choices
+    assert {"started", "stopped", "recover", "persist"} <= handled
+    assert handled | {"present", "inspect", "teardown"} == choices

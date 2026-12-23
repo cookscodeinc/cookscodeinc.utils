@@ -6,6 +6,8 @@ support and a verified Ubuntu QCOW2 image. Package installation belongs
 in the package collection. Creation refuses name and storage collisions. The separate inspect and
 teardown actions support retirement of a stopped disposable fixture on
 an exclusive isolated KVM lab. Neither action adopts or boots a guest.
+Teardown of a guest that has a network removes it with its disk: see
+[Remove a VM completely](#remove-a-vm-completely).
 
 ## Role Variables
 
@@ -16,7 +18,8 @@ an exclusive isolated KVM lab. Neither action adopts or boots a guest.
 | `libvirt_guest_connected_transport_unit` | str | Existing restricted unit basename for socket and service shutdown checks. | `""` |
 | `libvirt_guest_expected_uuid` | `""` | Reviewed guest UUID for inspect, teardown or boot. |
 | `libvirt_guest_expected_host_uuid` | `""` | Reviewed isolated lab product UUID. |
-| `libvirt_guest_teardown_approved` | `false` | Explicitly authorize scoped retirement. |
+| `libvirt_guest_expected_network_uuid` | `""` | UUID of `libvirt_guest_network`, needed to remove a guest that has a network. |
+| `libvirt_guest_teardown_approved` | `false` | Explicitly authorize scoped retirement, or the removal of a guest that has a network. |
 | `libvirt_guest_boot_approved` | `false` | Explicitly authorize a bounded disconnected boot and shutdown. |
 | `libvirt_guest_boot_timeout` | `300` | Serial observation timeout (30–600 seconds). |
 | `libvirt_guest_shutdown_timeout` | `90` | Graceful shutdown timeout (15–180 seconds). |
@@ -331,4 +334,63 @@ Run it on the guest to use step 2, with the libvirt host in `libvirt_guest_resiz
         libvirt_guest_resize_host: "kvm-host.example.invalid"
         libvirt_guest_resize_idle_command: ["docker", "ps", "--quiet"]
         libvirt_guest_resize_units: ["build-worker.service"]
+```
+
+## Remove a VM completely
+
+`libvirt_guest_state: teardown` with a `libvirt_guest_network` removes the guest and frees its disk. It cannot be undone.
+It works for ordinary and nested-virtualization guests, running or off, and needs `libvirt_guest_teardown_approved: true`
+and the exact UUIDs of the guest, its network and the host (the one libvirt reports: `virsh capabilities`). It:
+
+1. looks first and changes nothing. It stops when the guest, host or network has another UUID; when the guest's folder
+   holds anything besides its disk, `user-data.yml` and `network-config.yml` (it lists the rest); when another guest uses
+   a file of that folder; when there are snapshots, checkpoints or a saved state; when the guest keeps UEFI variables or
+   a TPM (a Windows guest: not removed by this state);
+2. asks the guest to shut down and waits at most `libvirt_guest_shutdown_timeout` seconds. It is never forced: if it does
+   not shut down, nothing is removed;
+3. deletes the disk the definition names and the two first-boot files, then the empty folder, then the storage pool
+   virt-install made for that folder, and last the definition. The definition proves whose disk it is, so a run that was
+   interrupted is finished by the next one;
+4. looks again and fails when anything is left.
+
+A second run finds nothing and changes nothing. The downloaded cloud image stays: guests share it. `--check` lists what
+would go. Like the connected lifecycle, it runs only inside a root transaction that holds the host's libvirt lifecycle
+lock (`/run/cookscodeinc-libvirt-lifecycle/host.lock`).
+
+A role that makes a VM takes it away in the reverse order of creation, in one such transaction:
+
+1. what lets others reach the guest: `cookscodeinc.utils.libvirt_ssh_transport` with
+   `libvirt_ssh_transport_state: teardown`, if it has one;
+2. what lets the guest out: a relay, then `cookscodeinc.utils.egress_proxy` with `egress_proxy_state: absent` for this
+   network. Both take their rules out of the network's guard; the network's teardown refuses while one is left;
+3. the guest (this role);
+4. the network with its guard (`cookscodeinc.utils.libvirt_network`, `libvirt_network_state: teardown`), which refuses
+   while a guest is defined on it;
+5. the VM role's own folders: keys, identities, state.
+
+```yaml
+- name: "Remove the guest and its disk"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.libvirt_guest"
+  vars:
+    libvirt_guest_state: "teardown"
+    libvirt_guest_teardown_approved: true
+    libvirt_guest_name: "agent-build"
+    libvirt_guest_network: "agent-build"
+    libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
+    libvirt_guest_expected_host_uuid: "99999999-2222-4333-8444-555555555555"
+    libvirt_guest_expected_network_uuid: "22222222-2222-4333-8444-555555555555"
+
+- name: "Remove its network and guard"
+  ansible.builtin.include_role:
+    name: "cookscodeinc.utils.libvirt_network"
+  vars:
+    libvirt_network_state: "teardown"
+    libvirt_network_teardown_approved: true
+    libvirt_network_name: "agent-build"
+    libvirt_network_bridge: "virbr-build"
+    libvirt_network_subnet: "192.168.100.32/28"
+    libvirt_network_guard_scope: "bridge"
+    libvirt_network_expected_uuid: "22222222-2222-4333-8444-555555555555"
+    libvirt_network_expected_host_uuid: "99999999-2222-4333-8444-555555555555"
 ```

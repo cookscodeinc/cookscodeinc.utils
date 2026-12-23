@@ -102,7 +102,9 @@ creating the transient network. Exclusive operator control remains
 required, and concurrent guard changes are not covered by this check. Inspect the partial state before attempting
 recovery. Do not adopt or delete an existing resource based solely on
 its name. Verify ownership, UUIDs and paths, then stop the exact guest
-before removing the exact owned network and firewall table. Preserve
+before removing the exact owned network and firewall table. The role's
+state `teardown` does that removal, once no guest is defined on the
+network. Preserve
 unrelated guest disks, networks, rules and host packages. Never flush
 global firewall state. Cleanup failures block further provisioning.
 

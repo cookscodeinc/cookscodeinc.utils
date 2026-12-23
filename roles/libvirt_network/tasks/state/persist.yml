@@ -7,7 +7,8 @@
 #  - a libvirt network hook refuses to start the network unless its guard is loaded, and
 #    disables IPv6 on the bridge once it is up (guard first, as for the transient network);
 #  - the network gets a persistent definition with the same UUID and libvirt autostart;
-#  - the guest is set to autostart only when libvirt_network_guest_autostart is true.
+#  - the guest's autostart follows libvirt_network_guest_autostart both ways: set when it is true, removed when
+#    it is false (libvirt_guest's connected lifecycle refuses a guest that starts by itself).
 - name: "Require explicit persistence approval and a verified present fixture"
   ansible.builtin.assert:
     that:
@@ -143,4 +144,16 @@
     argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "autostart", "{{ libvirt_network_expected_guest_uuid }}"]
   changed_when: not libvirt_network_lifecycle.guest_autostart | default(false)
   when: libvirt_network_guest_autostart | bool
+  become: true
+
+# The other half of the same setting: a guest keeps libvirt's autostart from an earlier run until something removes
+# it. The probe has just read whether this guest has it (libvirt_network_lifecycle.guest_autostart).
+- name: "Remove the guest's autostart when it is not requested"
+  ansible.builtin.command:
+    argv: ["virsh", "-c", "{{ libvirt_network_uri }}", "autostart", "--disable",
+           "{{ libvirt_network_expected_guest_uuid }}"]
+  changed_when: true
+  when:
+    - not libvirt_network_guest_autostart | bool
+    - libvirt_network_lifecycle.guest_autostart | default(false) | bool
   become: true

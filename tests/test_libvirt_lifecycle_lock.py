@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
+
+from libvirt_standins import Host
 
 SCRIPT = (
     Path(__file__).resolve().parents[1]
@@ -119,3 +122,44 @@ def test_ancestry_loop_is_refused(tmp_path):
     fake_status(tmp_path, 7, 40)
     with pytest.raises(ValueError, match="Unexpected process ancestry"):
         list(ancestry(40, tmp_path))
+
+
+ENTRY = [
+    {
+        "hosts": "all",
+        "gather_facts": False,
+        "tasks": [
+            {
+                "ansible.builtin.include_role": {
+                    "name": "cookscodeinc.utils.libvirt_network",
+                    "tasks_from": "lifecycle_lock",
+                }
+            },
+            {"ansible.builtin.debug": {"msg": "the caller goes on"}},
+        ],
+    }
+]
+
+
+@pytest.mark.parametrize(
+    ("hold", "options", "goes_on"),
+    [(True, (), True), (False, (), False), (False, ("--check",), True)],
+    ids=["held", "not held", "check mode needs no lock"],
+)
+def test_the_entry_point_lets_a_caller_go_on_only_with_the_lock(tmp_path, hold, options, goes_on):
+    """Real Ansible runs the real entry point; only the lock's place and its owner are the test's (libvirt_standins)."""
+    host = Host(tmp_path)
+    before = host.snapshot()
+    done = host.ansible(ENTRY, *options, hold=hold)
+    said = done.stdout + done.stderr
+    assert (done.returncode == 0) is goes_on, said[-3000:]
+    assert ("the caller goes on" in done.stdout) is goes_on, said[-3000:]
+    assert ("Exclusive host lifecycle lock is not held" in said) is not goes_on, said[-3000:]
+    assert host.snapshot() == before and host.get()["changes"] == []
+
+
+def test_the_entry_point_has_an_argument_spec_and_a_readme_section():
+    role = SCRIPT.parents[1]
+    specs = yaml.safe_load((role / "meta/argument_specs.yml").read_text())["argument_specs"]
+    assert specs["lifecycle_lock"]["options"] == {}
+    assert 'tasks_from: "lifecycle_lock"' in (role / "README.md").read_text()

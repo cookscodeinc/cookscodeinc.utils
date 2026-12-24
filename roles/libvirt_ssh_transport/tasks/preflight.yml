@@ -22,6 +22,8 @@
   ansible.builtin.assert:
     that:
       - libvirt_ssh_transport_host_probe.stdout == libvirt_ssh_transport_expected_host_uuid
+    fail_msg: >-
+      this is the host {{ libvirt_ssh_transport_host_probe.stdout }}, not {{ libvirt_ssh_transport_expected_host_uuid }}
 
 - name: "Read the enrolled controller user and primary group"
   ansible.builtin.command:
@@ -29,6 +31,7 @@
   loop: ["-u", "-g"]
   register: libvirt_ssh_transport_controller_identity
   changed_when: false
+  failed_when: false # an account that is not there has no number: the next task says so
   check_mode: false
 
 - name: "Require the enrolled controller numerical identity"
@@ -36,6 +39,9 @@
     that:
       - libvirt_ssh_transport_controller_identity.results[0].stdout == (libvirt_ssh_transport_controller_uid | string)
       - libvirt_ssh_transport_controller_identity.results[1].stdout == (libvirt_ssh_transport_controller_gid | string)
+    fail_msg: >-
+      the account {{ libvirt_ssh_transport_controller_user }} is not on this host with the numbers
+      {{ libvirt_ssh_transport_controller_uid }} and {{ libvirt_ssh_transport_controller_gid }}
 
 - name: "Inspect installed unit ownership and bytes"
   ansible.builtin.stat:
@@ -52,10 +58,14 @@
   ansible.builtin.assert:
     that:
       - >-
-        (not item.stat.exists and libvirt_ssh_transport_state in ["present", "teardown"]
+        (not item.stat.exists and libvirt_ssh_transport_state in ["present", "teardown_probe", "teardown"]
         and not (libvirt_ssh_transport_verify_installed | default(false)))
         or (item.stat.isreg | default(false) and item.stat.uid == 0 and item.stat.gid == 0
         and item.stat.mode == "0644" and item.stat.checksum == item.item.sha256)
+    fail_msg: >-
+      /etc/systemd/system/{{ libvirt_ssh_transport_name }}.{{ item.item.suffix }}
+      {{ "is not the file the settings describe (another content, owner or mode)" if item.stat.exists
+         else "is missing" }}
   loop: "{{ libvirt_ssh_transport_installed_unit.results }}"
   loop_control:
     label: "{{ item.item.suffix }}"
@@ -84,13 +94,20 @@
     that:
       - >-
         ((not libvirt_ssh_transport_installed_unit.results[unit_index].stat.exists)
-        and libvirt_ssh_transport_state in ["present", "teardown"]
+        and libvirt_ssh_transport_state in ["present", "teardown_probe", "teardown"]
         and ('LoadState=not-found' in item.stdout_lines)
         and ('FragmentPath=' in item.stdout_lines) and ('DropInPaths=' in item.stdout_lines))
+        or ((not libvirt_ssh_transport_installed_unit.results[unit_index].stat.exists)
+        and libvirt_ssh_transport_state in ["teardown_probe", "teardown"]
+        and ('FragmentPath=/etc/systemd/system/' ~ libvirt_ssh_transport_name ~ '.' ~ item.item in item.stdout_lines)
+        and ('DropInPaths=' in item.stdout_lines))
         or ((libvirt_ssh_transport_installed_unit.results[unit_index].stat.exists)
         and ('FragmentPath=/etc/systemd/system/' ~ libvirt_ssh_transport_name ~ '.' ~ item.item in item.stdout_lines)
         and ('DropInPaths=' in item.stdout_lines)
         and (item.item != 'socket' or 'UnitFileState=disabled' in item.stdout_lines))
+    fail_msg: >-
+      systemd does not use {{ libvirt_ssh_transport_name }}.{{ item.item }} as it was installed: another file, an
+      override, or a start at boot ({{ item.stdout_lines | join(", ") }})
   loop: "{{ libvirt_ssh_transport_effective_unit.results }}"
   loop_control:
     index_var: unit_index
@@ -112,3 +129,6 @@
         and libvirt_ssh_transport_socket_record.stat.uid == 0
         and libvirt_ssh_transport_socket_record.stat.gid == libvirt_ssh_transport_controller_gid
         and libvirt_ssh_transport_socket_record.stat.mode == "0660")
+    fail_msg: >-
+      {{ libvirt_ssh_transport_socket_path }} is not a socket of root for the group of
+      {{ libvirt_ssh_transport_controller_user }} (mode 0660)

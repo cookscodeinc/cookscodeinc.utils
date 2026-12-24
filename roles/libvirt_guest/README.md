@@ -360,7 +360,7 @@ lock (`/run/cookscodeinc-libvirt-lifecycle/host.lock`).
 A role that makes a VM takes it away in the reverse order of creation, in one such transaction:
 
 1. what lets others reach the guest: `cookscodeinc.utils.libvirt_ssh_transport` with
-   `libvirt_ssh_transport_state: teardown`, if it has one;
+   `libvirt_ssh_transport_state: teardown`, if it has one (`teardown_probe` looks at it before anything is changed);
 2. what lets the guest out: a relay, then `cookscodeinc.utils.egress_proxy` with `egress_proxy_state: absent` for this
    network. Both take their rules out of the network's guard; the network's teardown refuses while one is left;
 3. the guest (this role);

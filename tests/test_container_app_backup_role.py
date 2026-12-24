@@ -7,6 +7,7 @@ The systemctl stand-in runs the installed unit's own commands, so what is tested
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from collections.abc import Iterator
@@ -159,8 +160,8 @@ def test_the_units_go_on_trying_and_do_not_hide_a_missing_disk(host: Host) -> No
     again = settings(host.units / "example-backup-start-again.service")
     assert f"ConditionPathExists={host.top}/state/stopped" in again and "WantedBy=multi-user.target" in again
     assert "Restart=on-failure" in again and "RestartSec=1min" in again
-    # Requires= would cancel the tries while Docker is down.
-    assert "Wants=docker.service" in again and "Requires=docker.service" not in again
+    # Behind Docker at boot, and nothing else about Docker: test_starting_the_app_again_never_starts_docker.
+    assert [line for line in again if "docker" in line] == ["After=docker.service"]
     # systemd's own opinion of the three, where it is installed.
     if shutil.which("systemd-analyze"):
         (host.units / "docker.service").write_text("[Service]\nExecStart=/bin/true\n")
@@ -172,6 +173,37 @@ def test_the_units_go_on_trying_and_do_not_hide_a_missing_disk(host: Host) -> No
             check=False,
         )
         assert [line for line in done.stderr.splitlines() if "example-backup" in line] == [], done.stderr
+
+
+def started_with(host: Host, unit: str) -> set[str]:
+    """The units that the real systemd would start for this one. Its test mode only computes that and ends."""
+    done = subprocess.run(
+        ["systemd", "--test", "--system", "--no-pager", f"--unit={unit}"],
+        env={**os.environ, "SYSTEMD_UNIT_PATH": f"{host.units}:"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return set(re.findall(r"Action: (\S+) -> start", done.stdout))
+
+
+@pytest.mark.skipif(shutil.which("systemd") is None, reason="systemd is not installed here")
+def test_starting_the_app_again_never_starts_docker(host: Host) -> None:
+    """A failed backup starts this unit. If that made a start job for Docker too, it would cancel a "systemctl stop
+    docker" that is going on: systemd never keeps a stop and a start of one unit. At boot Docker starts by itself."""
+    code, said = role(host)
+    assert code == 0, said
+    again = "example-backup-start-again.service"
+    docker = "[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n"
+    (host.units / "docker.service").write_text(docker)
+    jobs = started_with(host, again)
+    assert again in jobs and "docker.service" not in jobs
+    boot = host.units / "multi-user.target.wants"
+    boot.mkdir()
+    for name in (again, "docker.service"):
+        (boot / name).symlink_to(host.units / name)
+    assert {again, "docker.service"} <= started_with(host, "multi-user.target")
 
 
 def test_the_run_waits_for_the_backup_disk(host: Host) -> None:

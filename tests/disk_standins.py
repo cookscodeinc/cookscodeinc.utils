@@ -3,22 +3,28 @@
 """Shared helpers for the DANGER disk tool tests: stand-in disks, a recording lsblk/findmnt/df/wipefs, and a
 pseudo-terminal runner that answers the DANGER prompt the way a person would."""
 
+import contextlib
 import json
 import os
 import pty
+import re
 import select
 import shutil
 import stat
 import subprocess
 import sys
+import termios
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 # The tests' interpreter: the account running them is "root" for the files the roles create (owner root).
 AS_ROOT = ROOT / "tests/data/bin/python-as-root"
+# Its python3 is the tests' own, and so the one of the Ansible that runs here.
+PATH = f"{Path(sys.executable).parent}:{os.environ['PATH']}"
 PLAYBOOK = Path(sys.executable).parent / "ansible-playbook"
 if not PLAYBOOK.exists():
     PLAYBOOK = Path(shutil.which("ansible-playbook") or "ansible-playbook")
@@ -86,35 +92,41 @@ def make_disk(tmp: Path, name: str = "sdz", size: int = 1 << 20, serial: str = "
 
 
 def at_a_terminal(argv: list[str], cwd: Path, env: dict, answer: str) -> tuple[int, str]:
-    """Run argv on a pseudo-terminal and type answer once the DANGER prompt appears, like a person would."""
+    """Run argv on a pseudo-terminal and type answer once the DANGER prompt is open, like a person would."""
     pid, fd = pty.fork()
     if pid == 0:  # child
         os.chdir(cwd)
         os.execvpe(argv[0], argv, env)
-    out, typed = b"", False
+    out, heard, typed, answered = b"", time.monotonic(), 0.0, False
     while True:
-        ready, _, _ = select.select([fd], [], [], 120)
-        if not ready:
+        asked = not answered and b"press Enter" in out
+        ready, _, _ = select.select([fd], [], [], 0.02 if asked else 120)
+        if ready:
+            try:
+                chunk = os.read(fd, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            out, heard = out + chunk, time.monotonic()
+        elif time.monotonic() - heard >= 120:
             os.kill(pid, 9)
             break
-        try:
-            chunk = os.read(fd, 65536)
-        except OSError:
-            break
-        if not chunk:
-            break
-        out += chunk
-        if not typed and b"press Enter" in out:
-            # Ansible clears typed-ahead input when the prompt opens; type after it is ready, as a person would.
-            time.sleep(1.5)
-            os.write(fd, answer.encode() + b"\r")
-            typed = True
+        if asked:
+            # Ansible reads key by key while its prompt is open, and throws away what was typed before. An answer that
+            # was thrown away is typed again: the prompt is still open then.
+            with contextlib.suppress(termios.error):
+                prompt_open = not termios.tcgetattr(fd)[3] & termios.ICANON
+                if prompt_open and time.monotonic() - typed > 1:
+                    os.write(fd, answer.encode() + b"\r")
+                    typed = time.monotonic()
+                answered = typed > 0 and not prompt_open
     _, status = os.waitpid(pid, 0)
     return os.waitstatus_to_exitcode(status), out.decode(errors="replace").replace("\r\n", "\n")
 
 
-def run(tmp: Path, role: str, tasks_from: str, variables: dict, *, answer: str | None = None,
-        env_extra: dict | None = None) -> tuple[int, str, list[str]]:
+def stand_ins(tmp: Path, env_extra: dict | None = None) -> dict[str, str]:
+    """The stand-in programs and the disks of the machine in tmp; what its programs find in their environment."""
     bindir = tmp / "bin"
     bindir.mkdir(exist_ok=True)
     for name, text in (("sudo", SUDO), ("lsblk", LSBLK), ("findmnt", FINDMNT), ("df", DF), ("cmp", CMP),
@@ -122,20 +134,76 @@ def run(tmp: Path, role: str, tasks_from: str, variables: dict, *, answer: str |
         executable(bindir / name, text)
     if not (tmp / "disks.json").exists():
         (tmp / "disks.json").write_text("{}")
-    log = tmp / "log"
-    log.write_text("")
+    (tmp / "log").write_text("")
+    return {"PATH": f"{bindir}:{PATH}", "FAKE_LOG": str(tmp / "log"),
+            "FAKE_DISKS": str(tmp / "disks.json"), "FAKE_DEST_SOURCE": "/dev/sdb1", "FAKE_DF": f"{1 << 40} {1 << 39}",
+            **(env_extra or {})}
+
+
+def play_book(tmp: Path, plays: list, env: dict, *options: str, answer: str | None = None) -> tuple[int, str]:
+    """Run plays with the roles of this collection, with a person at the terminal (answer) or without a terminal."""
+    (tmp / "play.yml").write_text(yaml.safe_dump(plays))
+    whole = {**os.environ, "ANSIBLE_ROLES_PATH": str(ROOT / "roles"), "ANSIBLE_BECOME_EXE": str(tmp / "bin/sudo"),
+             "ANSIBLE_LOCALHOST_WARNING": "False", "ANSIBLE_NOCOLOR": "1", "ANSIBLE_PIPELINING": "True", **env}
+    argv = [str(PLAYBOOK), "-c", "local", "-e", json.dumps({"ansible_python_interpreter": str(AS_ROOT)}), *options,
+            str(tmp / "play.yml")]
+    if answer is not None:
+        return at_a_terminal(argv, tmp, whole, answer)
+    result = subprocess.run(argv, cwd=tmp, env=whole, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                            check=False)
+    return result.returncode, result.stdout + result.stderr
+
+
+def run(tmp: Path, role: str, tasks_from: str, variables: dict, *, answer: str | None = None,
+        env_extra: dict | None = None) -> tuple[int, str, list[str]]:
+    env = stand_ins(tmp, env_extra)
     play = [{"hosts": "localhost", "gather_facts": False,
              "tasks": [{"ansible.builtin.include_role": {"name": role, "tasks_from": tasks_from}}]}]
-    (tmp / "play.yml").write_text(yaml.safe_dump(play))
-    env = {**os.environ, "PATH": f"{bindir}:{os.environ['PATH']}", "ANSIBLE_ROLES_PATH": str(ROOT / "roles"),
-           "ANSIBLE_BECOME_EXE": str(bindir / "sudo"), "ANSIBLE_LOCALHOST_WARNING": "False", "ANSIBLE_NOCOLOR": "1",
-           "FAKE_LOG": str(log), "FAKE_DISKS": str(tmp / "disks.json"), "FAKE_DEST_SOURCE": "/dev/sdb1",
-           "FAKE_DF": f"{1 << 40} {1 << 39}", **(env_extra or {})}
-    argv = [str(PLAYBOOK), "-i", "localhost,", "-c", "local", "-e", "ansible_python_interpreter=" + str(AS_ROOT),
-            "-e", yaml.safe_dump(variables, default_flow_style=True).strip(), str(tmp / "play.yml")]
-    if answer is not None:
-        rc, out = at_a_terminal(argv, tmp, env, answer)
-        return rc, out, log.read_text().splitlines()
-    result = subprocess.run(argv, cwd=tmp, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                            check=False)
-    return result.returncode, result.stdout + result.stderr, log.read_text().splitlines()
+    rc, out = play_book(tmp, play, env, "-i", "localhost,", "-e", yaml.safe_dump(variables, default_flow_style=True).strip(),
+                        answer=answer)
+    return rc, out, (tmp / "log").read_text().splitlines()
+
+
+class Machine(NamedTuple):
+    """One of several machines in one run of Ansible: its folder and variables, and what its programs find in their
+    environment."""
+
+    folder: Path
+    variables: dict
+    env: dict
+
+
+class Outcome(NamedTuple):
+    """What one of several machines in one run did. "rc" is 0 when nothing failed on it; "out" is what Ansible said about
+    this machine, "everything" all it said in that run, for what must not be said at all."""
+
+    folder: Path
+    rc: int
+    out: str
+    everything: str
+
+    @property
+    def log(self) -> list[str]:
+        return (self.folder / "log").read_text().splitlines()
+
+
+def side_by_side(top: Path, play: dict, machines: dict[str, Machine], *, answer: str | None = None,
+                 env: dict | None = None) -> dict[str, Outcome]:
+    """One run of a play on several machines at once, for cases that need nothing from each other: each has its own
+    folder, variables and stand-ins, and one that fails does not stop the others."""
+    hosts = {name: {**machine.variables, "stand_in_environment": machine.env} for name, machine in machines.items()}
+    (top / "inventory.json").write_text(json.dumps({"all": {"hosts": hosts}}))
+    plays = [{"hosts": "all", "gather_facts": False, "environment": "{{ stand_in_environment }}", **play}]
+    (top / "bin").mkdir()
+    executable(top / "bin/sudo", SUDO)
+    _, said = play_book(top, plays, env or {}, "-i", str(top / "inventory.json"), answer=answer)
+    # What Ansible says about one machine starts with "fatal: [its name]: " or another word for the result, and ends where
+    # the next result, an "[ERROR]" that names no machine, or an empty line starts.
+    parts = [(re.match(r"\w+: \[([^]]+)\]", part), part) for part in re.split(r"\n(?=\w+: \[|\[|\n)", said)]
+    recap = dict(re.findall(r"^(\S+) +: ok=\d+ .*failed=(\d+)", said, re.MULTILINE))
+    assert set(recap) == set(machines), said
+    return {
+        name: Outcome(machine.folder, int(recap[name]), "\n".join(p for about, p in parts if about and about[1] == name),
+                      said)
+        for name, machine in machines.items()
+    }

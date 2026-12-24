@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 from jinja2 import Environment, StrictUndefined
 
-from disk_standins import AS_ROOT, PLAYBOOK, ROOT, executable
+from disk_standins import AS_ROOT, PATH, PLAYBOOK, ROOT, executable
 
 HOST_UUID = "99999999-2222-4333-8444-555555555555"
 NAME, UUID = "agent-example", "11111111-2222-4333-8444-555555555555"
@@ -361,13 +361,14 @@ class Host:
                 cwd=self.dir,
                 env={
                     **os.environ,
-                    "PATH": f"{self.programs}:{os.environ['PATH']}",
+                    "PATH": f"{self.programs}:{PATH}",
                     "FAKE_HOST": str(self.state),
                     "ANSIBLE_COLLECTIONS_PATH": str(self.collections),
                     "ANSIBLE_LOCAL_TEMP": str(self.dir / "tmp"),
                     "ANSIBLE_REMOTE_TEMP": str(self.dir / "tmp"),
                     "ANSIBLE_BECOME_EXE": str(self.programs / "sudo"),
                     "ANSIBLE_NOCOLOR": "1",
+                    "ANSIBLE_PIPELINING": "True",
                 },
                 stdin=subprocess.DEVNULL,
                 capture_output=True,

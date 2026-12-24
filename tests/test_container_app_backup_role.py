@@ -65,9 +65,8 @@ PROOF: list[dict[str, Any]] = [
 ]
 
 
-@pytest.fixture
-def host(tmp_path: Path) -> Iterator[Host]:
-    made = Host(tmp_path)
+def new_host(top: Path) -> Host:
+    made = Host(top)
     made.variables.update(
         container_app_backup_app="Example",
         container_app_backup_unit="example-backup",
@@ -80,16 +79,43 @@ def host(tmp_path: Path) -> Iterator[Host]:
         container_app_backup_host_paths=made.settings["host_paths"],
         container_app_backup_database=made.settings["database"],
     )
-    example = tmp_path / "collections/ansible_collections/standin/test/roles/example"
+    example = top / "collections/ansible_collections/standin/test/roles/example"
     (example / "tasks/backup").mkdir(parents=True)
     (example / "files").mkdir()
     (example / "tasks/backup_accept.yml").write_text(json.dumps(ACCEPT))
     (example / "tasks/backup/proof.yml").write_text(json.dumps(PROOF))
     (example / "files/what-the-app-knows.txt").write_text("mine")
-    try:
-        yield made
-    finally:
-        made.close()
+    return made
+
+
+@pytest.fixture(scope="module")
+def after_the_role(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Host]:
+    top = tmp_path_factory.mktemp("installed") / "host"
+    top.mkdir()
+    made = new_host(top)
+    code, said = role(made)
+    assert code == 0, said
+    made.keep()
+    yield made
+    made.close()
+
+
+# Many tests begin with the same first run of the role. They share that run: with this mark, "host" is the host as the
+# run left it, whatever the test before did.
+installed = pytest.mark.parametrize("host", ["installed"], indirect=True)
+
+
+@pytest.fixture
+def host(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Host]:
+    """A new host; or the one of the mark "installed"."""
+    if hasattr(request, "param"):
+        shared = request.getfixturevalue("after_the_role")
+        shared.back()
+        yield shared
+        return
+    made = new_host(tmp_path)
+    yield made
+    made.close()
 
 
 def role(host: Host, *entry_points: str, check: bool = False, **changes: Any) -> tuple[int, str]:
@@ -147,9 +173,8 @@ def settings(unit: Path) -> list[str]:
     return [line for line in unit.read_text().splitlines() if line and not line.startswith("#")]
 
 
+@installed
 def test_the_units_go_on_trying_and_do_not_hide_a_missing_disk(host: Host) -> None:
-    code, said = role(host)
-    assert code == 0, said
     service = settings(host.units / "example-backup.service")
     program = f"/usr/bin/python3 -I {host.top}/install/backup.py"
     config = f"{host.top}/config/config.json"
@@ -189,11 +214,10 @@ def started_with(host: Host, unit: str) -> set[str]:
 
 
 @pytest.mark.skipif(shutil.which("systemd") is None, reason="systemd is not installed here")
+@installed
 def test_starting_the_app_again_never_starts_docker(host: Host) -> None:
     """A failed backup starts this unit. If that made a start job for Docker too, it would cancel a "systemctl stop
     docker" that is going on: systemd never keeps a stop and a start of one unit. At boot Docker starts by itself."""
-    code, said = role(host)
-    assert code == 0, said
     again = "example-backup-start-again.service"
     docker = "[Service]\nExecStart=/bin/true\n[Install]\nWantedBy=multi-user.target\n"
     (host.units / "docker.service").write_text(docker)
@@ -299,9 +323,8 @@ def test_the_backup_folder_is_apart_from_what_removal_deletes(host: Host) -> Non
     assert not_refused(host, cases) == []
 
 
+@installed
 def test_a_folder_of_another_app_never_replaces_the_settings_of_a_backup_that_works(host: Host) -> None:
-    code, said = role(host)
-    assert code == 0, said
     installed = {name: (host.top / name).read_bytes() for name in host.files()}
     host.systemctl()
     theirs, full = host.top / "disk/other-app", host.top / "disk/photos"
@@ -382,8 +405,8 @@ def test_a_backup_is_made_restored_and_proven(host: Host) -> None:
     assert code == 0 and "changed=0" in said and len(host.names()) == 2, said
 
 
+@installed
 def test_the_stand_in_goes_when_the_apps_own_proof_fails(host: Host) -> None:
-    assert role(host)[0] == 0
     proof = [{INCLUDE: {"name": "standin.test.example", "tasks_from": "backup_accept"}}]
     for number, fault in enumerate(({"wanted": "other"}, {}), 1):
         host.hook(**({} if fault else {"docker_16": "exit 1"}))  # the second time the image refuses its work
@@ -412,24 +435,24 @@ def test_the_image_gets_its_input(host: Host) -> None:
     assert (host.top / "heard").read_text() == f"{host.volume}/one\n"
 
 
+@installed
 def test_the_proof_says_why_a_backup_failed(host: Host) -> None:
-    assert role(host)[0] == 0
     host.hook(rsync_3="exit 1")
     code, said = role(host, "proof")
     assert code != 0 and "The backup of Example failed: rsync" in said
     assert host.runs and host.names() == []
 
 
+@installed
 def test_the_proof_is_about_the_backup_that_was_just_made(host: Host) -> None:
     """A folder dated in the future (a clock that was wrong) would otherwise be proven again and again."""
-    assert role(host)[0] == 0
     (host.backups / backup_now(host)).rename(host.backups / "20990101T000000Z")
     code, said = role(host, "proof")
     assert code != 0 and "The newest backup in the folder is 20990101T000000Z" in said
 
 
+@installed
 def test_the_check_tells_that_the_nightly_backups_were_failing(host: Host) -> None:
-    assert role(host)[0] == 0
     last = host.state / "last-run.json"
     last.write_text(json.dumps({"started": 1.0, "ok": False, "error": "nothing is mounted on /mnt/disk"}))
     code, said = role(host, "proof")
@@ -465,9 +488,9 @@ def test_the_proof_names_every_gap_until_it_is_settled(host: Host) -> None:
     assert code == 0, said
 
 
+@installed
 def test_a_failed_start_hands_over_to_the_unit_that_goes_on_trying(host: Host) -> None:
     """The run and its ExecStopPost cannot reach Docker; the unit named by OnFailure= can, a moment later."""
-    assert role(host)[0] == 0
     config = host.top / "config/config.json"
     config.write_text(json.dumps({**json.loads(config.read_text()), "pause_seconds": 0}))
     # 1 to 4: up to the stop. Then every call fails: one after the stop, and two (stop, start) in each of the 5 tries
@@ -481,8 +504,8 @@ def test_a_failed_start_hands_over_to_the_unit_that_goes_on_trying(host: Host) -
 
 
 @pytest.mark.parametrize("state", ["absent", "teardown"])
+@installed
 def test_removal_keeps_every_backup(host: Host, state: str) -> None:
-    assert role(host)[0] == 0
     backup_now(host)
     (host.top / "stamps").mkdir()
     (host.top / "stamps/stamp-example-backup.timer").touch()
@@ -498,8 +521,8 @@ def test_removal_keeps_every_backup(host: Host, state: str) -> None:
         assert code == 0 and "changed=0" in said, said
 
 
+@installed
 def test_removal_starts_an_app_that_a_backup_left_stopped(host: Host) -> None:
-    assert role(host)[0] == 0
     (host.state / "stopped").write_text("stopped")
     (host.top / "running").write_text("false")
     host.hook(**{f"docker_{number}": "exit 1" for number in range(1, 30)})

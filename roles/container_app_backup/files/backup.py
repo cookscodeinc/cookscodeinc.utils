@@ -2,13 +2,15 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Full backup of one app that runs in Docker Compose: its data, its deployment folder and its settings on the host.
 
-  backup.py prepare CONFIG       check the backup disk and make the destination folder (root only)
+  backup.py check CONFIG         refuse a backup disk or folder this app cannot have; changes nothing
+  backup.py prepare CONFIG       the same check, then make the destination folder (root only)
   backup.py run CONFIG           make one backup (the daily unit runs this)
   backup.py start-again CONFIG   start the app if a backup stopped it and did not start it again
   backup.py status CONFIG        the last run and the finished backups
   backup.py stand-in CONFIG      restore the newest backup into DESTINATION/.stand-in and check it
 
-CONFIG is written by the Ansible role cookscodeinc.utils.container_app_backup; nothing here knows one app.
+CONFIG is the file that the Ansible role cookscodeinc.utils.container_app_backup writes; nothing here knows one app.
+The role calls check before it writes anything, so there CONFIG may also be the settings themselves, as JSON.
 
 A copy taken while the app writes can be inconsistent, so there are two: the first while the app runs, the second,
 which only has to copy what changed since, while it is stopped. The app is started again whatever happens. A backup
@@ -194,29 +196,38 @@ def strangers(config: dict[str, Any], folder: Path) -> list[str]:
     return sorted(path.name for path in folder.iterdir() if not ours(path))
 
 
-def prepare(config: dict[str, Any]) -> dict[str, Any]:
-    """Make the backup folder, or take one that is empty or holds this app's backups. It becomes root's alone."""
+def check(config: dict[str, Any]) -> None:
+    """The backup folder is not there yet, or empty, or holds this app's backups. Everything else is refused."""
     require_disk(config)
     folder = Path(config["destination"])
-    changed = not os.path.lexists(folder)
-    if changed:
+    if not os.path.lexists(folder):
+        return
+    require(folder.is_dir() and not folder.is_symlink(), f"{folder} is not a folder")
+    require(folder.stat().st_uid == os.geteuid(), f"{folder} belongs to another account")
+    if (folder / MARK).exists():
+        require_own(config, folder)
+        return
+    others = strangers(config, folder)
+    require(
+        not others,
+        f"{folder} already holds other things ({', '.join(others[:3])}). Backups of {config['app']} need a "
+        "folder of their own, because it is closed to every other account",
+    )
+
+
+def prepare(config: dict[str, Any]) -> dict[str, Any]:
+    """Make the backup folder, or take one that check() accepts. It becomes root's alone."""
+    check(config)
+    folder = Path(config["destination"])
+    if not folder.exists():
         for parent in reversed([path for path in folder.parents if not path.exists()]):
             parent.mkdir()
             parent.chmod(0o755)
         folder.mkdir(mode=0o700)
-    require(folder.is_dir() and not folder.is_symlink(), f"{folder} is not a folder")
-    require(folder.stat().st_uid == os.geteuid(), f"{folder} belongs to another account")
     mark = folder / MARK
-    if not mark.exists():
-        others = strangers(config, folder)
-        require(
-            not others,
-            f"{folder} already holds other things ({', '.join(others[:3])}). Backups of {config['app']} need a "
-            "folder of their own, because it is closed to every other account. Nothing was changed.",
-        )
+    changed = not mark.exists()
+    if changed:
         mark.write_text(config["app"] + "\n", "utf-8")
-        changed = True
-    require_own(config, folder)
     if stat.S_IMODE(folder.stat().st_mode) != 0o700:
         folder.chmod(0o700)
         changed = True
@@ -789,6 +800,7 @@ def stand_in(config: dict[str, Any]) -> dict[str, Any]:
 
 
 ACTIONS = {
+    "check": check,
     "prepare": prepare,
     "run": run,
     "start-again": start_again,
@@ -797,8 +809,8 @@ ACTIONS = {
 }
 
 
-def settings(path: str) -> dict[str, Any]:
-    config = json.loads(Path(path).read_text("utf-8"))
+def settings(given: str) -> dict[str, Any]:
+    config = json.loads(given if given.startswith("{") else Path(given).read_text("utf-8"))
     return {**config, **{name: int(config[name]) for name in NUMBERS}}
 
 

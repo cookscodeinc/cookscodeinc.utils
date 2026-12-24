@@ -116,6 +116,8 @@ the database counts twice, because SQLite checks a copy of its own. Until a back
 
 While nothing is mounted on the mount point, the role itself stops as well, before it changes anything, and says what to
 do. A play that includes it then ends there. That is on purpose: otherwise nobody would hear that no backups are made.
+It stops in the same way, before its first change, for a backup folder that this app cannot have: one that holds other
+things or another app's backups, or that belongs to another account. A backup that works then stays as it is.
 
 The app is started again whatever happens: when a copy fails or takes too long, when the run is stopped or killed
 (`ExecStopPost`), and at the next boot when the host went down in between. When the start itself fails, for example
@@ -128,7 +130,8 @@ exists: it never creates one and never pulls an image.
 An app's role proves its backup with the entry point `prove_restore`. It makes a backup now, restores it into
 `<folder>/.stand-in`, compares every file by checksum, runs the app's own proof, removes the stand-in in every case, and
 says what was proven. At the end it fails when the new backup has a gap nobody accepted, and when the run before this one
-had failed or was more than 36 hours ago. It needs as much room as the data itself, for that time.
+had failed or was more than 36 hours ago. So after a failed night the proof fails once although its own backup is good:
+run it once more. It needs as much room as the data itself, for that time.
 
 ```yaml
 # roles/example/tasks/backup_accept.yml
@@ -187,8 +190,10 @@ journalctl -u example-backup                                                    
 ```
 
 `status` begins with the two answers that matter: `newest_backup_hours_old`, the age of the newest finished backup (more
-than about 25 means that a night is missing, whatever the reason), and `last_run_failed`. **Nobody is told by itself when
-the backups stop being made:** look at these two, or run the proof, which fails then.
+than about 25 means that a night is missing, whatever the reason), and `last_run_failed`. `null` in the first means that
+no finished backup is in the folder: none was made yet, or the backup disk is not mounted. `last_run_failed` can still be
+`false` then, because it is about the last run and not about the disk. **Nobody is told by itself when the backups stop
+being made:** look at these two, or run the proof, which fails then.
 
 A run of the role also shows the time of the next backup each time it installs or checks the timer.
 

@@ -535,7 +535,7 @@ def test_the_programs_own_state_is_not_in_the_backup(here: Machine) -> None:
 
 def test_two_apps_never_share_a_backup_folder(here: Machine) -> None:
     made = backup(here)
-    for action in ("prepare", "run", "stand-in"):
+    for action in ("check", "prepare", "run", "stand-in"):
         done = here.run(action, app="Other")
         assert done.returncode == 1 and "holds the backups of Example: Other needs another folder" in done.stderr
     assert here.names() == [made.name]
@@ -549,8 +549,9 @@ def test_a_folder_that_holds_other_things_is_not_taken_over(here: Machine) -> No
     here.backups.mkdir(parents=True)
     here.backups.chmod(0o755)
     (here.backups / "somebody-elses-file").write_text("mine")
-    done = here.run("prepare")
-    assert done.returncode == 1 and "already holds other things (somebody-elses-file)" in done.stderr
+    for action in ("check", "prepare"):
+        done = here.run(action)
+        assert done.returncode == 1 and "already holds other things (somebody-elses-file)" in done.stderr
     assert here.backups.stat().st_mode & 0o777 == 0o755 and here.names() == ["somebody-elses-file"]
     assert "was not prepared" in here.run(mount_point="").stderr or here.run().returncode == 1
 

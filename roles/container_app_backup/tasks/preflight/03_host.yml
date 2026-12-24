@@ -58,3 +58,23 @@
       connect or repair the disk, mount it on {{ container_app_backup_mount_point }}, and run this again.
     quiet: true
   when: container_app_backup_mount_point | length > 0
+
+# The program is not installed yet, so it goes in on standard input and gets the settings as an argument. A wrong
+# folder found later would leave its settings written over those of a backup that works.
+- name: Look at the backup folder
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-", "check", "{{ __container_app_backup_config | to_json }}"]
+    stdin: "{{ lookup('ansible.builtin.file', 'backup.py') }}"
+  register: __container_app_backup_folder
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+
+- name: Stop when the backup folder cannot be this app's
+  ansible.builtin.assert:
+    that: __container_app_backup_folder.rc == 0
+    fail_msg: >-
+      {{ __container_app_backup_folder.stderr }}. This step changed nothing, and a daily backup that was installed
+      before goes on as it is. Choose another backup folder for {{ container_app_backup_app }}.
+    quiet: true

@@ -42,8 +42,8 @@
     mode: "0600"
   become: true
 
-# Refuses, before it makes a folder, when nothing is mounted on the mount point.
-- name: Check the backup disk and keep the backup folder root's alone
+# Checks the disk and the folder once more (preflight/03_host.yml did, before the first change).
+- name: Make the backup folder and keep it root's alone
   ansible.builtin.command:
     argv: "{{ __container_app_backup_command + ['prepare', __container_app_backup_config_file] }}"
   register: __container_app_backup_prepared

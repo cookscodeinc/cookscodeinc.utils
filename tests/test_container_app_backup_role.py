@@ -299,6 +299,30 @@ def test_the_backup_folder_is_apart_from_what_removal_deletes(host: Host) -> Non
     assert not_refused(host, cases) == []
 
 
+def test_a_folder_of_another_app_never_replaces_the_settings_of_a_backup_that_works(host: Host) -> None:
+    code, said = role(host)
+    assert code == 0, said
+    installed = {name: (host.top / name).read_bytes() for name in host.files()}
+    host.systemctl()
+    theirs, full = host.top / "disk/other-app", host.top / "disk/photos"
+    for folder, file, content in ((theirs, ".backups-of", "Other\n"), (full, "one.jpg", "mine")):
+        folder.mkdir()
+        (folder / file).write_text(content)
+    before = tree(host.top / "disk")
+    cases = {
+        theirs: f"{theirs} holds the backups of Other: Example needs another folder. This step changed nothing",
+        full: f"{full} already holds other things (one.jpg)",
+    }
+    for folder, reason in cases.items():
+        for check in (False, True):
+            code, said = role(host, dir=str(folder), check=check)
+            assert code != 0 and reason in said and "changed=0" in said, said
+            # The reason, and not the program that was handed over to find it.
+            assert "import sqlite3" not in said and '"cmd"' not in said
+    assert {name: (host.top / name).read_bytes() for name in host.files()} == installed
+    assert tree(host.top / "disk") == before and [c for c in host.systemctl() if c != "--version"] == []
+
+
 def test_an_old_host_is_refused_before_anything_is_changed(host: Host) -> None:
     host.environment["BACKUP_SYSTEMD"] = "systemd 239 (239-78.el8)"
     code, said = role(host)

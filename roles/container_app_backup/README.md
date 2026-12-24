@@ -52,7 +52,7 @@ Docker, before it changes anything. The app's database is SQLite. The role insta
 | `container_app_backup_state` | str | `present` installs the daily backup. `absent` and `teardown` remove the timer, the program, its settings and its state; an app that a backup left stopped is started first. No state deletes a backup. | `"present"` |
 | `container_app_backup_app` | str | The app's name in messages and records. Required. | `""` |
 | `container_app_backup_unit` | str | Name of the units and of the folders in `/opt`, `/etc` and `/var/lib`; it ends in `-backup`. Required. | `""` |
-| `container_app_backup_dir` | path | Folder that holds this app's backups. A folder of its own: the role closes it to every account but root, so it refuses one that holds other things or another app's backups. | `""` |
+| `container_app_backup_dir` | path | Folder that holds this app's backups. A folder of its own: the role closes it to every account but root, so it refuses one that holds other things or another app's backups. An empty folder is taken over, whoever made it. | `""` |
 | `container_app_backup_mount_point` | str | Mount point of the backup disk. A run refuses while nothing is mounted there, so a missing disk never fills the system disk. Empty: no check. | `""` |
 | `container_app_backup_time` | str | Time of day of the run, `HH:MM`, by the host's own clock and time zone (`timedatectl` shows it). | `"04:30"` |
 | `container_app_backup_keep_days` | int | Days a backup is kept. The three newest always stay. | `14` |
@@ -117,7 +117,11 @@ the database counts twice, because SQLite checks a copy of its own. Until a back
 While nothing is mounted on the mount point, the role itself stops as well, before it changes anything, and says what to
 do. A play that includes it then ends there. That is on purpose: otherwise nobody would hear that no backups are made.
 It stops in the same way, before its first change, for a backup folder that this app cannot have: one that holds other
-things or another app's backups, or that belongs to another account. A backup that works then stays as it is.
+things or another app's backups. A backup that works then stays as it is.
+
+An empty folder that you made yourself is fine: the role makes it root's alone and touches nothing above it. An account
+that owns the folder above can still move it away. A run then fails, and `status` shows it: it writes only into a folder
+that is root's alone and was prepared for this app.
 
 The app is started again whatever happens: when a copy fails or takes too long, when the run is stopped or killed
 (`ExecStopPost`), and at the next boot when the host went down in between. When the start itself fails, for example

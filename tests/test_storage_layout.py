@@ -10,18 +10,18 @@ can afford for it to fail on any part of the run".)
 import json
 import os
 import shutil
-import stat
-import subprocess
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
-PLAYBOOK = Path(sys.executable).parent / "ansible-playbook"
+from disk_standins import PATH, ROOT, SUDO, Machine, Outcome, executable, play_book, side_by_side
 
+ROLE = {
+    "ansible.builtin.include_role": {"name": "storage_layout"},
+    "vars": {"storage_layout_pkg_names": []},  # no package install in the test (these beat the role's vars)
+}
 FINDMNT = """#!/bin/sh
 # findmnt --noheadings --output COLS --mountpoint PATH: answers from $FAKE_MOUNTS (lines "PATH FSROOT").
 for last; do :; done
@@ -102,12 +102,6 @@ for base, dirs, files in os.walk(src):
         shutil.copystat(path, out)
         seen[(st.st_dev, st.st_ino)] = out
 """
-SUDO = """#!/bin/sh
-while [ $# -gt 0 ]; do
-  case "$1" in -u|-p) shift 2;; -*) shift;; *) break;; esac
-done
-exec "$@"
-"""
 MOUNT_MODULE = '''#!/usr/bin/python
 import json, os
 from ansible.module_utils.basic import AnsibleModule
@@ -119,13 +113,19 @@ module.exit_json(changed=True)
 '''
 
 
-def executable(path: Path, text: str) -> None:
-    path.write_text(text)
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+def modules(top: Path) -> dict[str, str]:
+    """The recording ansible.posix.mount, for a run of Ansible in this folder."""
+    posix = top / "coll/ansible_collections/ansible/posix"
+    (posix / "plugins/modules").mkdir(parents=True, exist_ok=True)
+    (posix / "plugins/modules/mount.py").write_text(MOUNT_MODULE)
+    (posix / "galaxy.yml").write_text(
+        "namespace: ansible\nname: posix\nversion: 9.9.9\nreadme: README.md\nauthors: [test]\n"
+    )
+    return {"ANSIBLE_COLLECTIONS_PATH": str(top / "coll")}
 
 
-def run(tmp: Path, variables: dict[str, Any], mounts: str = "", df: str = "", busy: str = "",
-        lsof: str = "", blkid: str = "", space: str = "") -> tuple[int, str, list]:
+def machine(tmp: Path, variables: dict[str, Any], **state: str) -> Machine:
+    """The machine in tmp: its stand-in programs, and what they answer (mounts, df, busy, lsof, blkid, space)."""
     bindir = tmp / "bin"
     bindir.mkdir(exist_ok=True)
     for name, text in (("findmnt", FINDMNT), ("df", DF), ("fuser", FUSER), ("sudo", SUDO), ("lsof", LSOF),
@@ -133,54 +133,25 @@ def run(tmp: Path, variables: dict[str, Any], mounts: str = "", df: str = "", bu
         executable(bindir / name, text)
     if shutil.which("rsync") is None or os.environ.get("STORAGE_LAYOUT_TEST_RSYNC_STANDIN") == "1":
         executable(bindir / "rsync", RSYNC_STANDIN)
-    modules = tmp / "coll/ansible_collections/ansible/posix/plugins/modules"
-    modules.mkdir(parents=True, exist_ok=True)
-    (modules / "mount.py").write_text(MOUNT_MODULE)
-    (tmp / "coll/ansible_collections/ansible/posix/galaxy.yml").write_text(
-        "namespace: ansible\nname: posix\nversion: 9.9.9\nreadme: README.md\nauthors: [test]\n"
-    )
-    (tmp / "mounts").write_text(mounts)
-    (tmp / "df").write_text(df)
-    (tmp / "busy").write_text(busy)
-    (tmp / "lsof").write_text(lsof)
-    (tmp / "blkid").write_text(blkid)
-    if space:
-        (tmp / "space").write_text(space)
-    log = tmp / "mount.log"
-    log.write_text("")
-    play = [
-        {
-            "hosts": "localhost",
-            "gather_facts": True,
-            "vars": variables,
-            "tasks": [{"ansible.builtin.include_role": {"name": "storage_layout"}}],
-        }
-    ]
-    (tmp / "play.yml").write_text(yaml.safe_dump(play))
-    env = {
-        **os.environ,
-        "PATH": f"{bindir}:{os.environ['PATH']}",
-        "ANSIBLE_ROLES_PATH": str(ROOT / "roles"),
-        "ANSIBLE_COLLECTIONS_PATH": str(tmp / "coll"),
-        "ANSIBLE_BECOME_EXE": str(bindir / "sudo"),
-        "ANSIBLE_LOCALHOST_WARNING": "False",
-        "ANSIBLE_NOCOLOR": "1",
-        "FAKE_MOUNTS": str(tmp / "mounts"),
-        "FAKE_DF": str(tmp / "df"),
-        "FAKE_BUSY": str(tmp / "busy"),
-        "FAKE_LSOF": str(tmp / "lsof"),
-        "FAKE_BLKID": str(tmp / "blkid"),
-        "FAKE_SPACE": str(tmp / "space"),
-        "FAKE_MOUNT_LOG": str(log),
-    }
-    result = subprocess.run(
-        [str(PLAYBOOK), "-i", "localhost,", "-c", "local", "-e", "ansible_python_interpreter=" + sys.executable,
-         "-e", '{"storage_layout_pkg_names": []}',  # no package install in the test (extra vars beat role vars)
-         str(tmp / "play.yml")],
-        cwd=tmp, env=env, capture_output=True, text=True, check=False,
-    )
-    calls = [json.loads(line) for line in log.read_text().splitlines() if line]
-    return result.returncode, result.stdout + result.stderr, calls
+    env = {"PATH": f"{bindir}:{PATH}", "FAKE_MOUNT_LOG": str(tmp / "mount.log")}
+    for name in ("mounts", "df", "busy", "lsof", "blkid", "space"):
+        if name in state or name != "space":
+            (tmp / name).write_text(state.get(name, ""))
+        env[f"FAKE_{name.upper()}"] = str(tmp / name)
+    (tmp / "mount.log").write_text("")
+    return Machine(tmp, variables, env)
+
+
+def mount_calls(tmp: Path) -> list[dict[str, str]]:
+    return [json.loads(line) for line in (tmp / "mount.log").read_text().splitlines() if line]
+
+
+def run(tmp: Path, variables: dict[str, Any], **state: str) -> tuple[int, str, list]:
+    """The role on one machine."""
+    here = machine(tmp, variables, **state)
+    play = [{"hosts": "localhost", "gather_facts": True, "vars": variables, "tasks": [ROLE]}]
+    code, out = play_book(tmp, play, {**here.env, **modules(tmp)}, "-i", "localhost,")
+    return code, out, mount_calls(tmp)
 
 
 def layout(tmp: Path, **extra: Any) -> dict[str, Any]:
@@ -246,26 +217,48 @@ def test_a_path_mounted_from_elsewhere_stops_the_run(tmp_path: Path) -> None:
     assert "not a bind" in out
 
 
-@pytest.mark.parametrize(
-    "bad",
-    [
-        {"path": "/", "source": "/storage/root", "backing": "/storage"},
-        {"path": "/etc", "source": "/storage/etc", "backing": "/storage"},
-        {"path": "/opt/", "source": "/storage/opt", "backing": "/storage"},
-        {"path": "/opt", "source": "/elsewhere/opt", "backing": "/storage"},
-        {"path": "/opt", "source": "/storage/../opt", "backing": "/storage"},
-        {"path": "/storage/opt/inner", "source": "/storage/opt", "backing": "/storage"},
-    ],
-)
-def test_unsafe_entries_are_refused_before_anything_runs(tmp_path: Path, bad: dict) -> None:
-    code, out, calls = run(tmp_path, {"storage_layout_mounts": [bad]}, mounts="/storage /\n")
-    assert code != 0 and calls == []
+UNSAFE = {
+    "root": {"path": "/", "source": "/storage/root", "backing": "/storage"},
+    "etc": {"path": "/etc", "source": "/storage/etc", "backing": "/storage"},
+    "slash_at_the_end": {"path": "/opt/", "source": "/storage/opt", "backing": "/storage"},
+    "source_elsewhere": {"path": "/opt", "source": "/elsewhere/opt", "backing": "/storage"},
+    "dots": {"path": "/opt", "source": "/storage/../opt", "backing": "/storage"},
+    "inside_the_source": {"path": "/storage/opt/inner", "source": "/storage/opt", "backing": "/storage"},
+}
 
 
-def test_duplicate_paths_are_refused(tmp_path: Path) -> None:
-    entry = layout(tmp_path)
-    code, out, calls = run(tmp_path, {"storage_layout_mounts": [entry, entry]}, mounts=f"{entry['backing']} /\n")
-    assert code != 0 and calls == []
+@pytest.fixture(scope="module")
+def refused(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Outcome]:
+    """Every layout that the role must refuse, each on a machine of its own in one run of the role."""
+    top = tmp_path_factory.mktemp("refused")
+    machines = {}
+    for case in [*UNSAFE, "duplicate", *UNMOVABLE, *NOT_MOUNTED, *BAD_FILESYSTEMS]:
+        tmp = top / case
+        tmp.mkdir()
+        if case in UNSAFE:
+            machines[case] = machine(tmp, {"storage_layout_mounts": [UNSAFE[case]]}, mounts="/storage /\n")
+        elif case == "duplicate":
+            entry = layout(tmp)
+            wanted = {"storage_layout_mounts": [entry, entry]}
+            machines[case] = machine(tmp, wanted, mounts=f"{entry['backing']} /\n")
+        elif case in UNMOVABLE:
+            machines[case] = unmovable(tmp, case)
+        else:
+            machines[case] = filesystem_not_mounted(tmp, case)
+    return side_by_side(top, {"gather_facts": True, "tasks": [ROLE]}, machines, env=modules(top))
+
+
+@pytest.mark.parametrize("case", UNSAFE)
+def test_unsafe_entries_are_refused_before_anything_runs(refused: dict[str, Outcome], case: str) -> None:
+    done = refused[case]
+    assert done.rc != 0 and "path, source and backing must be absolute" in done.out, done.out
+    assert mount_calls(done.folder) == []
+
+
+def test_duplicate_paths_are_refused(refused: dict[str, Outcome]) -> None:
+    done = refused["duplicate"]
+    assert done.rc != 0 and "Each path may appear only once" in done.out, done.out
+    assert mount_calls(done.folder) == []
 
 
 def test_unmount_refuses_while_the_path_is_in_use(tmp_path: Path) -> None:
@@ -340,28 +333,35 @@ def test_move_copies_proves_sets_the_original_aside_and_mounts(tmp_path: Path) -
     assert "copy proven identical" in out
 
 
-@pytest.mark.parametrize("case", ["busy", "source_not_empty", "premove_exists", "no_room"])
-def test_move_refusals_change_nothing(tmp_path: Path, case: str) -> None:
-    path = vm_folder(tmp_path)
-    entry = layout(tmp_path, move=True)
+UNMOVABLE = ["busy", "source_not_empty", "premove_exists", "no_room"]
+
+
+def unmovable(tmp: Path, case: str) -> Machine:
+    path = vm_folder(tmp)
+    entry = layout(tmp, move=True)
     source = Path(entry["source"])
     source.mkdir(parents=True)
-    kwargs: dict[str, str] = {}
+    state: dict[str, str] = {}
     if case == "busy":
-        kwargs["lsof"] = str(path) + "\n"
+        state["lsof"] = str(path) + "\n"
     elif case == "source_not_empty":
         (source / "other").write_text("x")
     elif case == "premove_exists":
-        (tmp_path / "opt.premove").mkdir()
+        (tmp / "opt.premove").mkdir()
     else:
-        kwargs["space"] = "1000000000 20000000\n"  # 1 GB disk, 20 MB free: 15% would be crossed
-    code, out, calls = run(tmp_path, {"storage_layout_mounts": [entry]}, mounts=f"{entry['backing']} /\n", **kwargs)
-    assert code != 0, out
-    assert calls == []
-    assert (path / "vm1" / "notes.txt").read_text() == "keep me\n"
-    assert not (source / "vm1").exists()
+        state["space"] = "1000000000 20000000\n"  # 1 GB disk, 20 MB free: 15% would be crossed
+    return machine(tmp, {"storage_layout_mounts": [entry]}, mounts=f"{entry['backing']} /\n", **state)
+
+
+@pytest.mark.parametrize("case", UNMOVABLE)
+def test_move_refusals_change_nothing(refused: dict[str, Outcome], case: str) -> None:
+    done = refused[case]
+    assert done.rc != 0, done.out
+    assert mount_calls(done.folder) == []
+    assert (done.folder / "opt/vm1/notes.txt").read_text() == "keep me\n"
+    assert not (done.folder / "storage/opt/vm1").exists()
     if case != "premove_exists":
-        assert not (tmp_path / "opt.premove").exists()
+        assert not (done.folder / "opt.premove").exists()
 
 
 def test_move_and_over_existing_together_are_refused(tmp_path: Path) -> None:
@@ -408,31 +408,45 @@ def test_an_already_mounted_backing_filesystem_only_keeps_its_fstab_line(tmp_pat
     assert [c["state"] for c in calls] == ["present"]
 
 
-@pytest.mark.parametrize("case", ["unknown_uuid", "wrong_type", "mount_point_has_data", "other_disk_mounted"])
-def test_backing_filesystem_refusals_change_nothing(tmp_path: Path, case: str) -> None:
-    (tmp_path / "vmstore").mkdir()
-    blkid = f"{UUID} /dev/sdz1 ext4\n"
-    mounts = ""
+NOT_MOUNTED = ["unknown_uuid", "wrong_type", "mount_point_has_data", "other_disk_mounted"]
+BAD_FILESYSTEMS = {
+    "ntfs": {"fstype": "ntfs"},
+    "no_uuid": {"uuid": "not a uuid"},
+    "filesystem_on_etc": {"path": "/etc"},
+    "relative_path": {"path": "relative"},
+}
+
+
+def filesystem_not_mounted(tmp: Path, case: str) -> Machine:
+    (tmp / "vmstore").mkdir()
+    entry = {**fs_entry(tmp), **BAD_FILESYSTEMS.get(case, {})}
+    blkid, mounts = f"{UUID} /dev/sdz1 ext4\n", ""
     if case == "unknown_uuid":
         blkid = ""
     elif case == "wrong_type":
         blkid = f"{UUID} /dev/sdz1 ntfs\n"
     elif case == "mount_point_has_data":
-        (tmp_path / "vmstore" / "file").write_text("x")
-    else:
-        mounts = f"{tmp_path / 'vmstore'} 11111111-2222-3333-4444-555555555555\n"
-    code, out, calls = run(tmp_path, {"storage_layout_filesystems": [fs_entry(tmp_path)]}, blkid=blkid, mounts=mounts)
-    assert code != 0, out
-    assert calls == []
-    assert "Nothing was changed" in out
+        (tmp / "vmstore" / "file").write_text("x")
+    elif case == "other_disk_mounted":
+        mounts = f"{tmp / 'vmstore'} 11111111-2222-3333-4444-555555555555\n"
+    return machine(tmp, {"storage_layout_filesystems": [entry]}, blkid=blkid, mounts=mounts)
 
 
-@pytest.mark.parametrize("bad", [{"fstype": "ntfs"}, {"uuid": "not a uuid"}, {"path": "/etc"}, {"path": "relative"}])
-def test_unsafe_backing_filesystems_are_refused(tmp_path: Path, bad: dict) -> None:
-    entry = {**fs_entry(tmp_path), **bad}
-    code, out, calls = run(tmp_path, {"storage_layout_filesystems": [entry]}, blkid=f"{UUID} /dev/sdz1 ext4\n")
-    assert code != 0, out
-    assert calls == []
+@pytest.mark.parametrize("case", NOT_MOUNTED)
+def test_backing_filesystem_refusals_change_nothing(refused: dict[str, Outcome], case: str) -> None:
+    done = refused[case]
+    assert done.rc != 0, done.out
+    assert mount_calls(done.folder) == []
+    assert "Nothing was changed" in done.out
+
+
+@pytest.mark.parametrize("case", BAD_FILESYSTEMS)
+def test_unsafe_backing_filesystems_are_refused(refused: dict[str, Outcome], case: str) -> None:
+    done = refused[case]
+    # The role's argument specification stops another type before the role looks.
+    reason = "value of fstype must be one of" if case == "ntfs" else "a backing filesystem needs an absolute path"
+    assert done.rc != 0 and reason in done.out, done.out
+    assert mount_calls(done.folder) == []
 
 
 def test_the_filesystem_is_mounted_before_the_bind_mount_and_unmounted_after(tmp_path: Path) -> None:

@@ -21,9 +21,36 @@ import pytest
 from backup_standins import IMAGE_ID, PROGRAM, SECRET, Machine, machine, tree
 
 
+@pytest.fixture(scope="module")
+def after_a_backup(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Machine]:
+    top = tmp_path_factory.mktemp("backed-up") / "machine"
+    top.mkdir()
+    for made in machine(top):
+        backup(made)
+        made.keep()
+        yield made
+
+
+# Many tests begin with the same first backup of a new machine. They share it: with this mark, "here" is the machine as
+# that backup left it, whatever the test before did. Not for a test that kills the backup: the program that the backup was
+# waiting for goes on for some seconds, and would change the machine of the next test.
+backed_up = pytest.mark.parametrize("here", ["backed-up"], indirect=True)
+
+
 @pytest.fixture
-def here(tmp_path: Path) -> Iterator[Machine]:
+def here(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Machine]:
+    """A new machine; or the one of the mark "backed_up"."""
+    if hasattr(request, "param"):
+        shared = request.getfixturevalue("after_a_backup")
+        shared.back()
+        yield shared
+        return
     yield from machine(tmp_path)
+
+
+def first_backup(here: Machine) -> Path:
+    (name,) = here.names()
+    return here.backups / name
 
 
 def backup(here: Machine, **changes: object) -> Path:
@@ -83,8 +110,9 @@ def test_only_root_can_open_a_backup_and_no_secret_is_printed(here: Machine) -> 
     assert here.backups.stat().st_mode & 0o777 == 0o700
 
 
+@backed_up
 def test_unchanged_files_are_shared_and_an_older_backup_never_changes(here: Machine) -> None:
-    first = backup(here)
+    first = first_backup(here)
     before = tree(first)
     here.sql("INSERT INTO note VALUES ('second day')")
     (here.volume / "packages/ab/new").write_text("new")
@@ -123,8 +151,9 @@ def failed(here: Machine, done: subprocess.CompletedProcess, kept: list[str]) ->
 
 # Two folders of the app and one of its helpers: copies 1 and 2 while it runs, 3 and 4 while it is stopped, 5 after.
 @pytest.mark.parametrize("number", [1, 2, 3, 4, 5])
+@backed_up
 def test_the_app_runs_again_when_any_copy_fails(here: Machine, number: int) -> None:
-    good = backup(here)
+    good = first_backup(here)
     here.hook(**{f"rsync_{number}": "exit 1"})
     error = failed(here, here.run(), [good.name])
     assert "rsync" in error
@@ -137,8 +166,9 @@ def test_the_app_runs_again_when_any_copy_fails(here: Machine, number: int) -> N
 
 
 @pytest.mark.parametrize("number", range(1, 14))
+@backed_up
 def test_the_app_runs_again_when_any_docker_call_fails_once(here: Machine, number: int) -> None:
-    good = backup(here)
+    good = first_backup(here)
     here.hook(**{f"docker_{number}": "exit 1"})
     done = here.run()
     assert here.runs and not (here.state / "stopped").exists()
@@ -181,8 +211,9 @@ def cut_off(here: Machine, number: signal.Signals, step: str) -> int:
     return backup_run.returncode
 
 
+@backed_up
 def test_a_backup_that_is_told_to_end_starts_the_app_first(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     assert cut_off(here, signal.SIGTERM, "rsync_3") == 1
     assert here.runs and not (here.state / "stopped").exists() and here.names() == [good.name]
     assert "SIGTERM" in json.loads(here.run("status").stdout)["last_run"]["error"]
@@ -231,8 +262,9 @@ def test_an_app_that_was_not_running_is_copied_and_left_stopped(here: Machine) -
     assert not here.runs and not any("compose st" in call for call in here.calls("docker"))
 
 
+@backed_up
 def test_a_copy_during_which_the_app_was_started_does_not_count(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     here.hook(rsync_3=f"printf true > {here.top}/running")
     assert "started by something else" in failed(here, here.run(), [good.name])
 
@@ -257,8 +289,9 @@ def test_nothing_is_written_when_the_backup_disk_is_not_mounted(here: Machine) -
     assert other.returncode == 1 and "is not on the disk mounted on /proc" in other.stderr
 
 
+@backed_up
 def test_too_little_room_stops_before_the_app_is_touched(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     here.hook()
     error = failed(here, here.run(min_free_gib=10**6), [good.name])
     assert "too little room" in error and "1000000 GiB must stay free" in error
@@ -299,8 +332,9 @@ def test_old_backups_go_and_the_newest_ones_always_stay(here: Machine) -> None:
     assert here.names() == sorted([old, recent, made.name, "notes-of-a-person"])
 
 
+@backed_up
 def test_a_damaged_database_never_becomes_a_backup(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     with here.database.open("r+b") as database:
         database.seek(4096)
         database.write(b"\xff" * 4096)
@@ -374,8 +408,8 @@ def test_a_restored_copy_is_the_same_and_opening_it_leaves_the_backup_alone(here
     assert tree(Path(json.loads(here.run("stand-in").stdout)["path"]) / "data") == tree(here.volume)
 
 
+@backed_up
 def test_a_restored_file_that_differs_is_noticed(here: Machine) -> None:
-    backup(here)
     # Before the second copying call, the file that was just restored is changed (same size, same time).
     blob = here.backups / ".stand-in/data/packages/ab/blob"
     wrapper = here.bin / "rsync"
@@ -383,7 +417,7 @@ def test_a_restored_file_that_differs_is_noticed(here: Machine) -> None:
         wrapper.read_text().replace(
             'real = os.environ["BACKUP_RSYNC"]',
             'real = os.environ["BACKUP_RSYNC"]\n'
-            f"blob = pathlib.Path({str(blob)!r})\n"
+            f"import pathlib\nblob = pathlib.Path({str(blob)!r})\n"
             'if "--checksum" in args and blob.exists():\n'
             "    state = blob.stat()\n"
             '    blob.write_bytes(b"x" * state.st_size)\n'
@@ -477,8 +511,8 @@ def writable(here: Machine) -> None:
         path.chmod(0o600)
 
 
+@backed_up
 def test_the_app_is_started_when_its_note_cannot_be_written(here: Machine) -> None:
-    backup(here)
     # The first question to Docker after the stop fails, and from then on nothing can be written.
     here.hook(docker_5=f"{unwritable(here)}; exit 1")
     done = here.run()
@@ -488,8 +522,8 @@ def test_the_app_is_started_when_its_note_cannot_be_written(here: Machine) -> No
 
 
 @pytest.mark.parametrize("action", ["start-again", "run"])
+@backed_up
 def test_a_stopped_app_is_started_before_anything_is_written(here: Machine, action: str) -> None:
-    backup(here)
     (here.top / "running").write_text("false")
     (here.state / "stopped").write_text("stopping")
     subprocess.run(["sh", "-c", unwritable(here)], check=True)
@@ -499,8 +533,9 @@ def test_a_stopped_app_is_started_before_anything_is_written(here: Machine, acti
     writable(here)
 
 
+@backed_up
 def test_a_copy_that_hangs_does_not_keep_the_app_down(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     here.hook(rsync_3="sleep 40")
     began = time.monotonic()
     assert "did not end within" in failed(here, here.run(longest_stop_seconds=2), [good.name])
@@ -509,17 +544,17 @@ def test_a_copy_that_hangs_does_not_keep_the_app_down(here: Machine) -> None:
 
 
 @pytest.mark.parametrize("number", [4, 7, 9])
+@backed_up
 def test_a_docker_that_hangs_once_does_not_keep_the_app_down(here: Machine, number: int) -> None:
-    backup(here)
     here.hook(**{f"docker_{number}": "sleep 40"})
     began = time.monotonic()
     here.run(docker_seconds=2)
     assert here.runs and not (here.state / "stopped").exists() and time.monotonic() - began < 30
 
 
+@backed_up
 def test_files_with_only_another_mode_count_as_new(here: Machine) -> None:
     """rsync writes them again in full, but its own total leaves them out."""
-    backup(here)
     (here.volume / "packages/ab/blob").chmod(
         0o600 if (here.volume / "packages/ab/blob").stat().st_mode & 0o44 else 0o644
     )
@@ -533,8 +568,9 @@ def test_the_programs_own_state_is_not_in_the_backup(here: Machine) -> None:
     assert not (made / "host" / str(here.state).lstrip("/")).exists()
 
 
+@backed_up
 def test_two_apps_never_share_a_backup_folder(here: Machine) -> None:
-    made = backup(here)
+    made = first_backup(here)
     for action in ("check", "prepare", "run", "stand-in"):
         done = here.run(action, app="Other")
         assert done.returncode == 1 and "holds the backups of Example: Other needs another folder" in done.stderr
@@ -608,9 +644,10 @@ def test_a_link_is_never_the_backup_folder(here: Machine) -> None:
 
 
 @pytest.mark.parametrize("instead", ["nothing", "an empty folder", "a copy with the mark", "a link"])
+@backed_up
 def test_a_run_fails_when_the_folder_above_is_used_to_put_another_in_its_place(here: Machine, instead: str) -> None:
     """The account that owns the folder above can do that also after the take-over."""
-    good = backup(here)
+    good = first_backup(here)
     aside = here.backups.rename(here.backups.with_name("aside"))
     before = tree(aside)
     if instead == "a link":
@@ -639,8 +676,9 @@ def test_new_folders_above_the_backup_folder_stay_readable(here: Machine) -> Non
 
 
 @pytest.mark.parametrize("code", [23, 24])
+@backed_up
 def test_files_that_move_under_rsync_are_allowed_only_while_the_app_runs(here: Machine, code: int) -> None:
-    good = backup(here)
+    good = first_backup(here)
     here.hook(rsync_1=f"exit {code}")
     second = backup(here)
     assert tree(second / "data") == tree(here.volume)
@@ -669,16 +707,17 @@ def test_an_app_that_does_not_stop_is_not_copied(here: Machine) -> None:
     assert len(here.calls("rsync")) == 2  # the two copies while it ran
 
 
+@backed_up
 def test_a_stop_request_during_the_start_is_honoured_after_it(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     assert cut_off(here, signal.SIGTERM, "docker_9") == 1
     assert here.runs and not (here.state / "stopped").exists() and here.names() == [good.name]
     assert "SIGTERM" in json.loads(here.run("status").stdout)["last_run"]["error"]
 
 
+@backed_up
 def test_starting_again_waits_its_turn_by_failing(here: Machine) -> None:
     """systemd tries the unit again after a failure; an answer of "done" would leave the app stopped."""
-    backup(here)
     (here.state / "stopped").write_text("stopped")
     (here.top / "running").write_text("false")
     holder = os.open(here.state, os.O_RDONLY)
@@ -689,8 +728,8 @@ def test_starting_again_waits_its_turn_by_failing(here: Machine) -> None:
     assert here.run("start-again").returncode == 0 and here.runs
 
 
+@backed_up
 def test_a_forgotten_stand_in_is_removed_and_one_in_use_is_not(here: Machine) -> None:
-    backup(here)
     stand_in = Path(json.loads(here.run("stand-in").stdout)["path"])
     backup(here)
     assert stand_in.is_dir()
@@ -729,8 +768,9 @@ def test_a_link_that_leaves_what_is_copied_is_named_and_one_that_stays_is_not(he
 
 
 @pytest.mark.parametrize("name", [".unfinished-20260101T000000Z", ".stand-in"])
+@backed_up
 def test_a_link_in_the_place_of_a_leftover_is_refused_in_plain_words(here: Machine, name: str) -> None:
-    good = backup(here)
+    good = first_backup(here)
     other = here.top / "other-disk"
     other.mkdir()
     (other / "precious").write_text("mine")
@@ -741,8 +781,9 @@ def test_a_link_in_the_place_of_a_leftover_is_refused_in_plain_words(here: Machi
     assert (other / "precious").read_text() == "mine" and here.runs and here.names() == sorted([name, good.name])
 
 
+@backed_up
 def test_a_link_with_the_name_of_a_backup_is_not_a_backup(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     (here.backups / "20200101T000000Z").symlink_to(good)
     assert json.loads(here.run("status").stdout)["backups"] == [good.name]
 
@@ -772,8 +813,8 @@ def test_a_host_path_that_is_itself_a_link_is_named(here: Machine, what: str) ->
 
 
 @pytest.mark.parametrize(("action", "note"), [("start-again", b"\xff\xfe\x00"), ("run", b"\xff\xfe\x00"), ("run", b"")])
+@backed_up
 def test_a_damaged_note_does_not_keep_the_app_down(here: Machine, action: str, note: bytes) -> None:
-    backup(here)
     (here.top / "running").write_text("false")
     (here.state / "stopped").write_bytes(note)
     here.hook()
@@ -785,7 +826,7 @@ def test_a_damaged_note_does_not_keep_the_app_down(here: Machine, action: str, n
 
 
 def test_status_says_how_old_the_newest_backup_is_and_whether_the_last_run_failed(here: Machine) -> None:
-    made = backup(here)
+    made = backup(here)  # of this moment, so not the shared one
     good = json.loads(here.run("status").stdout)
     assert good["newest_backup_hours_old"] == 0.0 and good["last_run_failed"] is False
     earlier = (datetime.now(timezone.utc) - timedelta(hours=50)).strftime("%Y%m%dT%H%M%SZ")  # noqa: UP017
@@ -806,8 +847,9 @@ def test_numbers_written_as_text_are_numbers(here: Machine) -> None:
     assert json.loads(here.run("stand-in", **text).stdout)["name"] == made.name
 
 
+@backed_up
 def test_a_docker_that_hangs_before_the_stop_ends_the_run(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     here.hook(docker_1="sleep 40")
     began = time.monotonic()
     assert "docker volume inspect did not end within 2 seconds" in failed(here, here.run(docker_seconds=2), [good.name])
@@ -829,10 +871,11 @@ def run_changed(here: Machine, action: str, line: str, instead: str) -> subproce
     )
 
 
+@backed_up
 def test_the_room_for_the_check_of_the_database_is_counted(here: Machine) -> None:
     """SQLite checks a second copy of the database, on the backup disk too: a run that has no room for it must stop
     before the app is touched, and a restore before it copies anything."""
-    good = backup(here)
+    good = first_backup(here)
     with sqlite3.connect(here.database) as database:
         database.execute("CREATE TABLE large (content BLOB)")
         database.execute("INSERT INTO large VALUES (zeroblob(400000000))")
@@ -847,16 +890,18 @@ def test_the_room_for_the_check_of_the_database_is_counted(here: Machine) -> Non
     assert done.returncode == 1 and "too little room" in done.stderr and here.calls("rsync") == []
 
 
+@backed_up
 def test_a_backup_disk_that_never_finishes_writing_ends_the_run(here: Machine) -> None:
-    good = backup(here)
+    good = first_backup(here)
     (here.bin / "sync").write_text("#!/bin/sh\nsleep 40\n")
     (here.bin / "sync").chmod(0o755)
     done = run_changed(here, "run", "SYNC_SECONDS = 3600", "SYNC_SECONDS = 1")
     assert "sync --file-system" in failed(here, done, [good.name]) and "did not end within 1 seconds" in done.stderr
 
 
+@backed_up
 def test_a_helpers_file_that_changes_while_it_is_copied_gets_one_more_try(here: Machine) -> None:
-    first = backup(here)
+    first = first_backup(here)
     before = tree(first)
     password = here.helper / "password"
     # The try that fails has already linked the file to the one of the backup before; then only its mode changes.

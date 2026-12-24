@@ -1,0 +1,6 @@
+---
+trivial:
+  - >-
+    tests - the suite makes the same checks in about half the time: tests that begin with the same run of a role share
+    it, cases that need nothing from each other are machines of one Ansible run, and Ansible's module code is not
+    compiled again for every module.

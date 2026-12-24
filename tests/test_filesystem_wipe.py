@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from disk_standins import make_disk, run
+from disk_standins import Machine, Outcome, make_disk, run, side_by_side, stand_ins
 
 SIZE = 1 << 20
 
@@ -28,10 +28,13 @@ def backup(tmp: Path, serial: str = "SERIAL123", size: int = SIZE, image_size: i
     Path(str(path) + ".record.json").write_text(json.dumps(record))
 
 
+def settings(tmp: Path, device: str) -> dict:
+    return {"filesystem_wipe_device": device, "filesystem_wipe_records": str(tmp / "backups"),
+            "filesystem_wipe_device_prefix": str(tmp / "by-id") + "/"}
+
+
 def wipe(tmp: Path, device: str, answer: str | None = "SERIAL123") -> tuple[int, str, list[str]]:
-    return run(tmp, "filesystem", "wipe", {"filesystem_wipe_device": device,
-                                           "filesystem_wipe_records": str(tmp / "backups"),
-                                           "filesystem_wipe_device_prefix": str(tmp / "by-id") + "/"}, answer=answer)
+    return run(tmp, "filesystem", "wipe", settings(tmp, device), answer=answer)
 
 
 def wipes(log: list[str]) -> list[str]:
@@ -59,60 +62,73 @@ def test_any_other_answer_or_no_terminal_wipes_nothing(tmp_path: Path, answer: s
     assert wipes(log) == []
 
 
-@pytest.mark.parametrize("case", ["no_record", "other_serial", "other_size", "not_verified", "image_gone",
-                                  "image_short"])
-def test_no_verified_backup_of_this_disk_means_no_wipe(tmp_path: Path, case: str) -> None:
-    device, _ = make_disk(tmp_path)
-    if case == "other_serial":
-        backup(tmp_path, serial="OTHER999")
-    elif case == "other_size":
-        backup(tmp_path, size=SIZE * 2)
-    elif case == "not_verified":
-        backup(tmp_path, verified="none")
-    elif case == "image_gone":
-        backup(tmp_path, image=False)
-    elif case == "image_short":
-        backup(tmp_path, image_size=ARCHIVE_BYTES - 1)
-    else:
-        (tmp_path / "backups").mkdir()
-    rc, out, log = wipe(tmp_path, device)
-    assert rc != 0, out
-    assert "Not safe to wipe" in out
-    assert "About to ERASE" not in out
-    assert wipes(log) == []
+NO_BACKUP: dict[str, dict | None] = {
+    "no_record": None,
+    "other_serial": {"serial": "OTHER999"},
+    "other_size": {"size": SIZE * 2},
+    "not_verified": {"verified": "none"},
+    "image_gone": {"image": False},
+    "image_short": {"image_size": ARCHIVE_BYTES - 1},
+}
+IN_USE = {
+    "mounted": [{"NAME": "REAL1", "TYPE": "part", "MOUNTPOINTS": "/mnt/x"}],
+    "root": [{"NAME": "REAL1", "TYPE": "part", "MOUNTPOINTS": "/"}],
+    "array": [{"NAME": "REAL1", "TYPE": "part"}, {"NAME": "/dev/md0", "TYPE": "raid1"}],
+    "lvm": [{"NAME": "/dev/mapper/vg-root", "TYPE": "lvm"}],
+    "crypt": [{"NAME": "/dev/mapper/luks", "TYPE": "crypt"}],
+}
+BAD = {"not_by_id": "/dev/sdb", "partition": "BYID/ata-MODEL_SERIAL123-part1", "nothing": "", "array_by_name": "/dev/md/vmstore"}
 
 
-@pytest.mark.parametrize("tree_case", ["mounted", "root", "array", "lvm", "crypt"])
-def test_a_disk_in_use_is_never_wiped(tmp_path: Path, tree_case: str) -> None:
-    real = str(tmp_path / "dev" / "sdz")
-    tree = {
-        "mounted": [{"NAME": real, "TYPE": "disk"}, {"NAME": real + "1", "TYPE": "part", "MOUNTPOINTS": "/mnt/x"}],
-        "root": [{"NAME": real, "TYPE": "disk"}, {"NAME": real + "1", "TYPE": "part", "MOUNTPOINTS": "/"}],
-        "array": [{"NAME": real, "TYPE": "disk"}, {"NAME": real + "1", "TYPE": "part"},
-                  {"NAME": "/dev/md0", "TYPE": "raid1"}],
-        "lvm": [{"NAME": real, "TYPE": "disk"}, {"NAME": "/dev/mapper/vg-root", "TYPE": "lvm"}],
-        "crypt": [{"NAME": real, "TYPE": "disk"}, {"NAME": "/dev/mapper/luks", "TYPE": "crypt"}],
-    }[tree_case]
-    device, _ = make_disk(tmp_path, tree=tree)
-    backup(tmp_path)
-    rc, out, log = wipe(tmp_path, device)
-    assert rc != 0, out
-    assert "Not safe to wipe" in out
-    assert wipes(log) == []
+@pytest.fixture(scope="module")
+def refused(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Outcome]:
+    """Every disk that must not be wiped, each on a machine of its own in one run. A person who would type the serial is
+    at the terminal, so a case that is not refused is wiped."""
+    top = tmp_path_factory.mktemp("refused")
+    machines = {}
+    for case in [*NO_BACKUP, *IN_USE, *BAD, "partition_type"]:
+        tmp = top / case
+        tmp.mkdir()
+        real = str(tmp / "dev" / "sdz")
+        tree = [{**node, "NAME": node["NAME"].replace("REAL", real)} for node in IN_USE.get(case, [])]
+        device, _ = make_disk(tmp, tree=[{"NAME": real, "TYPE": "disk"}, *tree] if tree else None,
+                              dtype="part" if case == "partition_type" else "disk")
+        kept = NO_BACKUP.get(case, {})
+        if kept is None:
+            (tmp / "backups").mkdir()
+        else:
+            backup(tmp, **kept)
+        named = BAD[case].replace("BYID", str(tmp / "by-id")) if case in BAD else device
+        machines[case] = Machine(tmp, settings(tmp, named), stand_ins(tmp))
+    role = {"ansible.builtin.include_role": {"name": "filesystem", "tasks_from": "wipe"}}
+    return side_by_side(top, {"tasks": [role]}, machines, answer="SERIAL123")
 
 
-@pytest.mark.parametrize("bad", ["/dev/sdb", "BYID/ata-MODEL_SERIAL123-part1", "", "/dev/md/vmstore"])
-def test_only_a_whole_disk_by_id_may_be_named(tmp_path: Path, bad: str) -> None:
-    make_disk(tmp_path)
-    backup(tmp_path)
-    rc, out, log = wipe(tmp_path, bad.replace("BYID", str(tmp_path / "by-id")))
-    assert rc != 0, out
-    assert wipes(log) == []
+@pytest.mark.parametrize("case", NO_BACKUP)
+def test_no_verified_backup_of_this_disk_means_no_wipe(refused: dict[str, Outcome], case: str) -> None:
+    machine = refused[case]
+    assert machine.rc != 0, machine.out
+    assert "Not safe to wipe" in machine.out
+    assert "About to ERASE" not in machine.everything
+    assert wipes(machine.log) == []
 
 
-def test_a_partition_type_device_is_never_wiped(tmp_path: Path) -> None:
-    device, _ = make_disk(tmp_path, dtype="part")
-    backup(tmp_path)
-    rc, out, log = wipe(tmp_path, device)
-    assert rc != 0, out
-    assert wipes(log) == []
+@pytest.mark.parametrize("case", IN_USE)
+def test_a_disk_in_use_is_never_wiped(refused: dict[str, Outcome], case: str) -> None:
+    machine = refused[case]
+    assert machine.rc != 0, machine.out
+    assert "Not safe to wipe" in machine.out
+    assert wipes(machine.log) == []
+
+
+@pytest.mark.parametrize("case", BAD)
+def test_only_a_whole_disk_by_id_may_be_named(refused: dict[str, Outcome], case: str) -> None:
+    machine = refused[case]
+    assert machine.rc != 0 and "Set filesystem_wipe_device to a whole disk" in machine.out, machine.out
+    assert wipes(machine.log) == []
+
+
+def test_a_partition_type_device_is_never_wiped(refused: dict[str, Outcome]) -> None:
+    machine = refused["partition_type"]
+    assert machine.rc != 0 and "Not safe to wipe" in machine.out, machine.out
+    assert wipes(machine.log) == []

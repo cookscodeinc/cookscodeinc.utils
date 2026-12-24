@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    container_app_backup - an empty backup folder that another account made is taken over (owner, group and mode become
+    root's alone). Before, it was refused. A folder of another account with something in it is still refused, and the
+    message says whose it is, what is in it and what to do.

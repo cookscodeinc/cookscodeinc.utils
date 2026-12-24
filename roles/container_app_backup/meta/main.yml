@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+galaxy_info:
+  author: "Jared W. Cook"
+  description: "A full backup every day of one app that runs in Docker Compose, and the proof that it can be restored."
+  company: "Cook's Code, Inc."
+  license: "AGPL-3.0-or-later"
+  min_ansible_version: ">=2.15"
+  role_name: container_app_backup
+
+  # The systems with Python 3.9 and systemd 244 or newer (tasks/preflight/03_host.yml checks both).
+  platforms:
+    - name: EL
+      versions:
+        - "9"
+    - name: Debian
+      versions:
+        - bullseye
+        - bookworm
+        - trixie
+    - name: Ubuntu
+      versions:
+        - jammy
+        - noble
+
+  galaxy_tags:
+    - debian
+    - backup
+    - docker
+    - server
+
+dependencies: []

@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Run the preflight checks
+  ansible.builtin.include_tasks: "preflight/main.yml"
+
+- name: Keep the daily backup
+  ansible.builtin.include_tasks: "state/install.yml"
+  when: container_app_backup_state == "present"
+
+- name: Remove the daily backup, keeping the backups
+  ansible.builtin.include_tasks: "state/uninstall.yml"
+  when: container_app_backup_state == "absent"
+
+- name: Remove the daily backup, keeping the backups (teardown)
+  ansible.builtin.include_tasks: "state/teardown.yml"
+  when: container_app_backup_state == "teardown"

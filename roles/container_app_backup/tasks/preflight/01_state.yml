@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The unit name ends in -backup because absent removes the folders of that name.
+- name: Require a known lifecycle state and usable names
+  ansible.builtin.assert:
+    that:
+      - container_app_backup_state in ["present", "absent", "teardown"]
+      - container_app_backup_app is match("^[A-Za-z0-9][A-Za-z0-9 ._-]*$")
+      - container_app_backup_unit is match("^[a-z0-9][a-z0-9-]*-backup$")
+    fail_msg: >-
+      container_app_backup_state is present, absent or teardown; container_app_backup_app is the app's name; and
+      container_app_backup_unit is a name of a-z, 0-9 and - that ends in -backup.
+    quiet: true

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# {{ ansible_managed }} (role cookscodeinc.utils.container_app_backup). Manual edits will be overwritten.
+[Unit]
+Description=Start {{ container_app_backup_app }} again after a backup that left it stopped
+# Docker does not do it: a container that was stopped on purpose stays stopped (restart policy unless-stopped).
+ConditionPathExists={{ container_app_backup_paths.state }}/stopped
+# Only After=, never Wants= or Requires=. A failed backup starts this unit, and a unit that pulls Docker in cancels a
+# "systemctl stop docker" that is going on. At boot Docker starts by itself, before this unit; when it comes later, one
+# of the tries below meets it.
+After=docker.service
+Before={{ container_app_backup_unit }}.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I {{ container_app_backup_paths.install }}/backup.py start-again {{ __container_app_backup_config_file }}
+# Until the app runs: then the note is gone, and with it the condition above.
+Restart=on-failure
+RestartSec=1min
+TimeoutStartSec=15min
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

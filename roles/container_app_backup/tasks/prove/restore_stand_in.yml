@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The first half of prove_restore: make a backup now, restore it into a stand-in folder beside the backups and compare
+# every file. The app's own proof then finds the copy in container_app_backup_restored.
+- name: Read how the last backup went
+  ansible.builtin.command:
+    argv: "{{ __container_app_backup_command + ['status', __container_app_backup_config_file] }}"
+  register: __container_app_backup_before
+  changed_when: false
+  become: true
+
+- name: Make a backup now
+  block:
+    # systemctl waits for the end, also when the nightly run is being made at this moment; the systemd module does not.
+    - name: Run the daily backup once
+      ansible.builtin.command:  # noqa command-instead-of-module
+        argv: ["systemctl", "start", "{{ container_app_backup_unit }}.service"]
+      changed_when: false
+      become: true
+  rescue:
+    - name: Read why the backup failed
+      ansible.builtin.command:
+        argv: "{{ __container_app_backup_command + ['status', __container_app_backup_config_file] }}"
+      register: __container_app_backup_failed
+      changed_when: false
+      become: true
+
+    - name: Stop with the reason
+      ansible.builtin.fail:
+        msg: >-
+          The backup of {{ container_app_backup_app }} failed:
+          {{ ((__container_app_backup_failed.stdout | from_json).last_run or {}).error
+          | default('it did not start', true) }}. Log: journalctl -u {{ container_app_backup_unit }}.service
+
+- name: Read the backup that was made
+  ansible.builtin.command:
+    argv: "{{ __container_app_backup_command + ['status', __container_app_backup_config_file] }}"
+  register: __container_app_backup_made
+  changed_when: false
+  become: true
+
+- name: Restore the newest backup into a stand-in folder and compare every file
+  ansible.builtin.command:
+    argv: "{{ __container_app_backup_command + ['stand-in', __container_app_backup_config_file] }}"
+  register: __container_app_backup_stand_in
+  changed_when: false
+  become: true
+
+- name: Require the restored backup to be the one just made
+  ansible.builtin.assert:
+    that: (__container_app_backup_stand_in.stdout | from_json).name == __container_app_backup_last.name | default('')
+    fail_msg: >-
+      The newest backup in the folder is {{ (__container_app_backup_stand_in.stdout | from_json).name }}, but the last
+      run made {{ __container_app_backup_last.name | default('none') }}. Was the host's clock wrong?
+    quiet: true
+  vars:
+    __container_app_backup_last: "{{ (__container_app_backup_made.stdout | from_json).last_run or {} }}"
+
+- name: Hand the restored backup to the app's own proof
+  ansible.builtin.set_fact:
+    container_app_backup_restored: "{{ __container_app_backup_stand_in.stdout | from_json }}"

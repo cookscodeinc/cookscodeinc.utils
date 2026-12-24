@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Install rsync for the backup
+  ansible.builtin.package:
+    name:
+      - "rsync"
+    state: "present"
+  become: true
+
+- name: Create the backup program's folders (root only)
+  ansible.builtin.file:
+    path: "{{ container_app_backup_folder }}"
+    state: directory
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  loop:
+    - "{{ container_app_backup_paths.install }}"
+    - "{{ container_app_backup_paths.config }}"
+    - "{{ container_app_backup_paths.state }}"
+  loop_control:
+    loop_var: container_app_backup_folder
+    label: "{{ container_app_backup_folder }}"
+  become: true
+
+- name: Install the backup program
+  ansible.builtin.copy:
+    src: "backup.py"
+    dest: "{{ container_app_backup_paths.install }}/backup.py"
+    owner: "root"
+    group: "root"
+    mode: "0700"
+  become: true
+
+- name: Write the backup settings
+  ansible.builtin.copy:
+    content: "{{ __container_app_backup_config | to_nice_json(indent=1, sort_keys=true) }}\n"
+    dest: "{{ __container_app_backup_config_file }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+# Checks the disk and the folder once more (preflight/03_host.yml did, before the first change).
+- name: Make the backup folder and keep it root's alone
+  ansible.builtin.command:
+    argv: "{{ __container_app_backup_command + ['prepare', __container_app_backup_config_file] }}"
+  register: __container_app_backup_prepared
+  changed_when: (__container_app_backup_prepared.stdout | default('{}', true) | from_json).changed | default(false)
+  become: true
+
+- name: Install the backup units
+  ansible.builtin.template:
+    src: "{{ container_app_backup_unit_file.template }}"
+    dest: "{{ container_app_backup_paths.units }}/{{ container_app_backup_unit_file.name }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  loop: "{{ __container_app_backup_units }}"
+  loop_control:
+    loop_var: container_app_backup_unit_file
+    label: "{{ container_app_backup_unit_file.name }}"
+  register: __container_app_backup_unit_files
+  become: true
+
+- name: Start the app again at boot when the host went down in the middle of a backup
+  ansible.builtin.systemd_service:
+    name: "{{ __container_app_backup_start_again }}"
+    # Only when a unit file changed: on some hosts a reload stalls systemd long enough to end desktop sessions.
+    daemon_reload: "{{ __container_app_backup_unit_files is changed }}"
+    enabled: true
+  become: true
+  when: not ansible_check_mode
+
+- name: Enable the daily backup
+  ansible.builtin.systemd_service:
+    name: "{{ container_app_backup_unit }}.timer"
+    enabled: true
+    state: "{{ 'restarted' if __container_app_backup_unit_files is changed else 'started' }}"
+  become: true
+  when: not ansible_check_mode
+
+- name: Read when the next backup runs
+  ansible.builtin.command:
+    argv:
+      - "systemctl"
+      - "show"
+      - "{{ container_app_backup_unit }}.timer"
+      - "--property=NextElapseUSecRealtime"
+      - "--value"
+  register: __container_app_backup_next
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Say when the next backup runs
+  ansible.builtin.debug:
+    msg: >-
+      The next backup of {{ container_app_backup_app }} to {{ container_app_backup_dir }} runs at
+      {{ __container_app_backup_next.stdout | trim | default('a time systemd did not name', true) }}
+      (this host's clock and time zone), and then every day at {{ container_app_backup_time }}.
+  when: not ansible_check_mode

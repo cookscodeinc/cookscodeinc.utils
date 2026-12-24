@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The end of prove_restore. First the backup it made: a gap in it must never go unsaid.
+- name: "Say what is not in the backup"
+  ansible.builtin.assert:
+    that: __container_app_backup_gaps | length == 0
+    fail_msg: >-
+      The backup of {{ container_app_backup_app }} made just now does not hold what is behind these links:
+      {{ __container_app_backup_gaps | map(attribute='path')
+         | zip(__container_app_backup_gaps | map(attribute='target')) | map('join', ' -> ') | join('; ') }}.
+      Three ways to settle it: put the real folder in the link's place (or mount it there: a mounted folder is
+      copied), have the target backed up as a folder of its own, or accept the gap by listing the link's path in
+      the setting for accepted links (container_app_backup_accepted_links, or the app role's own name for it).
+    quiet: true
+  vars:
+    __container_app_backup_gaps: "{{ (__container_app_backup_made.stdout | from_json).links_not_accepted }}"
+
+# restore_stand_in also read how the run before its own went. The new backup is good, but nobody would notice
+# that the nightly ones are not being made.
+- name: "Say when the nightly backups before this one were failing"
+  ansible.builtin.assert:
+    that:
+      - __container_app_backup_last.last_run is none or __container_app_backup_last.last_run.ok
+      - __container_app_backup_last.last_run is none or __container_app_backup_last.hours_ago <= 36
+    fail_msg: >-
+      The backup of {{ container_app_backup_app }} made just now is good and proven. But the last run before it
+      {{ 'was ' ~ __container_app_backup_last.hours_ago ~ ' hours ago'
+         if (__container_app_backup_last.last_run or {}).ok | default(false)
+         else 'failed: ' ~ (__container_app_backup_last.last_run or {}).error | default('') }}.
+      Look at: systemctl list-timers {{ container_app_backup_unit }}.timer;
+      journalctl -u {{ container_app_backup_unit }}
+    quiet: true
+  vars:
+    __container_app_backup_last: "{{ __container_app_backup_before.stdout | from_json }}"

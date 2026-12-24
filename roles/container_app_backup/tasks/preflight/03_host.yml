@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require Docker as the app's container engine
+  ansible.builtin.assert:
+    that: container_app_backup_container_engine == "docker"
+    fail_msg: >-
+      {{ container_app_backup_app }} runs in {{ container_app_backup_container_engine }}. This backup stops and
+      starts the app with Docker Compose, so it works with Docker only.
+    quiet: true
+
+- name: Read the versions of this host's Python and systemd
+  ansible.builtin.command:
+    argv: "{{ container_app_backup_question }}"
+  loop:
+    - ["/usr/bin/python3", "-I", "-c", "import platform; print(platform.python_version())"]
+    - ["systemctl", "--version"]
+  loop_control:
+    loop_var: container_app_backup_question
+    label: "{{ container_app_backup_question | first }}"
+  register: __container_app_backup_versions
+  changed_when: false
+  check_mode: false
+
+# systemd 244 is the first that tries a oneshot unit again (Restart=); the program needs Python 3.9.
+- name: Require Python 3.9 and systemd 244 or newer
+  ansible.builtin.assert:
+    that:
+      - __container_app_backup_python is version("3.9", ">=")
+      - __container_app_backup_systemd | int >= 244
+    fail_msg: >-
+      The backup needs Python 3.9 and systemd 244 or newer. This host has Python {{ __container_app_backup_python }} and
+      systemd {{ __container_app_backup_systemd }}.
+    quiet: true
+  vars:
+    __container_app_backup_python: "{{ __container_app_backup_versions.results[0].stdout | trim }}"
+    __container_app_backup_systemd: "{{ __container_app_backup_versions.results[1].stdout | regex_search('[0-9]+') }}"
+
+# Every run of the program checks this too (backup.py). Here it comes before the first change, so the message is true.
+- name: Look for the backup disk
+  ansible.builtin.command:
+    argv: ["mountpoint", "--quiet", "{{ container_app_backup_mount_point }}"]
+  register: __container_app_backup_disk
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+  when: container_app_backup_mount_point | length > 0
+
+- name: Stop while the backup disk is missing
+  ansible.builtin.assert:
+    that: __container_app_backup_disk.rc == 0
+    fail_msg: >-
+      THE BACKUP DISK IS MISSING: nothing is mounted on {{ container_app_backup_mount_point }}, the disk that holds the
+      backups of {{ container_app_backup_app }} ({{ container_app_backup_dir }}). This step changed nothing:
+      {{ container_app_backup_app }} and every other part of this machine were left as they are. The run stops here
+      on purpose, because no backup of {{ container_app_backup_app }} is made until the disk is back. What to do:
+      connect or repair the disk, mount it on {{ container_app_backup_mount_point }}, and run this again.
+    quiet: true
+  when: container_app_backup_mount_point | length > 0
+
+# The program is not installed yet, so it goes in on standard input and gets the settings as an argument. A wrong
+# folder found later would leave its settings written over those of a backup that works.
+- name: Look at the backup folder
+  ansible.builtin.command:
+    argv: ["/usr/bin/python3", "-I", "-", "check", "{{ __container_app_backup_config | to_json }}"]
+    stdin: "{{ lookup('ansible.builtin.file', 'backup.py') }}"
+  register: __container_app_backup_folder
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: true
+
+- name: Stop when the backup folder cannot be this app's
+  ansible.builtin.assert:
+    that: __container_app_backup_folder.rc == 0
+    fail_msg: >-
+      {{ __container_app_backup_folder.stderr }}. This step changed nothing, and a daily backup that was installed
+      before goes on as it is. Choose another backup folder for {{ container_app_backup_app }}.
+    quiet: true

@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The frame of every proof (README.md, "The proof"). The role that backs up its app includes this and names its own
+# proof, a task file in its tasks folder. That file runs between the restore and the removal: it finds the restored
+# copy in container_app_backup_restored, and the stand-in goes in every case.
+- name: Prove that a backup can be restored
+  when: not ansible_check_mode
+  block:
+    - name: Restore a new backup and check it
+      block:
+        - name: Make a backup now and restore it into a stand-in
+          ansible.builtin.include_tasks: "{{ role_path }}/tasks/prove/restore_stand_in.yml"
+
+        - name: Run the app's own proof
+          ansible.builtin.include_tasks: >-
+            {{ ansible_parent_role_paths | first }}/tasks/{{ container_app_backup_proof }}
+      always:
+        - name: Remove the stand-in
+          ansible.builtin.include_tasks: "{{ role_path }}/tasks/prove/remove_stand_in.yml"
+
+    - name: Say what was proven
+      ansible.builtin.debug:
+        msg: >-
+          Backup {{ container_app_backup_restored.name }} of {{ container_app_backup_app }} in
+          {{ container_app_backup_dir }} was made just now and restored into a stand-in: every file is the same, and
+          {{ container_app_backup_app }}'s own proof passed.
+
+    - name: Look for gaps, and at the run before this one
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/prove/check_last_run.yml"

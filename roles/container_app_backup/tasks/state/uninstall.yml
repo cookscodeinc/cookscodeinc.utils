@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Look for the backup units
+  ansible.builtin.stat:
+    path: "{{ container_app_backup_paths.units }}/{{ container_app_backup_unit_file.name }}"
+  loop: "{{ __container_app_backup_units }}"
+  loop_control:
+    loop_var: container_app_backup_unit_file
+    label: "{{ container_app_backup_unit_file.name }}"
+  register: __container_app_backup_installed
+  become: true
+
+# Stopping the service while a backup is being made starts the app again first (ExecStopPost).
+- name: Stop the timer and the backup
+  ansible.builtin.systemd_service:
+    name: "{{ container_app_backup_found.container_app_backup_unit_file.name }}"
+    state: "stopped"
+    enabled: false
+  loop: "{{ __container_app_backup_installed.results[:-1] }}"
+  loop_control:
+    loop_var: container_app_backup_found
+    label: "{{ container_app_backup_found.container_app_backup_unit_file.name }}"
+  when: container_app_backup_found.stat.exists
+  become: true
+
+- name: Look for an app that a backup left stopped
+  ansible.builtin.stat:
+    path: "{{ container_app_backup_paths.state }}/stopped"
+  register: __container_app_backup_note
+  become: true
+
+# When this fails nothing is removed and the start-again unit stays on, so that unit, the next boot or the next run
+# of this role can still start the app.
+- name: Start the app again before the program goes
+  ansible.builtin.command:
+    argv: "{{ __container_app_backup_command + ['start-again', __container_app_backup_config_file] }}"
+  when: __container_app_backup_note.stat.exists
+  changed_when: true
+  become: true
+
+- name: Stop the unit that starts the app again, now that it is not needed any more
+  ansible.builtin.systemd_service:
+    name: "{{ __container_app_backup_start_again }}"
+    state: "stopped"
+    enabled: false
+  when: (__container_app_backup_installed.results | last).stat.exists
+  become: true
+
+- name: Remove the backup units, program, settings and state
+  ansible.builtin.file:
+    path: "{{ container_app_backup_path }}"
+    state: absent
+  loop: >-
+    {{ (__container_app_backup_units | map(attribute='name')
+        | map('regex_replace', '^', container_app_backup_paths.units ~ '/') | list)
+       + [container_app_backup_paths.install, container_app_backup_paths.config, container_app_backup_paths.state,
+          container_app_backup_paths.stamps ~ '/stamp-' ~ container_app_backup_unit ~ '.timer'] }}
+  loop_control:
+    loop_var: container_app_backup_path
+    label: "{{ container_app_backup_path }}"
+  become: true
+
+- name: Reload systemd after the removal
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: __container_app_backup_installed.results | selectattr('stat.exists') | list | length > 0
+  become: true
+
+- name: Say where the backups stay
+  ansible.builtin.debug:
+    msg: >-
+      The daily backup of {{ container_app_backup_app }} is not installed. Backups already made stay in
+      {{ container_app_backup_dir | default('their folder', true) }}; delete them by hand.

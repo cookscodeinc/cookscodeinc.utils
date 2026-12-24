@@ -8,8 +8,10 @@ argument_specs:
       libvirt_ssh_transport_state:
         type: str
         default: "inspect"
-        description: "Inspect or transition an existing restricted transport."
-        choices: ["present", "inspect", "started", "stopped", "recover", "teardown"]
+        description: >-
+          Inspect or transition an existing restricted transport. teardown_probe only looks at what a teardown would
+          remove.
+        choices: ["present", "inspect", "started", "stopped", "recover", "teardown_probe", "teardown"]
       libvirt_ssh_transport_name:
         type: str
         default: ""
@@ -77,4 +79,4 @@ argument_specs:
       libvirt_ssh_transport_teardown_approved:
         type: bool
         default: false
-        description: Separately authorize retiring only the exact existing restricted transport.
+        description: Separately authorize removing only the exact existing restricted transport.

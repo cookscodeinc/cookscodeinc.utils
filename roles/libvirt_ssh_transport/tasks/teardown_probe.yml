@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# What a teardown would remove. Changes nothing. preflight.yml has just checked that whatever is there is exactly this
+# transport's; here is only what a teardown cannot decide.
+- name: "Refuse a socket file that belongs to no unit"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not libvirt_ssh_transport_socket_record.stat.exists
+        or libvirt_ssh_transport_installed_unit.results | selectattr("stat.exists") | list | length > 0
+    fail_msg: >-
+      {{ libvirt_ssh_transport_socket_path }} exists, but neither {{ libvirt_ssh_transport_name }}.socket nor
+      {{ libvirt_ssh_transport_name }}.service does; nothing proves whose it is
+
+# loaded: a unit whose file is gone, but which systemd has not forgotten (a teardown cut off before it could reload).
+- name: "Record what is left of the transport"
+  ansible.builtin.set_fact:
+    libvirt_ssh_transport_teardown_found:
+      files: >-
+        {{ libvirt_ssh_transport_installed_unit.results | selectattr("stat.exists") | map(attribute="stat.path") | list
+           + ([libvirt_ssh_transport_socket_path] if libvirt_ssh_transport_socket_record.stat.exists else []) }}
+      units: >-
+        {{ libvirt_ssh_transport_installed_unit.results | selectattr("stat.exists") | map(attribute="item.suffix")
+           | list }}
+      loaded: >-
+        {{ libvirt_ssh_transport_effective_unit.results
+           | rejectattr("stdout_lines", "contains", "LoadState=not-found") | map(attribute="item")
+           | reject("in", libvirt_ssh_transport_installed_unit.results | selectattr("stat.exists")
+                          | map(attribute="item.suffix")) | list }}

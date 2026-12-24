@@ -1,38 +1,81 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: "Refuse partial unit retirement or an orphaned private socket"
-  ansible.builtin.assert:
-    that:
-      - >-
-        libvirt_ssh_transport_installed_unit.results[0].stat.exists ==
-        libvirt_ssh_transport_installed_unit.results[1].stat.exists
-      - >-
-        libvirt_ssh_transport_installed_unit.results[0].stat.exists or
-        not libvirt_ssh_transport_socket_record.stat.exists
+# Remove the transport completely: stop it, delete its two unit files, make systemd forget them. main.yml has checked
+# the approval, the lock and all that is there (teardown_probe.yml). Each step does only what is left, so the next run
+# finishes one that was cut off. Guest and firewall are not touched.
+- name: "Say what the teardown removes"
+  ansible.builtin.debug:
+    msg: "{{ libvirt_ssh_transport_teardown_found }}"
 
 - name: "Retire the deployed unit pair without changing guest or firewall"
-  when: libvirt_ssh_transport_installed_unit.results[0].stat.exists
+  when: (libvirt_ssh_transport_teardown_found.files + libvirt_ssh_transport_teardown_found.loaded) | length > 0
   block:
-    - name: "Disable and stop just the verified enrolled transport"
+    - name: "Stop just the verified enrolled transport"
       ansible.builtin.include_tasks: "stop.yml"
+      vars:
+        libvirt_ssh_transport_stop_units: >-
+          {{ libvirt_ssh_transport_teardown_found.units + libvirt_ssh_transport_teardown_found.loaded }}
 
-    - name: "Recheck root-owned transport assets before removing only the unit files"
-      ansible.builtin.include_tasks: "preflight.yml"
+    - name: "Make systemd forget that a unit had failed, or it lists it for ever"
+      ansible.builtin.command:
+        argv: ["systemctl", "reset-failed", "{{ libvirt_ssh_transport_name }}.{{ libvirt_ssh_transport_unit }}"]
+      loop: >-
+        {{ libvirt_ssh_transport_stop_state.results | selectattr("stdout", "equalto", "failed")
+           | map(attribute="item") | list }}
+      loop_control:
+        loop_var: libvirt_ssh_transport_unit
+        label: "{{ libvirt_ssh_transport_unit }}"
+      changed_when: true
+      become: true
 
-    - name: "Require the private socket to have been removed automatically on stop"
-      ansible.builtin.assert:
-        that:
-          - not libvirt_ssh_transport_socket_record.stat.exists
+    # A stop removes the socket file (RemoveOnStop). A host that lost its power never stopped it.
+    - name: "Look for a socket file that no stop has removed"
+      ansible.builtin.stat:
+        path: "{{ libvirt_ssh_transport_socket_path }}"
+        follow: false
+      register: libvirt_ssh_transport_socket_record
+      become: true
+
+    # The account can change its own home, so root deletes nothing there.
+    - name: "Delete that file as the account whose home it is in"
+      ansible.builtin.command:
+        argv:
+          - "/usr/sbin/runuser"
+          - "-u"
+          - "{{ libvirt_ssh_transport_controller_user }}"
+          - "--"
+          - "rm"
+          - "-f"
+          - "--"
+          - "{{ libvirt_ssh_transport_socket_path }}"
+      changed_when: true
+      become: true
+      when: libvirt_ssh_transport_socket_record.stat.exists
 
     - name: "Remove only the explicitly retired exact unit pair"
       ansible.builtin.file:
-        path: "/etc/systemd/system/{{ libvirt_ssh_transport_name }}.{{ item }}"
+        path: "/etc/systemd/system/{{ libvirt_ssh_transport_name }}.{{ libvirt_ssh_transport_unit }}"
         state: absent
-      loop: ["socket", "service"]
+      loop: "{{ libvirt_ssh_transport_teardown_found.units }}"
+      loop_control:
+        loop_var: libvirt_ssh_transport_unit
+        label: "{{ libvirt_ssh_transport_unit }}"
       become: true
 
     - name: "Reload systemd without modifying unrelated transport or boot policy"
       ansible.builtin.systemd_service:
         daemon_reload: true
       become: true
+
+    - name: "Look a last time"
+      ansible.builtin.include_tasks: "preflight.yml"
+
+    - name: "List what is left"
+      ansible.builtin.include_tasks: "teardown_probe.yml"
+
+    - name: "Require that nothing of the transport is left"
+      ansible.builtin.assert:
+        that:
+          - (libvirt_ssh_transport_teardown_found.files + libvirt_ssh_transport_teardown_found.loaded) | length == 0
+        fail_msg: "Something of {{ libvirt_ssh_transport_name }} is left: {{ libvirt_ssh_transport_teardown_found }}"

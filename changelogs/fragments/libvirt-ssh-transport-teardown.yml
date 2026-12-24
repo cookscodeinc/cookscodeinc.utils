@@ -1,0 +1,12 @@
+---
+minor_changes:
+  - >-
+    libvirt_ssh_transport - new state ``teardown_probe``: lists what a teardown would remove and refuses what is not
+    exactly this transport's, without a change, a lock or an approval. A role that removes a whole VM can look first.
+  - >-
+    libvirt_ssh_transport - every check says in one sentence what is wrong.
+bugfixes:
+  - >-
+    libvirt_ssh_transport - state ``teardown`` finishes a removal that was cut off between the two unit files, removes
+    the socket file a host without a clean shutdown left behind, and accepts a unit that had failed. Before, each of
+    the three made every later teardown fail.

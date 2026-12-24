@@ -174,11 +174,13 @@ class Machine(NamedTuple):
 
 
 class Outcome(NamedTuple):
-    """What one of several machines in one run did. "rc" is 0 when nothing failed on it; "out" is what Ansible said about
-    this machine, "everything" all it said in that run, for what must not be said at all."""
+    """What one of several machines in one run did. "rc" is 0 when nothing failed on it, "changed" the number of tasks that
+    changed something; "out" is what Ansible said about this machine, "everything" all it said in that run, for what must
+    not be said at all."""
 
     folder: Path
     rc: int
+    changed: int
     out: str
     everything: str
 
@@ -200,10 +202,10 @@ def side_by_side(top: Path, play: dict, machines: dict[str, Machine], *, answer:
     # What Ansible says about one machine starts with "fatal: [its name]: " or another word for the result, and ends where
     # the next result, an "[ERROR]" that names no machine, or an empty line starts.
     parts = [(re.match(r"\w+: \[([^]]+)\]", part), part) for part in re.split(r"\n(?=\w+: \[|\[|\n)", said)]
-    recap = dict(re.findall(r"^(\S+) +: ok=\d+ .*failed=(\d+)", said, re.MULTILINE))
+    recap = {name: (int(failed), int(changed)) for name, changed, failed in
+             re.findall(r"^(\S+) +: ok=\d+ +changed=(\d+) .*failed=(\d+)", said, re.MULTILINE)}
     assert set(recap) == set(machines), said
     return {
-        name: Outcome(machine.folder, int(recap[name]), "\n".join(p for about, p in parts if about and about[1] == name),
-                      said)
+        name: Outcome(machine.folder, *recap[name], "\n".join(p for about, p in parts if about and about[1] == name), said)
         for name, machine in machines.items()
     }

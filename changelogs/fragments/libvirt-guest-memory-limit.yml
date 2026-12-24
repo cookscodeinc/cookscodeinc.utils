@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - a new guest may have up to 32768 MiB of memory (the limit was 16384 MiB). Existing guests are not
+    changed.

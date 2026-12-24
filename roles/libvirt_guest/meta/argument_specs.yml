@@ -48,7 +48,7 @@ argument_specs:
       libvirt_guest_memory_mib:
         type: "int"
         default: 4096
-        description: "Memory allocation in MiB."
+        description: "Memory allocation in MiB; a new guest takes 2048 to 32768 (Windows at least 4096)."
       libvirt_guest_disk_gib:
         type: "int"
         default: 32

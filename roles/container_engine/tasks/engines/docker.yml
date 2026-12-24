@@ -11,6 +11,7 @@
     project_src: "{{ container_engine_directory.src }}"
     state: "absent"
     remove_images: "{{ 'all' if container_engine_desired_state == 'teardown' else omit }}"
+    remove_orphans: "{{ true if container_engine_remove_orphans | bool else omit }}"
   when:
     - container_engine_desired_state | default('present') in ['absent', 'teardown']
     - container_engine_compose_file_status.stat.exists
@@ -20,6 +21,7 @@
     project_src: "{{ container_engine_directory.src }}"
     state: "present"
     pull: "{{ 'always' if container_engine_pull_images | bool else omit }}"
+    remove_orphans: "{{ true if container_engine_remove_orphans | bool else omit }}"
     recreate: "always"
     timeout: 300
   when: container_engine_desired_state | default('present') == 'present'

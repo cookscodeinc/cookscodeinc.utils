@@ -33,7 +33,7 @@ Teardown of a guest that has a network removes it with its disk: see
 | `libvirt_guest_ssh_public_key` | `""` | Dedicated fixture Ed25519 public key, without a comment. |
 | `libvirt_guest_network` | `""` | Existing dedicated non-forwarding libvirt network; empty creates a guest without networking. |
 | `libvirt_guest_vcpus` | `2` | Virtual CPU count. |
-| `libvirt_guest_memory_mib` | `4096` | Memory allocation in MiB. |
+| `libvirt_guest_memory_mib` | `4096` | Memory allocation in MiB. A new guest takes 2048 to 32768 (Windows: at least 4096); the host's free memory is not checked at creation. |
 | `libvirt_guest_disk_gib` | `32` | Guest virtual disk size in GiB. |
 | `libvirt_guest_ubuntu_version` | `"24.04"` | Ubuntu LTS variant matching the verified image. |
 | `libvirt_guest_stop_on_reboot` | `false` | Stop an ordinary connected guest on reboot; no automatic restart. |

@@ -4,7 +4,8 @@
 
 The real role runs under real Ansible on the stand-in host of libvirt_standins.py, with stand-ins for systemctl, id and
 runuser. It has a second transport, of another guest, that must never change. In the role's copy only the fixed places
-differ: the units' folder, /home, the owner "root" (the account that runs the test) and the path of runuser.
+differ: the units' folder, /home, the owner "root" (the account that runs the test) and the path of runuser. The first two
+lie in the folder "stand_in" of the host, so several hosts can be in one run of the role.
 """
 
 import hashlib
@@ -19,7 +20,7 @@ from pathlib import Path
 import pytest
 from jinja2 import Environment, StrictUndefined
 
-from disk_standins import ROOT, executable
+from disk_standins import PATH, ROOT, Machine, Outcome, executable, side_by_side
 from libvirt_standins import HOST_UUID, NETWORK_UUID, UUID, Host
 
 ROLE = ROOT / "roles/libvirt_ssh_transport"
@@ -93,6 +94,9 @@ exec "$@"
 """
 
 
+CALL = {"ansible.builtin.include_role": {"name": "cookscodeinc.utils.libvirt_ssh_transport"}}
+
+
 class Transport(Host):
     def __init__(self, directory: Path):
         super().__init__(directory)
@@ -122,17 +126,25 @@ class Transport(Host):
         role = self.roles / ROLE.name
         shutil.copytree(ROLE, role)
         places = {
-            "/etc/systemd/system/": f"{self.dir}/units/",
-            "/home/": f"{self.dir}/home/",
+            '"^/home/': '"^" ~ stand_in ~ "/home/',
+            'startswith("/home/"': 'startswith(stand_in ~ "/home/"',
+            "'FragmentPath=/etc/systemd/system/'": "'FragmentPath=' ~ stand_in ~ '/units/'",
+            "/etc/systemd/system/{{": "{{ stand_in }}/units/{{",
             "/usr/sbin/runuser": "runuser",
             "stat.uid == 0": f"stat.uid == {os.getuid()}",
             "stat.gid == 0": f"stat.gid == {os.getgid()}",
         }
         seen = set()
         for path in (role / "tasks").glob("*.yml"):
-            seen |= set(re.findall("|".join(places), path.read_text()))
-            # In one pass: the test's own folder may lie under /home.
-            path.write_text(re.sub("|".join(places), lambda found: places[found[0]], path.read_text()))
+            text = path.read_text()
+            for place, instead in places.items():
+                if place in text:
+                    seen.add(place)
+                    text = text.replace(place, instead)
+            assert not re.search(r"(?<!stand_in ~ \")/home/|/etc/systemd|/usr/sbin", text), (
+                f"{path.name}: another fixed place"
+            )
+            path.write_text(text)
         assert seen == set(places), "a fixed place has another name now"
 
     def socket(self, unit: str) -> Path:
@@ -181,8 +193,8 @@ class Transport(Host):
         }
         return self.snapshot(), self.systemd()["units"], files
 
-    def run(self, state: str, *options: str, hold: bool = True, **more: object) -> tuple[int, str, int]:
-        """One call of the role; the exit code, what it said and how many tasks changed something."""
+    def settings(self, state: str, **more: object) -> dict[str, object]:
+        """What a call of the role is given."""
         given = {
             "state": state,
             "name": UNIT,
@@ -197,12 +209,16 @@ class Transport(Host):
             **{f"{kind}_sha256": sha256(self.render(kind, UNIT, ADDRESS)) for kind in ("socket", "service")},
             **more,
         }
-        values = {f"libvirt_ssh_transport_{name}": value for name, value in given.items()} | {
+        return {f"libvirt_ssh_transport_{name}": value for name, value in given.items()} | {
             "libvirt_network_expected_uuid": NETWORK_UUID,
             "libvirt_network_expected_host_uuid": given["expected_host_uuid"],
             "libvirt_network_expected_guest_uuid": UUID,
+            "stand_in": str(self.dir),
         }
-        role = {"ansible.builtin.include_role": {"name": "cookscodeinc.utils.libvirt_ssh_transport"}, "vars": values}
+
+    def run(self, state: str, *options: str, hold: bool = True, **more: object) -> tuple[int, str, int]:
+        """One call of the role; the exit code, what it said and how many tasks changed something."""
+        role = {**CALL, "vars": self.settings(state, **more)}
         found = "{{ libvirt_ssh_transport_teardown_found | default('nothing was looked for') | to_json }}"
         tell = {"ansible.builtin.copy": {"dest": str(self.dir / "found"), "content": found}, "check_mode": False}
         tell["changed_when"] = False
@@ -340,17 +356,70 @@ WRONG = {
 }
 
 
+# The states that need both units, and here find one of them missing. A removal may find that.
+OTHERS = ["inspect", "recover", "stopped"]
+
+
+@pytest.fixture(scope="module")
+def refused(tmp_path_factory: pytest.TempPathFactory) -> dict[tuple[str, str], tuple[Transport, tuple, Outcome]]:
+    """Everything that must be refused, each on a host of its own in one run of the role: the host, what was there before,
+    and what the role did."""
+    top = tmp_path_factory.mktemp("refused")
+    hosts: dict[tuple[str, str], Transport] = {}
+    calls: dict[tuple[str, str], dict[str, object]] = {}
+    for case, (make, given, _) in WRONG.items():
+        for state in ("teardown_probe", "teardown"):
+            here = hosts[case, state] = Transport(new_folder(top / f"wrong-{len(hosts)}"))
+            make(here)
+            more = {"socket_path": f"{here.socket(UNIT)}\n"} if "socket_path" in given else given
+            approved = {"lifecycle_approved": True, "teardown_approved": True} if state == "teardown" else {}
+            calls[case, state] = here.settings(state, **approved, **more)
+    for state in OTHERS:
+        for case in ("a unit is missing", "no sign-in"):
+            here = hosts[case, state] = Transport(new_folder(top / f"other-{len(hosts)}"))
+            one_file_left(here, "service")
+            enrolled = {
+                "enrolled_identity_file": f"{here.home}/key",
+                "enrolled_known_hosts": f"{here.home}/known_hosts",
+                "enrolled_guest_user": "tester",
+            }
+            given = enrolled if case == "a unit is missing" else {}
+            calls[case, state] = here.settings(state, lifecycle_approved=True, **given)
+    before = {key: here.everything() for key, here in hosts.items()}
+    machines = {
+        here.dir.name: Machine(
+            here.dir,
+            {
+                **calls[key],
+                "libvirt_guest_directory": str(here.folder),
+                "libvirt_network_guard_dir": str(here.guards),
+            },
+            {"PATH": f"{here.programs}:{PATH}", "FAKE_HOST": str(here.state)},
+        )
+        for key, here in hosts.items()
+    }
+    one = next(iter(hosts.values()))  # its copy of the roles, with its lock
+    with one.locked(True):
+        done = side_by_side(top, {"tasks": [CALL]}, machines, env={"ANSIBLE_COLLECTIONS_PATH": str(one.collections)})
+    return {key: (here, before[key], done[here.dir.name]) for key, here in hosts.items()}
+
+
+def new_folder(path: Path) -> Path:
+    path.mkdir()
+    return path
+
+
+def nothing_changed(refusal: tuple[Transport, tuple, Outcome], reason: str) -> None:
+    host, before, done = refusal
+    said = " ".join(done.out.split())
+    assert (done.rc, done.changed) == (1, 0) and reason in said, said[-3000:]
+    assert host.everything() == before and host.systemd()["calls"] == []
+
+
 @pytest.mark.parametrize("state", ["teardown_probe", "teardown"])
 @pytest.mark.parametrize("case", WRONG)
-def test_what_is_not_exactly_this_transport_stops_it_with_nothing_changed(host, case: str, state: str) -> None:
-    make, given, reason = WRONG[case]
-    make(host)
-    if "socket_path" in given:
-        given = {"socket_path": f"{host.socket(UNIT)}\n"}
-    before = host.everything()
-    rc, said, changed = host.teardown(**given) if state == "teardown" else host.run(state, **given)
-    assert (rc, changed) == (2, 0) and reason in said, said[-3000:]
-    assert host.everything() == before and host.systemd()["calls"] == []
+def test_what_is_not_exactly_this_transport_stops_it_with_nothing_changed(refused, case: str, state: str) -> None:
+    nothing_changed(refused[case, state], WRONG[case][2])
 
 
 @pytest.mark.parametrize("missing", ["lifecycle_approved", "teardown_approved", "the lock"])
@@ -426,19 +495,9 @@ def test_a_unit_that_does_not_stop_keeps_its_files(host: Transport) -> None:
     assert all((host.units / f"{UNIT}.{kind}").exists() for kind in ("socket", "service"))
 
 
-@pytest.mark.parametrize("state", ["inspect", "recover", "stopped"])
-def test_the_other_states_still_need_both_units(host: Transport, state: str) -> None:
+@pytest.mark.parametrize("state", OTHERS)
+def test_the_other_states_still_need_both_units(refused, state: str) -> None:
     """Only a removal, and an installation, may find one of them missing."""
-    one_file_left(host, "service")
-    before = host.everything()
-    enrolled = {
-        "enrolled_identity_file": f"{host.home}/key",
-        "enrolled_known_hosts": f"{host.home}/known_hosts",
-        "enrolled_guest_user": "tester",
-    }
-    rc, said, _ = host.run(state, lifecycle_approved=True, **enrolled)
-    assert rc == 2 and f"/units/{UNIT}.service is missing" in said, said[-3000:]
-    assert host.everything() == before
+    nothing_changed(refused["a unit is missing", state], f"/units/{UNIT}.service is missing")
     # And a sign-in, which a removal does not need.
-    rc, said, _ = host.run(state, lifecycle_approved=True)
-    assert rc == 2 and "do not fit together" in said, said[-3000:]
+    nothing_changed(refused["no sign-in", state], "do not fit together")

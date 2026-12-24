@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[1]
+from disk_standins import AS_ROOT, PATH, ROOT
 
 
 @pytest.mark.parametrize("engine", ["make", "cmake", "meson-ninja"])
@@ -83,7 +83,7 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
             "gather_facts": True,
             "become": False,
             "vars": {
-                "ansible_python_interpreter": sys.executable,
+                "ansible_python_interpreter": str(AS_ROOT),
                 "autobuild_build_user": "{{ ansible_facts.user_id }}",
                 "autobuild_manage_packages": False,
                 "autobuild_install_become": False,
@@ -153,6 +153,7 @@ def test_build_local_source_and_legacy_clone(tmp_path: Path, engine: str) -> Non
     config.write_text("[defaults]\nretry_files_enabled = false\n", encoding="utf-8")
     env = {
         **os.environ,
+        "PATH": PATH,
         "ANSIBLE_CONFIG": str(config),
         "ANSIBLE_COLLECTIONS_PATH": os.pathsep.join(
             [str(collections), sysconfig.get_paths()["purelib"]]

@@ -4,9 +4,11 @@
 folder, and stand-ins for docker, systemctl and sudo. rsync, git, SQLite and the backup program are the real ones.
 
 Every docker and rsync call is counted. A test can put a shell command before any of them (HOOKS): to make that call
-fail, to kill the backup, or to change something while the backup is at that step.
+fail, to kill the backup, or to change something while the backup is at that step. Tests that start from the same
+machine make it once: keep() remembers it, and back() makes it that machine again.
 """
 
+import copy
 import http.server
 import json
 import os
@@ -23,20 +25,25 @@ ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = ROOT / "roles/container_app_backup/files/backup.py"
 IMAGE_ID = "sha256:" + "ab" * 32
 SECRET = "do-not-print-this-key"
-# The first line of the stand-ins: they need nothing but Python itself, and start much faster this way.
+# The first line of the stand-ins: they need nothing but Python itself, and start much faster this way. One backup
+# starts more than twenty of them, so each imports only what every call needs.
 PYTHON = f"#!{sys.executable} -IS\n"
 
 COUNTED = r"""
-import json, os, pathlib, subprocess, sys
-world = pathlib.Path(os.environ["BACKUP_WORLD"])
+import os, sys
+world = os.environ["BACKUP_WORLD"]
+def read(name):
+    with open(os.path.join(world, name)) as file:
+        return file.read()
+def write(name, text, mode="w"):
+    with open(os.path.join(world, name), mode) as file:
+        file.write(text)
 def step(kind, line):
-    with (world / "calls.log").open("a") as log:
-        log.write(kind + " " + line + "\n")
-    number = sum(1 for each in (world / "calls.log").read_text().splitlines() if each.startswith(kind + " "))
-    hooks = json.loads((world / "hooks.json").read_text())
-    hook = hooks.get(f"{kind} {number}")
-    if hook:
-        code = subprocess.run(["sh", "-c", hook], cwd=world).returncode
+    write("calls.log", kind + " " + line + "\n", "a")
+    number = sum(1 for each in read("calls.log").splitlines() if each.startswith(kind + " "))
+    if os.path.exists(os.path.join(world, "hooks", f"{kind} {number}")):
+        import subprocess
+        code = subprocess.run(["sh", "-c", read(f"hooks/{kind} {number}")], cwd=world).returncode
         if code:
             print(f"{kind} call {number} fails in this test", file=sys.stderr)
             sys.exit(code)
@@ -48,33 +55,34 @@ DOCKER = (
     + r"""
 args = sys.argv[1:]
 step("docker", " ".join(args))
-running = world / "running"
 if args[:2] == ["volume", "inspect"]:
-    print(world / "volume")
+    print(os.path.join(world, "volume"))
 elif args[:2] == ["container", "inspect"]:
     for name in args[4:]:
         one_off = " True" if name.startswith("run") else " "
-        print(running.read_text(), os.environ["BACKUP_IMAGE_ID"], (world / "image").read_text() + one_off)
+        print(read("running"), os.environ["BACKUP_IMAGE_ID"], read("image") + one_off)
 elif args[:2] == ["compose", "ps"]:
-    print((world / "containers").read_text())
+    print(read("containers"))
 elif args[:2] == ["compose", "stop"]:
-    if running.read_text() == "true":
+    if read("running") == "true":
         # What an app does when it stops: it writes its last changes.
-        last = world / "last-words.sh"
-        if last.exists():
-            subprocess.run(["sh", str(last)], cwd=world, check=True)
-    if not (world / "stubborn").exists():
-        running.write_text("false")
+        last = os.path.join(world, "last-words.sh")
+        if os.path.exists(last):
+            import subprocess
+            subprocess.run(["sh", last], cwd=world, check=True)
+    if not os.path.exists(os.path.join(world, "stubborn")):
+        write("running", "false")
 elif args[:2] == ["compose", "start"]:
-    running.write_text("true")
+    write("running", "true")
 elif args[:2] == ["compose", "up"]:
     # Makes the container again when the Compose file names another image, and starts it.
     named = [line.split()[1].strip(chr(34)) for line in open("compose.yml") if line.strip().startswith("image:")]
     if named:
-        (world / "image").write_text(named[0])
-    running.write_text("true")
+        write("image", named[0])
+    write("running", "true")
 elif args[0] == "run":
     # Runs what the image would run on the mounted folder, without the image.
+    import pathlib, subprocess
     mount = next(a for a in args if a.startswith("--volume=")).split("=", 1)[1].split(":")
     entry = next(a for a in args if a.startswith("--entrypoint=")).split("=", 1)[1]
     if entry == "/bin/sh":
@@ -110,7 +118,7 @@ os.execv(real, [real, *args])
 RSYNC_STANDIN = (
     PYTHON
     + r"""
-import filecmp, os, shutil, stat, sys
+import os, stat, sys
 options = [a for a in sys.argv[1:] if a.startswith("-")]
 source, target = [a for a in sys.argv[1:] if not a.startswith("-")]
 known = {"-aHAX", "--numeric-ids", "--modify-window=-1", "--dry-run", "--stats", "--no-human-readable", "--checksum",
@@ -131,8 +139,11 @@ def same(path, other):
     a, b = os.lstat(path), os.lstat(other)
     alike = (a.st_mode, a.st_uid, a.st_gid, a.st_size) == (b.st_mode, b.st_uid, b.st_gid, b.st_size)
     if "--checksum" in options:
+        import filecmp
         return alike and filecmp.cmp(path, other, shallow=False)
     return alike and a.st_mtime_ns == b.st_mtime_ns
+if not dry:
+    import shutil
 folders = []
 for top, goal, prefix in pairs:
     if os.path.islink(top) or not os.path.isdir(top):
@@ -298,7 +309,6 @@ class Machine:
             folder.mkdir(parents=True)
         self.executables()
         (top / "foreign.py").write_text(FOREIGN)
-        (top / "hooks.json").write_text("{}")
         (top / "calls.log").write_text("")
         (top / "running").write_text("true")
         (top / "containers").write_text("c0ffee")
@@ -404,7 +414,10 @@ class Machine:
     def hook(self, **hooks: str) -> None:
         """hook(rsync_3="exit 1") puts a shell command before the third copying rsync call from now on."""
         (self.top / "calls.log").write_text("")
-        (self.top / "hooks.json").write_text(json.dumps({k.replace("_", " "): v for k, v in hooks.items()}))
+        shutil.rmtree(self.top / "hooks", ignore_errors=True)
+        (self.top / "hooks").mkdir()
+        for call, command in hooks.items():
+            (self.top / "hooks" / call.replace("_", " ")).write_text(command)
 
     def config(self, **changes: Any) -> Path:
         path = self.top / "config.json"
@@ -437,6 +450,20 @@ class Machine:
         """Everything in the backup folder, so also what a failed run left behind."""
         left = [p.name for p in self.backups.iterdir()] if self.backups.exists() else []
         return sorted(name for name in left if name != ".backups-of")
+
+    def keep(self) -> None:
+        """Remember this machine as it is now: every file with its times, its environment and its settings."""
+        self.kept = self.top.with_name(f"{self.top.name}.kept")
+        subprocess.run(["cp", "-a", str(self.top), str(self.kept)], check=True)
+        self.kept_values = {name: copy.deepcopy(value) for name, value in vars(self).items() if isinstance(value, dict)}
+
+    def back(self) -> None:
+        """The machine of keep() again, in the same place, whatever a test did to it since."""
+        # Also folders that a test closed to every account.
+        subprocess.run(["chmod", "-R", "u+rwX", str(self.top)], check=True)
+        shutil.rmtree(self.top)
+        subprocess.run(["cp", "-a", str(self.kept), str(self.top)], check=True)
+        vars(self).update(copy.deepcopy(self.kept_values))
 
     def close(self) -> None:
         self.server.shutdown()
@@ -494,6 +521,7 @@ class Host(Machine):
             ANSIBLE_BECOME_EXE=str(self.bin / "sudo"),
             ANSIBLE_LOCALHOST_WARNING="False",
             ANSIBLE_NOCOLOR="1",
+            ANSIBLE_PIPELINING="True",
             ANSIBLE_LOCAL_TEMP=str(top / "atmp"),
             ANSIBLE_REMOTE_TEMP=str(top / "rtmp"),
         )

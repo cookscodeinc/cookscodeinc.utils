@@ -16,6 +16,7 @@ This role abstracts container composition mechanics away from application roles.
 | **container_engine_trigger_condition** | bool | Metric gate tracking validation conditional criteria evaluated explicitly before triggering engine execution modifications on systems. | `true` |
 | `container_engine_podman_compose_executable` | path | Absolute path to the installed Podman Compose provider. | `/usr/bin/podman-compose` |
 | **container_engine_pull_images** | bool | Control tracking boolean flag forcing layer registry synchronization lookup sweeps to pull images down to local nodes during initialization cycles. | `true` |
+| `container_engine_remove_orphans` | bool | Docker only: also remove the project's containers whose service is no longer in the Compose file (below). | `false` |
 
 ## Requirements
 
@@ -63,6 +64,27 @@ when executed; Podman runtime idempotence is not inferred from text output.
 ## Author Information
 
 Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.
+
+## Services that can be switched off (Docker)
+
+When a service leaves the Compose file, Docker keeps its container running and its port open, on the next start and
+also when the stack is removed. A role with an optional service sets `container_engine_remove_orphans: true` in each of
+its calls (`present`, `absent`, `teardown`): Docker then removes the project's containers whose service is not in the
+file any more. Named volumes stay.
+
+```yaml
+- name: Bring up the application without the service that was switched off
+  ansible.builtin.import_role:
+    name: cookscodeinc.utils.container_engine
+  vars:
+    container_engine_project_src: "/opt/my-app"
+    container_engine_desired_state: "present"
+    container_engine_remove_orphans: true
+```
+
+Docker finds these containers by the Compose project's name (`name:` in the Compose file, or else the folder's name).
+Leave the option off when two stacks share that name: each would remove the other's containers. With Podman the role
+stops when the option is on, because `podman-compose up` does not remove such containers.
 
 ## Old builds (Docker)
 

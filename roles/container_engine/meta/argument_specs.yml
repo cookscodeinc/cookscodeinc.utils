@@ -36,6 +36,12 @@ argument_specs:
         default: true
         description: "Control tracking boolean flag forcing layer registry synchronization lookup sweeps
           to pull images down to local nodes during initialization cycles."
+      container_engine_remove_orphans:
+        type: bool
+        default: false
+        description: "Docker only. Also remove the project's containers whose service is no longer in the
+          Compose file, when the stack is started and when it is removed. Leave it off when two stacks
+          share a Compose project name."
       container_engine_podman_compose_executable:
         type: "path"
         default: "/usr/bin/podman-compose"

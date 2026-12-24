@@ -18,5 +18,10 @@ container_engine_trigger_condition: true
 # Control handling choices during container update checks
 container_engine_pull_images: true
 
+# Docker only: also remove the project's containers whose service is no longer in the Compose file, such as an
+# optional service that was switched off. Docker finds them by the Compose project's name, so leave this off when two
+# stacks share a project name.
+container_engine_remove_orphans: false
+
 # Absolute path to the installed Podman Compose provider on the target.
 container_engine_podman_compose_executable: "/usr/bin/podman-compose"

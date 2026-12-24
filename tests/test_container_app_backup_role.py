@@ -323,6 +323,30 @@ def test_a_folder_of_another_app_never_replaces_the_settings_of_a_backup_that_wo
     assert tree(host.top / "disk") == before and [c for c in host.systemctl() if c != "--version"] == []
 
 
+@pytest.mark.parametrize("app", ["Forgejo", "Vikunja"])
+def test_the_folder_the_owner_made_beforehand_is_taken_over(host: Host, app: str) -> None:
+    """As the roles of both apps call this one: their names, their unit names, and a folder made before the first run."""
+    names = {"app": app, "unit": f"cookscodeinc-{app.lower()}-backup"}
+    host.backups.mkdir(parents=True)
+    host.backups.chmod(0o755)
+    above = host.backups.parent
+    host.foreign(host.backups, above)
+    (host.backups / "notes.txt").write_text("mine")
+    code, said = role(host, **names)
+    assert code != 0 and "changed=0" in said and host.files() == [] and host.systemctl() in ([], ["--version"]), said
+    assert f"{app} backup: {host.backups} belongs to the account number 4242 and is not empty (notes.txt)." in said
+    assert "Choose another backup folder" not in said and host.backups.stat().st_mode & 0o777 == 0o755
+    (host.backups / "notes.txt").unlink()
+    code, said = role(host, check=True, **names)
+    assert code == 0 and host.backups.stat().st_mode & 0o777 == 0o755, said
+    code, said = role(host, "main", "proof", **names)
+    assert code == 0 and f"{app}'s own proof passed" in said and len(host.names()) == 1, said
+    assert host.backups.stat().st_mode & 0o777 == 0o700
+    assert json.loads((host.top / "foreign.json").read_text()) == [above.stat().st_ino]
+    code, said = role(host, "main", "proof", **names)
+    assert code == 0 and "changed=0" in said and len(host.names()) == 2, said
+
+
 def test_an_old_host_is_refused_before_anything_is_changed(host: Host) -> None:
     host.environment["BACKUP_SYSTEMD"] = "systemd 239 (239-78.el8)"
     code, said = role(host)

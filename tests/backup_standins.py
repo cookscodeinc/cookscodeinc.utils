@@ -249,6 +249,38 @@ state_file.write_text(json.dumps(state))
 )
 
 
+# The tests have one account and may not give a file away. So the folders whose inode is in $BACKUP_WORLD/foreign.json
+# look to the program as if account 4242 owned them, until it changes their owner. Everything else is the real thing.
+FOREIGN = r"""
+import json, os, pathlib, sys
+note = pathlib.Path(os.environ["BACKUP_WORLD"]) / "foreign.json"
+def inodes():
+    try:
+        with open(note) as given:
+            return json.load(given)
+    except FileNotFoundError:
+        return []
+def seen(real):
+    def look(*given, **named):
+        state = real(*given, **named)
+        if state.st_ino not in inodes():
+            return state
+        parts = list(state[:10])
+        parts[4:6] = [4242, 4242]
+        return os.stat_result(parts, {"st_mtime_ns": state.st_mtime_ns})
+    return look
+change = os.fchown
+def fchown(handle, uid, gid):
+    change(handle, uid, gid)
+    note.write_text(json.dumps([inode for inode in inodes() if inode != real_fstat(handle).st_ino]))
+real_fstat = os.fstat
+os.stat, os.fstat, os.fchown = seen(os.stat), seen(os.fstat), fchown
+sys.argv = sys.argv[1:]
+source = sys.stdin.read() if sys.argv[0] == "-" else pathlib.Path(sys.argv[0]).read_text("utf-8")
+exec(compile(source, sys.argv[0], "exec"), {"__name__": "__main__", "__file__": sys.argv[0]})
+"""
+
+
 def executable(path: Path, text: str) -> None:
     path.write_text(text)
     path.chmod(0o755)
@@ -265,6 +297,7 @@ class Machine:
         for folder in (self.bin, self.state, self.deployment, self.helper, self.volume / "packages/ab"):
             folder.mkdir(parents=True)
         self.executables()
+        (top / "foreign.py").write_text(FOREIGN)
         (top / "hooks.json").write_text("{}")
         (top / "calls.log").write_text("")
         (top / "running").write_text("true")
@@ -378,9 +411,13 @@ class Machine:
         path.write_text(json.dumps({**self.settings, **changes}))
         return path
 
+    def foreign(self, *folders: Path) -> None:
+        """From now on these folders belong to another account, as far as the program can see."""
+        (self.top / "foreign.json").write_text(json.dumps([folder.stat().st_ino for folder in folders]))
+
     def run(self, action: str = "run", **changes: Any) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, "-I", str(PROGRAM), action, str(self.config(**changes))],
+            [sys.executable, "-I", str(self.top / "foreign.py"), str(PROGRAM), action, str(self.config(**changes))],
             env=self.environment,
             capture_output=True,
             text=True,
@@ -434,17 +471,19 @@ class Host(Machine):
         ours.mkdir()
         for name, place in {"utils": ROOT, **collections}.items():
             (ours / name).symlink_to(place)
-        # The modules' Python: the tests' own, and it stands in for /usr/bin/python3 where the machine has none.
+        # The modules' Python: the tests' own. It also stands in for /usr/bin/python3, so that foreign() counts.
         executable(
             self.bin / "python",
             f"#!{sys.executable}\n"
             "import os, runpy, subprocess, sys\n"
-            "if not os.path.exists('/usr/bin/python3'):\n"
-            "    real = subprocess.Popen.__init__\n"
-            "    def init(self, args, *more, **named):\n"
-            "        python = isinstance(args, list) and os.fsdecode(args[0]) == '/usr/bin/python3'\n"
-            "        real(self, [sys.executable, *args[1:]] if python else args, *more, **named)\n"
-            "    subprocess.Popen.__init__ = init\n"
+            "real = subprocess.Popen.__init__\n"
+            "def init(self, args, *more, **named):\n"
+            "    words = [os.fsdecode(word) for word in args] if isinstance(args, list) else ['']\n"
+            "    if words[0] == '/usr/bin/python3':\n"
+            f"        args = [sys.executable, *([] if '-c' in words else ['-I', {str(top / 'foreign.py')!r}]),\n"
+            "                *(words[1:] if '-c' in words else words[2:])]\n"
+            "    real(self, args, *more, **named)\n"
+            "subprocess.Popen.__init__ = init\n"
             f"sys.argv.insert(0, {str(AS_ROOT)!r})\n"
             "sys.argv.pop(1)\n"
             f"runpy.run_path({str(AS_ROOT)!r}, run_name='__main__')\n",

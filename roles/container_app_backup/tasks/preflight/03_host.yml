@@ -76,5 +76,5 @@
     that: __container_app_backup_folder.rc == 0
     fail_msg: >-
       {{ __container_app_backup_folder.stderr }}. This step changed nothing, and a daily backup that was installed
-      before goes on as it is. Choose another backup folder for {{ container_app_backup_app }}.
+      before goes on as it is.
     quiet: true

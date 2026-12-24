@@ -556,6 +556,81 @@ def test_a_folder_that_holds_other_things_is_not_taken_over(here: Machine) -> No
     assert "was not prepared" in here.run(mount_point="").stderr or here.run().returncode == 1
 
 
+def test_an_empty_folder_that_somebody_else_made_is_taken_over(here: Machine) -> None:
+    above = here.backups.parent
+    here.backups.mkdir(parents=True)
+    here.backups.chmod(0o2775)
+    above.chmod(0o775)
+    here.foreign(here.backups, above)
+    group = here.backups.stat().st_gid
+    assert here.run("check").returncode == 0
+    assert here.backups.stat().st_mode & 0o7777 == 0o2775 and list(here.backups.iterdir()) == []
+    done = here.run("prepare")
+    assert done.returncode == 0 and json.loads(done.stdout)["changed"] is True, done.stderr
+    # The folder is not foreign any more, the one above still is, and that one was not touched.
+    assert json.loads((here.top / "foreign.json").read_text()) == [above.stat().st_ino]
+    assert (here.backups.stat().st_mode & 0o7777, above.stat().st_mode & 0o7777) == (0o700, 0o775)
+    assert here.backups.stat().st_gid == group == os.getegid()
+    assert (here.backups / ".backups-of").read_text() == "Example\n"
+    assert json.loads(here.run("prepare").stdout)["changed"] is False
+    backup(here)
+
+
+def test_a_folder_of_somebody_else_with_something_in_it_is_refused(here: Machine) -> None:
+    here.backups.mkdir(parents=True)
+    here.backups.chmod(0o755)
+    for name in ("d", "c", "b", ".a"):
+        (here.backups / name).write_text("mine")
+    here.foreign(here.backups)
+    before = tree(here.backups)
+    for action in ("check", "prepare"):
+        done = here.run(action)
+        assert (
+            done.returncode == 1
+            and (
+                f"{here.backups} belongs to the account number 4242 and is not empty (.a, b, c). Backups of Example need a "
+                "folder of their own that is empty or not there yet: move those things to another place, or name another"
+            )
+            in done.stderr
+        )
+    assert tree(here.backups) == before and here.backups.stat().st_mode & 0o777 == 0o755
+
+
+def test_a_link_is_never_the_backup_folder(here: Machine) -> None:
+    (here.top / "elsewhere").mkdir()
+    here.backups.parent.mkdir()
+    here.backups.symlink_to(here.top / "elsewhere")
+    here.foreign(here.top / "elsewhere")
+    for action in ("check", "prepare", "run"):
+        assert here.run(action).returncode == 1
+    assert "is a link or a file, not a folder" in here.run("check").stderr
+    assert list((here.top / "elsewhere").iterdir()) == []
+
+
+@pytest.mark.parametrize("instead", ["nothing", "an empty folder", "a copy with the mark", "a link"])
+def test_a_run_fails_when_the_folder_above_is_used_to_put_another_in_its_place(here: Machine, instead: str) -> None:
+    """The account that owns the folder above can do that also after the take-over."""
+    good = backup(here)
+    aside = here.backups.rename(here.backups.with_name("aside"))
+    before = tree(aside)
+    if instead == "a link":
+        here.backups.symlink_to(aside)
+    elif instead != "nothing":
+        here.backups.mkdir(mode=0o700)
+        if instead == "a copy with the mark":
+            (here.backups / ".backups-of").write_text("Example\n")
+        here.foreign(here.backups)
+    now = here.names() if instead != "a link" else []
+    asked = here.calls("docker")
+    for action in ("run", "stand-in"):
+        done = here.run(action)
+        assert done.returncode == 1 and str(here.backups) in done.stderr, done.stderr
+    assert json.loads((here.state / "last-run.json").read_text())["ok"] is False
+    assert here.runs and here.calls("docker") == asked, "the app must not be touched"
+    assert tree(aside) == before and (aside / good.name).is_dir()
+    assert instead == "a link" or here.names() == now
+
+
 def test_new_folders_above_the_backup_folder_stay_readable(here: Machine) -> None:
     deep = here.top / "disk/company/app"
     assert here.run("prepare", destination=str(deep)).returncode == 0

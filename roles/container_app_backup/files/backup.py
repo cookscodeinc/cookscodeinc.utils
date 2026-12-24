@@ -26,6 +26,7 @@ import glob
 import http.client
 import json
 import os
+import pwd
 import re
 import shutil
 import signal
@@ -197,22 +198,51 @@ def strangers(config: dict[str, Any], folder: Path) -> list[str]:
 
 
 def check(config: dict[str, Any]) -> None:
-    """The backup folder is not there yet, or empty, or holds this app's backups. Everything else is refused."""
+    """The backup folder is not there yet, or empty (whoever made it), or holds this app's backups. Everything else is
+    refused, and the message says what to do."""
     require_disk(config)
     folder = Path(config["destination"])
     if not os.path.lexists(folder):
         return
-    require(folder.is_dir() and not folder.is_symlink(), f"{folder} is not a folder")
-    require(folder.stat().st_uid == os.geteuid(), f"{folder} belongs to another account")
+    wanted = f"Backups of {config['app']} need a folder of their own that is empty or not there yet"
+    require(folder.is_dir() and not folder.is_symlink(), f"{folder} is a link or a file, not a folder. {wanted}")
+    owner = folder.stat().st_uid
+    if owner != os.geteuid():
+        inside = sorted(os.listdir(folder))
+        require(
+            not inside,
+            f"{folder} belongs to the account {account(owner)} and is not empty ({', '.join(inside[:3])}). {wanted}: "
+            "move those things to another place, or name another folder",
+        )
+        return
     if (folder / MARK).exists():
         require_own(config, folder)
         return
     others = strangers(config, folder)
     require(
         not others,
-        f"{folder} already holds other things ({', '.join(others[:3])}). Backups of {config['app']} need a "
-        "folder of their own, because it is closed to every other account",
+        f"{folder} already holds other things ({', '.join(others[:3])}). {wanted}, because it is closed to every "
+        "other account: name another folder",
     )
+
+
+def account(number: int) -> str:
+    try:
+        return pwd.getpwuid(number).pw_name
+    except KeyError:
+        return f"number {number}"
+
+
+def take_over(folder: Path) -> None:
+    """Make an empty folder of another account root's alone. It is held open meanwhile, and never through a link: its
+    owner could put something else in its place at this moment."""
+    handle = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fchown(handle, os.geteuid(), os.getegid())
+        os.fchmod(handle, 0o700)
+        require(not os.listdir(handle), f"something was put into {folder} while it was taken over: look at it")
+    finally:
+        os.close(handle)
 
 
 def prepare(config: dict[str, Any]) -> dict[str, Any]:
@@ -224,6 +254,8 @@ def prepare(config: dict[str, Any]) -> dict[str, Any]:
             parent.mkdir()
             parent.chmod(0o755)
         folder.mkdir(mode=0o700)
+    elif folder.stat().st_uid != os.geteuid():
+        take_over(folder)
     mark = folder / MARK
     changed = not mark.exists()
     if changed:

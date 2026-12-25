@@ -18,3 +18,9 @@
   when:
     - repo_add_state | default('present') == 'present'
     - ansible_facts['os_family'] == 'Debian'
+
+- name: Look for another repository of the same name
+  ansible.builtin.include_tasks: 04_same_name.yml
+  when:
+    - repo_add_state | default('present') == 'present'
+    - ansible_facts['os_family'] == 'Archlinux'

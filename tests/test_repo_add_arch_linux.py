@@ -70,12 +70,18 @@ print(json.dumps({"changed": bool(args.get("update_cache"))}))
 """
 
 
+ASKED = {"repo_add_arch_server": SERVER, "repo_add_arch_sig_level": "Required"}
+ONLY_SERVER = {"repo_add_arch_server": SERVER}
+
+
 class Start(NamedTuple):
     """The files under /etc before the run, and the state that is asked for."""
 
     files: dict[str, str]
     state: str = "present"
     name: str = "example"
+    given: dict[str, str] = ASKED
+    where: str = "role"  # or "inventory" or "play"
 
 
 MACHINES = {
@@ -99,6 +105,11 @@ MACHINES = {
         {**INSTALLED, CONF: f"{CORE}Include=/etc/pacman.d/custom/*.conf\n"}, "absent"
     ),
     "remove-nothing": Start({CONF: CORE}, "absent"),
+    "remove-without-settings": Start(INSTALLED, "absent", given={}),
+    "set-in-the-inventory": Start({CONF: CORE}, given=ASKED, where="inventory"),
+    "set-in-the-play": Start({CONF: CORE}, given=ASKED, where="play"),
+    "no-level": Start({CONF: CORE}, given=ONLY_SERVER, where="inventory"),
+    "no-server": Start({CONF: CORE}, given={}),
 }
 
 
@@ -150,6 +161,7 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Seen]]:
             "machine_root": str(root),
             "its_state": start.state,
             "its_name": start.name,
+            **(start.given if start.where == "inventory" else {}),
         }
     facts = {"os_family": "Archlinux", "distribution": "Archlinux"}
     settings = {f"ansible_{name}": value for name, value in facts.items()} | {
@@ -161,20 +173,33 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Seen]]:
         "repo_add_id": "{{ its_name }}",
         "repo_add_name": "Example",
         "repo_add_state": "{{ its_state }}",
-        "repo_add_arch_server": SERVER,
-        "repo_add_arch_sig_level": "Required",
     }
     role = {"name": "cookscodeinc.utils.repo_add"}
-    play = {
-        "hosts": "all",
-        "gather_facts": False,
-        "environment": {"MACHINE_ROOT": "{{ machine_root }}"},
-        "tasks": [
-            {"ansible.builtin.set_fact": {**facts, "cacheable": True}},
-            {"ansible.builtin.include_role": role, "vars": repository},
-        ],
-    }
-    (base / "play.yml").write_text(yaml.safe_dump([play]))
+    plays = []
+    for name, start in MACHINES.items():
+        on_the_role = start.given if start.where == "role" else {}
+        include = {
+            "ansible.builtin.include_role": role,
+            "vars": {**repository, **on_the_role},
+        }
+        same = [play for play in plays if include in play["tasks"]]
+        if same and start.where != "play":
+            same[0]["hosts"].append(name)
+            continue
+        play = {
+            "hosts": [name],
+            "gather_facts": False,
+            "environment": {"MACHINE_ROOT": "{{ machine_root }}"},
+            "vars": start.given if start.where == "play" else {},
+            "tasks": [
+                {"ansible.builtin.set_fact": {**facts, "cacheable": True}},
+                include,
+            ],
+        }
+        plays.append(play)
+    dumper = yaml.SafeDumper
+    dumper.ignore_aliases = lambda *_: True
+    (base / "play.yml").write_text(yaml.dump(plays, Dumper=dumper))
     (base / "inventory.yml").write_text(
         yaml.safe_dump({"all": {"hosts": hosts, "vars": settings}})
     )
@@ -260,6 +285,34 @@ def test_pacman_reads_the_repository_after_the_others(
     assert second.files == first.files
 
 
+@pytest.mark.parametrize(
+    ("name", "level"),
+    [
+        ("nothing-there", "Required"),
+        ("set-in-the-inventory", "Required"),
+        ("set-in-the-play", "Required"),
+        ("no-level", "Required DatabaseOptional"),
+    ],
+)
+def test_the_settings_count_wherever_they_are(
+    runs: list[dict[str, Seen]], name: str, level: str
+) -> None:
+    """And where no level is set, only signed packages are taken."""
+    _, first, second = (state[name] for state in runs)
+    assert not first.failed, first.said
+    assert first.files[OWN] == SECTION.replace("= Required\n", f"= {level}\n")
+    assert (second.failed, second.changed) == (False, 0)
+
+
+def test_without_a_server_the_run_stops_before_the_first_change(
+    runs: list[dict[str, Seen]],
+) -> None:
+    before, *after = (state["no-server"] for state in runs)
+    for run in after:
+        assert run.failed and run.changed == 0 and run.files == before.files
+        assert "repo_add_arch_server is empty, so nothing was changed" in run.said
+
+
 @pytest.mark.parametrize("name", ["installed", "line-in-another-spelling"])
 def test_the_line_is_there_once(runs: list[dict[str, Seen]], name: str) -> None:
     _, first, second = (state[name] for state in runs)
@@ -292,6 +345,7 @@ def test_a_name_that_is_taken_stops_the_run_before_the_first_change(
         ("remove-other-spelling", CORE, ["core"]),
         ("remove-beside-another", f"{CORE}{INCLUDE}", ["core", "other"]),
         ("remove-nothing", CORE, ["core"]),
+        ("remove-without-settings", CORE, ["core"]),
     ],
 )
 def test_removing_leaves_a_configuration_that_pacman_reads(

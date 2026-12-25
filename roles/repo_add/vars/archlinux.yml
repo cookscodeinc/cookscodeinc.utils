@@ -1,9 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-repo_add_arch_server: "https://example.com"
-repo_add_arch_sig_level: "Optional TrustAll"
-
 repo_add_os_pkg_names:
   - ca-certificates
   - curl

@@ -19,8 +19,8 @@
 | **`repo_add_debian_key_format`** | string | Debian APT signing key output format. Choices: `asc` (ASCII-armored), `gpg` (binary keyring). Converts downloaded keys when necessary. | `asc` |
 | **`repo_add_redhat_baseurl`** | string | Upstream mirror URL pointing to the standard RPM package directory tree. | `""` |
 | **`repo_add_redhat_gpgkey`** | string | HTTPS URL or local file path pointing to the repository's cryptographic GPG verification key. | `""` |
-| **`repo_add_arch_sig_level`** | string | Cryptographic signature trust and verification requirements for the Arch Linux pacman repository. | `""` |
-| **`repo_add_arch_server`** | string | Remote server URL hosting package databases for Arch Linux pacman configuration. | `""` |
+| **`repo_add_arch_sig_level`** | string | Cryptographic signature trust and verification requirements for the Arch Linux pacman repository. Empty means `Required DatabaseOptional`: only signed packages. | `""` |
+| **`repo_add_arch_server`** | string | Remote server URL hosting package databases for Arch Linux pacman configuration. Required there for `present`. | `""` |
 
 ## Supported Topologies
 
@@ -89,8 +89,10 @@ the line. It does not look into files that `/etc/pacman.conf` includes from else
   so the distribution's repositories come first. A line that is there already stays where it is.
 - `repo_add_state: absent` takes the line out with the last file of the folder.
 - An entry there has no switch: `repo_add_enabled` changes nothing.
-- Without `repo_add_arch_sig_level` the entry says `Optional TrustAll`, and pacman takes packages that nobody signed. The
-  role brings no key to pacman's keyring; `Required` needs one there.
+- Without `repo_add_arch_sig_level` the entry says `Required DatabaseOptional`: pacman takes signed packages only. The
+  repository's key has to be in pacman's keyring before that (`pacman-key`); the role does not bring it. Packages that
+  nobody signed are taken only where you ask for it, with `Optional TrustAll`.
+- Without `repo_add_arch_server` the run stops before the first change.
 
 ## Example Playbooks
 

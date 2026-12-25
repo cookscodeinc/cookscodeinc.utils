@@ -107,12 +107,12 @@ argument_specs:
         required: false
         description: "Cryptographic signature trust and verification
           requirements for this specific Arch Linux pacman repository block.
-          Without it the block says 'Optional TrustAll', which takes unsigned
-          packages."
+          Empty means 'Required DatabaseOptional', which takes signed
+          packages only; their key has to be in pacman's keyring already."
 
       # Arch Linux Scoped Overrides
       repo_add_arch_server:
         type: str
         required: false
         description: "The remote server path hosting package databases
-          for pacman configuration files."
+          for pacman configuration files. Required on Arch Linux for present."

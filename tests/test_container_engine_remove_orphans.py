@@ -27,8 +27,13 @@ print(json.dumps({"changed": True}))
 """
 
 
-def run(tmp: Path, *, engine: str = "docker", fails: bool = False, **settings: Any) -> tuple[list[dict[str, Any]], str]:
-    """Run the whole role once; returns the calls of the Compose module and Ansible's output."""
+def run(
+    tmp: Path, *arguments: str, engine: str = "docker", fails: bool = False, there: bool = True, **settings: Any
+) -> tuple[list[dict[str, Any]], str]:
+    """Run the whole role once; returns the calls of the Compose module and Ansible's output.
+
+    arguments: more of them for ansible-playbook. there: the project has its folder and its Compose file.
+    """
     modules = tmp / "coll/ansible_collections/community/docker/plugins/modules"
     modules.mkdir(parents=True)
     (modules / "docker_compose_v2.py").write_text(COMPOSE_MODULE)
@@ -38,8 +43,9 @@ def run(tmp: Path, *, engine: str = "docker", fails: bool = False, **settings: A
         (bindir / name).write_text(text)
         (bindir / name).chmod(0o755)
     project = tmp / "example-app"
-    project.mkdir()
-    (project / "compose.yml").write_text("services: {}\n")
+    if there:
+        project.mkdir()
+        (project / "compose.yml").write_text("services: {}\n")
     calls = tmp / "calls"
     calls.write_text("")
     values = {
@@ -64,7 +70,7 @@ def run(tmp: Path, *, engine: str = "docker", fails: bool = False, **settings: A
         "FAKE_RECLAIMED": "0B",
     }
     result = subprocess.run(
-        [str(PLAYBOOK), "-i", "localhost,", "-c", "local", str(tmp / "play.yml")],
+        [str(PLAYBOOK), "-i", "localhost,", "-c", "local", str(tmp / "play.yml"), *arguments],
         cwd=tmp,
         env=env,
         capture_output=True,

@@ -12,13 +12,27 @@
     path: "{{ container_engine_file.compose }}"
   register: container_engine_podman_project
 
+# A dry run writes no file, so before the first installation Compose has nothing to read. Only that is let pass.
+- name: "Say that a real run starts the Podman stack"
+  ansible.builtin.debug:
+    msg: >-
+      {{ container_engine_file.compose }} is not there yet, so this dry run cannot ask Compose. A real run starts the
+      stack here, once the calling role has written the file.
+  changed_when: true
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - ansible_check_mode
+    - not container_engine_podman_project.stat.exists
+
 - name: "Require a regular project file when deploying Podman"
   ansible.builtin.assert:
     that:
       - container_engine_podman_project.stat.exists
       - container_engine_podman_project.stat.isreg
     fail_msg: "The Podman Compose project requires an existing compose.yml file."
-  when: container_engine_desired_state == "present"
+  when:
+    - container_engine_desired_state == "present"
+    - container_engine_podman_project.stat.exists or not ansible_check_mode
 
 - name: "Manage the existing Podman Compose project"
   when:

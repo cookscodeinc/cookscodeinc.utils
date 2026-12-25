@@ -16,14 +16,13 @@
   ansible.builtin.include_tasks: provision.yml
   when:
     - repo_add_state | default('present') == 'present'
-    - ansible_facts['os_family'] != 'Debian' or repo_add_entries.put_aside | length == 0
+    - ansible_facts['os_family'] != 'Debian'
 
-- name: Set up the repository in the place of other entries of it
-  ansible.builtin.include_tasks: platform/debian/take_over.yml
+- name: Set up the repository on a machine with apt
+  ansible.builtin.include_tasks: platform/debian/set_up.yml
   when:
     - repo_add_state | default('present') == 'present'
     - ansible_facts['os_family'] == 'Debian'
-    - repo_add_entries.put_aside | length > 0
 
 - name: Route to Repository Decommissioning Workflow
   ansible.builtin.include_tasks: "{{ repo_add_tasks }}"

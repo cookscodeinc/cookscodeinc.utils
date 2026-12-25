@@ -36,6 +36,9 @@ repo_add_is_legacy_apt: >-
     )
   }}
 
+# For messages: an address can carry a user and a password.
+repo_add_debian_shown: "{{ repo_add_debian_uris | regex_replace('//[^/@ ]*@', '//') }} {{ repo_add_debian_suites }}"
+
 repo_add_directory:
   keyrings: "/etc/apt/keyrings"
   sources: "/etc/apt/sources.list.d"

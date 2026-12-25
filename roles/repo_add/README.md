@@ -36,24 +36,35 @@ The utility interprets the underlying target operating system using Ansible syst
 ("Conflicting values set for option Signed-By", "The list of sources could not be read"). One entry too many, and nothing
 can be installed or updated on that machine any more. So before the role changes anything, it looks for other entries of the
 repository in `/etc/apt/sources.list` and in the `.list` and `.sources` files of `/etc/apt/sources.list.d`. It reads the
-files itself and does not ask apt:
+files itself and does not ask apt. The first row that fits counts:
 
 | The other entry | What the role does |
 | :--- | :--- |
 | Is in a file with nothing but entries of this repository, and gives nothing that the role's own entry does not give | Puts the file aside as `FILE.save`, which apt passes over; the role's own entry takes its place. |
 | Is in a file with entries of other repositories, or in `/etc/apt/sources.list`, and contradicts the role's own | Stops before the first change and names the file and the line. Take that entry out of the file and run the role again. |
-| Gives more, such as another component or architecture, and contradicts the role's own | The same: whatever uses it would lose it. |
-| Does not contradict the role's own | Leaves it alone. apt reads both and says that the repository is "configured multiple times". |
+| Names another component or another architecture, and contradicts the role's own | The same: whatever uses it would lose it. |
+| Stands in one of those places or names more, and does not contradict the role's own | Leaves it alone. apt reads both and says that the repository is "configured multiple times". |
 
 - An entry of the same address with another suite is another repository and stays. Another component is not: apt compares the
   address and the suite. `http` or `https`, a user name in the address and a missing `/` at its end make no difference.
 - An entry without a key contradicts the role's own only when apt reads it later. apt reads `/etc/apt/sources.list` first and
   then the files of the folder by name. An entry with `Enabled: no` contradicts nothing.
-- **Nothing is lost when it does not work.** The role's entry stays only when apt has read the repository through it. When
-  the key, the address or the network fails, the other entry is put back, the role's own files are again what they were,
-  and the run stops with the reason: whatever is updated from this repository on that machine still is.
+- **Putting the file aside is the default and has no switch.** It stops no service and removes no package, the file is kept,
+  and the role undoes it when its own entry does not work. A stop instead would leave a broken machine broken, and would
+  stop on every machine on which a vendor's package has written an entry of its own.
+- **When it does not work, the machine is as it was.** When the key or the address fails, or the server is silent although apt
+  had read the repository before, the other entry, the role's own files and what apt had read are put back, and the run
+  stops with the reason. That holds for a new key or address of the role's own entry too, without any other entry. It does
+  not hold for a run that is cut off in the middle: the other entry is `FILE.save` then, and a later failure names it. Copies
+  of the role's own files can be left by such a run (`<repo_add_id>.sources.NUMBER.DATE~`); apt passes over them. The packages
+  that the role needs and the folder `/etc/apt/keyrings` stay in any case.
+- An entry that names no architecture gives every architecture of the machine; the role's gives one. On a machine with a
+  second one (`dpkg --print-foreign-architectures`) the run says so, and does not stop.
 - A `deb-src` line in a file that is put aside goes with it: the role's entry gives source packages only when
-  `repo_add_debian_types` asks for them. An older `FILE.save` is kept as `FILE.save~`.
+  `repo_add_debian_types` asks for them. An older `FILE.save` is never overwritten: it becomes `FILE.save.~1~`, and so on.
+- `repo_add_state: absent` leaves every `*.save` where it is, neither back in place nor removed: it is the machine's file.
+  To use such an entry again, give the file its old name after the role's own entry is gone.
+- Two calls of the role with two values of `repo_add_id` for one repository take the entry from each other in every run.
 - **A machine on which apt reads nothing any more**, because both entries are there already, is repaired by the next run,
   with `repo_add_state: absent` too. The other entry then stays aside even when the repository cannot be read.
 - The other entry's key file stays where it is. Only a key file that the role writes itself, under the same name, is put

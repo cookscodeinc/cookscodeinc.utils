@@ -22,8 +22,10 @@ bugfixes:
   - >-
     repo_add - a run that stopped after it had written the entry and before apt read it left the package lists as they
     were, and the next run did not notice. A key that does not fit is an error in every run now, also where apt has
-    read the repository before; apt itself only warns then.
+    read the repository before; apt itself only warns then. The role's own files and what apt had read are put back.
   - >-
     repo_add - ``repo_add_state: absent`` removes the one-line file that ``repo_add_debian_legacy_apt`` asked for.
+  - >-
+    repo_add - a password in a repository's address is not part of the role's own messages.
   - >-
     repo_add - the refresh of apt's package lists runs with become, like the role's other steps.

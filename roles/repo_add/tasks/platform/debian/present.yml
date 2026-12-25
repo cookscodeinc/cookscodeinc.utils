@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# set_up.yml includes this: it lets apt read the repository after a change, and puts back what "backup" kept when that
+# does not work.
 - name: Ensure Debian APT keyrings directory exists
   ansible.builtin.file:
     path: "{{ repo_add_directory.keyrings | default('/etc/apt/keyrings') }}"
@@ -56,13 +58,13 @@
   ansible.builtin.copy:
     src: "{{ repo_add_file.tmp_key }}.normalized"
     dest: "{{ repo_add_file.signing_key }}"
+    backup: true
     remote_src: true
     owner: root
     group: root
     mode: "0644"
   become: true
   register: repo_add_key
-  notify: Refresh debian cache
   when: repo_add_debian_signed_by | length > 0
 
 - name: Clean up temporary signing key files
@@ -83,51 +85,22 @@
   ansible.builtin.template:
     src: debian.sources.j2
     dest: "{{ repo_add_file.entry }}"
+    backup: true
     owner: root
     group: root
     mode: "0644"
   become: true
   register: repo_add_line
-  notify: Refresh debian cache
   when: repo_add_is_legacy_apt | bool
 
 - name: Execute modern DEB822 deployment workflow
   ansible.builtin.template:
     src: debian.sources.j2
     dest: "{{ repo_add_file.entry }}"
+    backup: true
     owner: root
     group: root
     mode: "0644"
   become: true
   register: repo_add_deb822
-  notify: Refresh debian cache
   when: not repo_add_is_legacy_apt | bool
-
-# apt read what it has of this repository through another entry or another key. While its Release file is there, apt
-# answers a key that does not fit with a warning and goes on with the old one; without it that is an error. And when
-# this run ends before apt has read the repository, the next one sees that by the missing file.
-- name: Let apt read the repository from the start after a change
-  ansible.builtin.file:
-    path: "{{ repo_add_release }}"
-    state: absent
-  become: true
-  changed_when: false
-  loop: "{{ repo_add_entries.releases }}"
-  loop_control:
-    loop_var: repo_add_release
-    label: "{{ repo_add_release | basename }}"
-  when: >-
-    repo_add_key is changed or repo_add_line is changed or repo_add_deb822 is changed
-    or repo_add_entries.put_aside | length > 0
-
-# The handler of the run that wrote the entry is lost when that run stopped before it.
-- name: Read the package lists where an earlier run did not get that far
-  ansible.builtin.apt:
-    update_cache: true
-  become: true
-  changed_when: false
-  when:
-    - repo_add_entries.written
-    - not repo_add_entries.read
-    - not (repo_add_key is changed or repo_add_line is changed or repo_add_deb822 is changed)
-    - repo_add_entries.put_aside | length == 0

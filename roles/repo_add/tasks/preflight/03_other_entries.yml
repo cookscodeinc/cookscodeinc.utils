@@ -24,7 +24,7 @@
   ansible.builtin.assert:
     that: repo_add_entries.contradicting | length == 0
     fail_msg: >-
-      {{ repo_add_debian_uris }} {{ repo_add_debian_suites }} has an entry already in
+      {{ repo_add_debian_shown }} has an entry already in
       {{ repo_add_entries.contradicting | join(' and in ') }}, with another key or other options than the one this role
       writes, and apt reads no sources at all while both are there, so nothing was changed: take that entry out of its
       file, leave the others there, and run this again.

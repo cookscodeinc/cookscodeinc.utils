@@ -10,7 +10,9 @@ call; guestfs serves a folder as the guest's C: drive. The owner's example-vm
 import socket
 from pathlib import Path
 
-from disk_standins import executable, run
+import pytest
+
+from disk_standins import closed_port, executable, run
 
 VIRSH = """#!/bin/sh
 echo "virsh $*" >> "$FAKE_LOG"
@@ -85,12 +87,6 @@ BROKEN = """<?xml version="1.0" encoding="utf-8"?>
 LOCALE = 'name="Microsoft-Windows-International-Core"'
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 def _run(tmp: Path, *, blkinfo: str = INSTALLED, answer: str | None = BROKEN, port: int | None = None,
          env: dict | None = None, **settings) -> tuple[int, str, list[str], Path]:
     (tmp / "bin").mkdir(exist_ok=True)
@@ -108,21 +104,30 @@ def _run(tmp: Path, *, blkinfo: str = INSTALLED, answer: str | None = BROKEN, po
         "libvirt_guest_disk": "/var/lib/libvirt/images/example-vm/disk.qcow2",
         "libvirt_guest_windows_unstarted_bytes": 268435456,
         "libvirt_guest_windows_ssh_host": "127.0.0.1",
-        "libvirt_guest_windows_ssh_port": port or _free_port(),
         "libvirt_guest_windows_ssh_probe_seconds": 1,
         "libvirt_guest_windows_shutdown_seconds": 5,
         "libvirt_guest_windows_repair_install_tools": False,
         **settings,
     }
-    rc, out, log = run(tmp, "libvirt_guest", "state/windows_oobe_repair.yml", variables,
-                       env_extra={"FAKE_BLKINFO": blkinfo, "FAKE_STATE": str(tmp / "state"),
-                                  "FAKE_GUEST": str(tmp / "guest"), "PYTHONPATH": str(tmp / "py"),
-                                  **(env or {})})
+    with closed_port() as closed:
+        variables = {"libvirt_guest_windows_ssh_port": port or closed, **variables}
+        rc, out, log = run(tmp, "libvirt_guest", "state/windows_oobe_repair.yml", variables,
+                           env_extra={"FAKE_BLKINFO": blkinfo, "FAKE_STATE": str(tmp / "state"),
+                                      "FAKE_GUEST": str(tmp / "guest"), "PYTHONPATH": str(tmp / "py"),
+                                      **(env or {})})
     return rc, out, log, panther / "unattend.xml"
 
 
 def _touched(log: list[str]) -> bool:
     return any(w in line for line in log for w in (" shutdown ", " destroy ", " start ", "readonly=False", " write "))
+
+
+def test_the_port_of_a_guest_that_is_down_refuses_and_nobody_else_can_have_it() -> None:
+    with closed_port() as port:
+        with socket.socket() as probe, pytest.raises(ConnectionRefusedError):
+            probe.connect(("127.0.0.1", port))
+        with socket.socket() as other, pytest.raises(OSError, match="in use"):
+            other.bind(("127.0.0.1", port))
 
 
 def test_a_guest_stuck_in_out_of_box_setup_is_repaired_and_restarted(tmp_path: Path) -> None:

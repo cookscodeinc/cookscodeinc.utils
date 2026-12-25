@@ -66,7 +66,7 @@ def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: 
         "libvirt_guest_windows_openssh_msi_sha256": hashlib.sha256(MSI).hexdigest(),
         "libvirt_guest_ssh_public_key": ROOT_KEY,
         "libvirt_network_verified": {
-            "mac": "52:54:00:00:00:72",
+            "mac": "52:54:00:00:00:ab",
             "addresses": {"host": "192.168.100.113", "guest": "192.168.100.114", "prefix": 28},
         },
         **settings,

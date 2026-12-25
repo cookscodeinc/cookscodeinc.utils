@@ -9,6 +9,7 @@
 - name: Refresh debian cache
   ansible.builtin.apt:
     update_cache: yes
+  become: true
   when: ansible_os_family == "Debian"
 
 - name: Refresh arch cache

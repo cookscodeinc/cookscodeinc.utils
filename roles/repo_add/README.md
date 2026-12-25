@@ -30,6 +30,44 @@ The utility interprets the underlying target operating system using Ansible syst
 * **Red Hat / Enterprise Linux:** Renders standardized `.repo` files compatible with `dnf`/`yum` inside `/etc/yum.repos.d/`.
 * **Arch Linux:** Dynamically appends or removes structural repository server mirrors and signature thresholds within `/etc/pacman.conf`.
 
+## A machine that already has the repository
+
+**Debian / Ubuntu.** apt reads no sources at all while two entries of one repository name different keys or options
+("Conflicting values set for option Signed-By", "The list of sources could not be read"). One entry too many, and nothing
+can be installed or updated on that machine any more. So before the role changes anything, it looks for other entries of the
+repository in `/etc/apt/sources.list` and in the `.list` and `.sources` files of `/etc/apt/sources.list.d`. It reads the
+files itself and does not ask apt:
+
+| The other entry | What the role does |
+| :--- | :--- |
+| Is in a file with nothing but entries of this repository, and gives nothing that the role's own entry does not give | Puts the file aside as `FILE.save`, which apt passes over; the role's own entry takes its place. |
+| Is in a file with entries of other repositories, or in `/etc/apt/sources.list`, and contradicts the role's own | Stops before the first change and names the file and the line. Take that entry out of the file and run the role again. |
+| Gives more, such as another component or architecture, and contradicts the role's own | The same: whatever uses it would lose it. |
+| Does not contradict the role's own | Leaves it alone. apt reads both and says that the repository is "configured multiple times". |
+
+- An entry of the same address with another suite is another repository and stays. Another component is not: apt compares the
+  address and the suite. `http` or `https`, a user name in the address and a missing `/` at its end make no difference.
+- An entry without a key contradicts the role's own only when apt reads it later. apt reads `/etc/apt/sources.list` first and
+  then the files of the folder by name. An entry with `Enabled: no` contradicts nothing.
+- **Nothing is lost when it does not work.** The role's entry stays only when apt has read the repository through it. When
+  the key, the address or the network fails, the other entry is put back, the role's own files are again what they were,
+  and the run stops with the reason: whatever is updated from this repository on that machine still is.
+- A `deb-src` line in a file that is put aside goes with it: the role's entry gives source packages only when
+  `repo_add_debian_types` asks for them. An older `FILE.save` is kept as `FILE.save~`.
+- **A machine on which apt reads nothing any more**, because both entries are there already, is repaired by the next run,
+  with `repo_add_state: absent` too. The other entry then stays aside even when the repository cannot be read.
+- The other entry's key file stays where it is. Only a key file that the role writes itself, under the same name, is put
+  aside with the entry (`FILE.save`).
+- Some packages write an entry of their own when they are installed or upgraded. The role cannot see that before it
+  happens: the next run puts that entry aside, and until then apt may read nothing.
+- The role's own file (`<repo_add_id>.sources`) belongs to the role. Where somebody added another repository to it, the run
+  stops and names the line, because that entry would be lost.
+- The package lists are read when the entry or the key changed, and also when the entry is there and apt has not read the
+  repository yet, for example because the run that wrote it was cut off.
+
+**Red Hat / Enterprise Linux.** The role does not look for other entries: dnf reads each `.repo` file for itself. The same
+address under two names is only read twice. The same name in two files is a warning, and the first one counts.
+
 ## Example Playbooks
 
 ### 1. Adding a Debian/Ubuntu Repository (e.g., Docker CE)

@@ -57,7 +57,7 @@ files itself and does not ask apt. The first row that fits counts:
   stops with the reason. That holds for a new key or address of the role's own entry too, without any other entry. It does
   not hold for a run that is cut off in the middle: the other entry is `FILE.save` then, and a later failure names it. Copies
   of the role's own files can be left by such a run (`<repo_add_id>.sources.NUMBER.DATE~`); apt passes over them. The packages
-  that the role needs and the folder `/etc/apt/keyrings` stay in any case.
+  that the role needs and the folder `/etc/apt/keyrings`, with the mode 0755, stay in any case.
 - Where one of the role's own files is a link, a run that comes through puts a file in its place; a run that fails leaves
   the link, and the file it leads to, as they were.
 - An entry that names no architecture gives every architecture of the machine; the role's gives one. On a machine with a

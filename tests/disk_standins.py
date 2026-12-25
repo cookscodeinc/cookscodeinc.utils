@@ -10,11 +10,13 @@ import pty
 import re
 import select
 import shutil
+import socket
 import stat
 import subprocess
 import sys
 import termios
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
@@ -66,6 +68,15 @@ exec /usr/bin/cmp "$@"
 RECORD = """#!/bin/sh
 echo "$(basename "$0") $*" >> "$FAKE_LOG"
 """
+
+
+@contextlib.contextmanager
+def closed_port() -> Iterator[int]:
+    """A port of this machine where nothing answers while the block runs. It is bound, so that no other program gets it,
+    and nobody listens on it, so that a connection is refused."""
+    with socket.socket() as held:
+        held.bind(("127.0.0.1", 0))
+        yield held.getsockname()[1]
 
 
 def executable(path: Path, text: str) -> None:

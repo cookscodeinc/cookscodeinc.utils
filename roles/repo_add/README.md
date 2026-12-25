@@ -28,7 +28,7 @@ The utility interprets the underlying target operating system using Ansible syst
 
 * **Debian / Ubuntu:** Provisions decoupled, modern DEB822 source sheets under `/etc/apt/sources.list.d/` and dynamically tracks GPG signatures in `/etc/apt/keyrings/`.
 * **Red Hat / Enterprise Linux:** Renders standardized `.repo` files compatible with `dnf`/`yum` inside `/etc/yum.repos.d/`.
-* **Arch Linux:** Dynamically appends or removes structural repository server mirrors and signature thresholds within `/etc/pacman.conf`.
+* **Arch Linux:** Writes the repository to a file of its own, `/etc/pacman.d/custom/<repo_add_id>.conf`, and lets pacman read that folder with one `Include` line at the end of `/etc/pacman.conf`.
 
 ## A machine that already has the repository
 
@@ -81,6 +81,17 @@ files itself and does not ask apt. The first row that fits counts:
 **Red Hat / Enterprise Linux.** The role does not look for other entries: dnf reads each `.repo` file for itself. The same
 address under two names is only read twice. The same name in two files is a warning, and the first one counts.
 
+**Arch Linux.** pacman wants each repository's name once. Where `/etc/pacman.conf` or another file of
+`/etc/pacman.d/custom` has a section `[<repo_add_id>]` already, the run stops before the first change and names the file and
+the line. It does not look into files that `/etc/pacman.conf` includes from elsewhere.
+
+- pacman takes a package from the first repository that has it. The `Include` line stands at the end of `/etc/pacman.conf`,
+  so the distribution's repositories come first. A line that is there already stays where it is.
+- `repo_add_state: absent` takes the line out with the last file of the folder.
+- An entry there has no switch: `repo_add_enabled` changes nothing.
+- Without `repo_add_arch_sig_level` the entry says `Optional TrustAll`, and pacman takes packages that nobody signed. The
+  role brings no key to pacman's keyring; `Required` needs one there.
+
 ## Example Playbooks
 
 ### 1. Adding a Debian/Ubuntu Repository (e.g., Docker CE)
@@ -119,7 +130,24 @@ address under two names is only read twice. The same name in two files is a warn
         repo_add_redhat_gpgkey: "https://rockylinux.org"
 ```
 
-### 3. Decommissioning / Removing a Repository Completely
+### 3. Adding an Arch Linux Repository
+
+```yaml
+- name: Install Remote Package Repositories
+  hosts: arch_nodes
+  become: true
+  tasks:
+    - name: Add the Example Repository
+      ansible.builtin.include_role:
+        name: cookscodeinc.utils.repo_add
+      vars:
+        repo_add_id: "example"
+        repo_add_name: "Example"
+        repo_add_arch_server: "https://packages.example.com/$repo/os/$arch"
+        repo_add_arch_sig_level: "Required DatabaseOptional"
+```
+
+### 4. Decommissioning / Removing a Repository Completely
 
 ```yaml
 - name: Purge Obsolete Infrastructure Repositories

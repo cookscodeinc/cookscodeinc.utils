@@ -1,0 +1,7 @@
+---
+bugfixes:
+  - >-
+    repo_add - on Arch Linux the role failed at a template that does not exist, and wrote into a folder that pacman does
+    not read. It writes ``/etc/pacman.d/custom/<repo_add_id>.conf`` now and lets pacman read the folder with one
+    ``Include`` line at the end of ``/etc/pacman.conf``, which goes with the last file of the folder. Where pacman's
+    files have a repository of that name already, the run stops before the first change and names the file and the line.

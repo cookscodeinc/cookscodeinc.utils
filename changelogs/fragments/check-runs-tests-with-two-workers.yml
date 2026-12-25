@@ -1,0 +1,5 @@
+---
+trivial:
+  - >-
+    The native quality check runs the test suite with two pytest workers and keeps each test file whole on one of them.
+    No test is left out; ``make test`` on a workstation still uses one worker.

@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Compose makes a container new when its settings or its image changed, but it does not look into mounted files: a
+# program that reads its configuration only when it starts would go on with the old one. So the content of those files
+# is compared with what the stack was last started with (container_engine_configuration, written after the start).
+#
+# Every single file that the Compose file mounts read-only counts, and the files a role names. A mounted folder is not
+# taken by itself, not even a read-only one: it can hold data or a socket that changes all the time.
+- name: Read what the stack mounts
+  ansible.builtin.command:
+    argv: ["docker", "compose", "config", "--format", "json"]
+    chdir: "{{ container_engine_directory.src }}"
+  register: container_engine_compose_settings
+  changed_when: false
+  check_mode: false
+  become: true
+  no_log: true
+
+- name: Read the configuration files the containers start with
+  ansible.builtin.stat:
+    path: "{{ container_engine_config_file }}"
+    follow: true
+    get_checksum: true
+    checksum_algorithm: "sha256"
+  loop: "{{ (container_engine_mounted_paths + container_engine_config_paths) | unique | sort }}"
+  loop_control:
+    loop_var: container_engine_config_file
+    label: "{{ container_engine_config_file }}"
+  register: container_engine_config_files
+  become: true
+
+- name: Require files, not folders, in container_engine_config_paths
+  ansible.builtin.assert:
+    that: container_engine_config_folders | length == 0
+    fail_msg: >-
+      container_engine_config_paths takes files. These are folders: {{ container_engine_config_folders | join(', ') }}.
+      Name the files in them that the containers read when they start.
+    quiet: true
+
+- name: Read what the stack was last started with
+  ansible.builtin.slurp:
+    src: "{{ container_engine_file.configuration }}"
+  register: container_engine_configuration_before
+  failed_when: false
+  become: true

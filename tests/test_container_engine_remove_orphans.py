@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """container_engine_remove_orphans: what the role asks Docker for with the option off and on. Real Ansible on the role's
-real task files; the Compose module and the docker program are stand-ins that record what they are asked. Never skips."""
+real task files; the Compose module and the docker program are stand-ins that record what they are asked. Never skips.
+"""
 
 import json
 import os
@@ -27,7 +28,9 @@ print(json.dumps({"changed": True}))
 """
 
 
-def run(tmp: Path, *, engine: str = "docker", fails: bool = False, **settings: Any) -> tuple[list[dict[str, Any]], str]:
+def run(
+    tmp: Path, *, engine: str = "docker", fails: bool = False, **settings: Any
+) -> tuple[list[dict[str, Any]], str]:
     """Run the whole role once; returns the calls of the Compose module and Ansible's output."""
     modules = tmp / "coll/ansible_collections/community/docker/plugins/modules"
     modules.mkdir(parents=True)
@@ -48,7 +51,14 @@ def run(tmp: Path, *, engine: str = "docker", fails: bool = False, **settings: A
         "container_engine_platform_type": engine,
         **settings,
     }
-    play = [{"hosts": "localhost", "gather_facts": False, "vars": values, "roles": ["container_engine"]}]
+    play = [
+        {
+            "hosts": "localhost",
+            "gather_facts": False,
+            "vars": values,
+            "roles": ["container_engine"],
+        }
+    ]
     (tmp / "play.yml").write_text(yaml.safe_dump(play))
     env = {
         **os.environ,
@@ -72,30 +82,49 @@ def run(tmp: Path, *, engine: str = "docker", fails: bool = False, **settings: A
         check=False,
     )
     assert (result.returncode != 0) is fails, result.stdout + result.stderr
-    return [json.loads(line.replace(str(project), "/app")) for line in calls.read_text().splitlines()], result.stdout
+    return [
+        json.loads(line.replace(str(project), "/app"))
+        for line in calls.read_text().splitlines()
+    ], result.stdout
 
 
 TODAY = {
-    "present": {"project_src": "/app", "state": "present", "pull": "always", "recreate": "always", "timeout": 300},
+    "present": {
+        "project_src": "/app",
+        "state": "present",
+        "pull": "always",
+        "recreate": "auto",
+        "timeout": 300,
+    },
     "absent": {"project_src": "/app", "state": "absent"},
     "teardown": {"project_src": "/app", "state": "absent", "remove_images": "all"},
 }
 
 
 @pytest.mark.parametrize("state", TODAY)
-def test_a_role_that_does_not_set_the_option_makes_the_same_call_as_before(tmp_path: Path, state: str) -> None:
+def test_a_role_that_does_not_set_the_option_makes_the_same_call_as_before(
+    tmp_path: Path, state: str
+) -> None:
     calls, _ = run(tmp_path, container_engine_desired_state=state)
     assert calls == [TODAY[state]]
 
 
 @pytest.mark.parametrize("state", TODAY)
-def test_the_option_removes_containers_of_services_no_longer_in_the_file(tmp_path: Path, state: str) -> None:
-    calls, _ = run(tmp_path, container_engine_desired_state=state, container_engine_remove_orphans=True)
+def test_the_option_removes_containers_of_services_no_longer_in_the_file(
+    tmp_path: Path, state: str
+) -> None:
+    calls, _ = run(
+        tmp_path,
+        container_engine_desired_state=state,
+        container_engine_remove_orphans=True,
+    )
     assert calls == [{**TODAY[state], "remove_orphans": True}]
 
 
 @pytest.mark.parametrize("state", TODAY)
-def test_podman_refuses_the_option_and_does_not_ignore_it(tmp_path: Path, state: str) -> None:
+def test_podman_refuses_the_option_and_does_not_ignore_it(
+    tmp_path: Path, state: str
+) -> None:
     provider = tmp_path / "podman-compose"
     provider.write_text("#!/bin/sh\ntouch " + str(tmp_path / "provider-ran") + "\n")
     provider.chmod(0o755)

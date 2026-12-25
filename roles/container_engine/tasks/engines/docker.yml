@@ -16,15 +16,42 @@
     - container_engine_desired_state | default('present') in ['absent', 'teardown']
     - container_engine_compose_file_status.stat.exists
 
+- name: Forget what the removed containers were started with
+  ansible.builtin.file:
+    path: "{{ container_engine_file.configuration }}"
+    state: "absent"
+  become: true
+  when: container_engine_desired_state | default('present') in ['absent', 'teardown']
+
+- name: Compare the configuration files with what the running containers read
+  ansible.builtin.include_tasks: "docker_configuration.yml"
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - container_engine_compose_file_status.stat.exists
+
 - name: Initialize service execution stack (Install)
   community.docker.docker_compose_v2:
     project_src: "{{ container_engine_directory.src }}"
     state: "present"
     pull: "{{ 'always' if container_engine_pull_images | bool else omit }}"
     remove_orphans: "{{ true if container_engine_remove_orphans | bool else omit }}"
-    recreate: "always"
+    # "auto" is Compose's own rule: a changed setting or image makes a container new, nothing else does.
+    recreate: "{{ 'always' if container_engine_configuration_changed else 'auto' }}"
     timeout: 300
   when: container_engine_desired_state | default('present') == 'present'
+
+# Only now: when the start fails, the next run sees the change again.
+- name: Remember what the containers were started with
+  ansible.builtin.copy:
+    content: "{{ container_engine_configuration }}\n"
+    dest: "{{ container_engine_file.configuration }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - container_engine_configuration | length > 0
 
 - name: Remove the builds this deployment replaced
   ansible.builtin.include_tasks: "docker_superseded.yml"

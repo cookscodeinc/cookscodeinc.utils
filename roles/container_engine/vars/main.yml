@@ -7,3 +7,29 @@ container_engine_directory:
 container_engine_file:
   compose: "{{ container_engine_directory.src ~ '/compose.yml'
     | default('/opt/container-stack/docker-compose.yml') }}"
+  # A checksum over the configuration files the containers were last started with (Docker)
+  configuration: "{{ container_engine_directory.src }}/.container-engine-configuration"
+
+# The single files that the Compose file mounts read-only, or gives as a config or a secret
+# (tasks/engines/docker_configuration.yml reads the Compose file).
+container_engine_mounted_paths: >-
+  {{ (container_engine_compose_settings.stdout | from_json).services | default({}, true) | dict2items
+     | map(attribute='value') | selectattr('volumes', 'defined') | map(attribute='volumes') | flatten
+     | selectattr('type', 'equalto', 'bind') | selectattr('read_only', 'defined') | selectattr('read_only')
+     | map(attribute='source') | list
+     + ((container_engine_compose_settings.stdout | from_json).configs | default({}, true)).values()
+       | selectattr('file', 'defined') | map(attribute='file') | list
+     + ((container_engine_compose_settings.stdout | from_json).secrets | default({}, true)).values()
+       | selectattr('file', 'defined') | map(attribute='file') | list }}
+container_engine_config_folders: >-
+  {{ container_engine_config_files.results | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir')
+     | map(attribute='container_engine_config_file') | select('in', container_engine_config_paths) | list }}
+# Empty when the stack has no such file.
+container_engine_configuration: >-
+  {%- set files = (container_engine_config_files | default({})).results | default([])
+                  | selectattr('stat.checksum', 'defined') | list -%}
+  {{ files | map(attribute='container_engine_config_file') | zip(files | map(attribute='stat.checksum'))
+     | map('join', ' ') | join('\n') | hash('sha256') if files | length > 0 else '' }}
+container_engine_configuration_changed: >-
+  {{ (container_engine_configuration_before | default({})).content | default('') | b64decode | trim
+     != container_engine_configuration }}

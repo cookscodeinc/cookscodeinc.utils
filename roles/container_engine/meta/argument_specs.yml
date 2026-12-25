@@ -42,6 +42,13 @@ argument_specs:
         description: "Docker only. Also remove the project's containers whose service is no longer in the
           Compose file, when the stack is started and when it is removed. Leave it off when two stacks
           share a Compose project name."
+      container_engine_config_paths:
+        type: list
+        elements: path
+        default: []
+        description: "Docker only. Files inside a mounted folder that the containers read when they start. When the
+          content of one changes, the containers are made new. Single files that are mounted read-only are found by
+          the role itself. Leave out what the application writes itself."
       container_engine_podman_compose_executable:
         type: "path"
         default: "/usr/bin/podman-compose"

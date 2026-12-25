@@ -17,6 +17,7 @@ This role abstracts container composition mechanics away from application roles.
 | `container_engine_podman_compose_executable` | path | Absolute path to the installed Podman Compose provider. | `/usr/bin/podman-compose` |
 | **container_engine_pull_images** | bool | Control tracking boolean flag forcing layer registry synchronization lookup sweeps to pull images down to local nodes during initialization cycles. | `true` |
 | `container_engine_remove_orphans` | bool | Docker only: also remove the project's containers whose service is no longer in the Compose file (below). | `false` |
+| `container_engine_config_paths` | list | Docker only: files inside a mounted folder that the containers read when they start (below). | `[]` |
 
 ## Requirements
 
@@ -64,6 +65,35 @@ when executed; Podman runtime idempotence is not inferred from text output.
 ## Author Information
 
 Maintained by **Jared W. Cook** as part of the core infrastructure and container management ecosystem.
+
+## A second run leaves the containers alone (Docker)
+
+A run that changes nothing keeps the running containers. They are made new, all of the stack's together, when:
+
+- the Compose file, an `env_file` or an image changed: Docker Compose finds that itself (it then makes only the containers
+  new that need it);
+- a configuration file changed that they read only when they start. Compose does not look into mounted files, so the role
+  does. It finds every single file that is mounted read-only (`./app.conf:/etc/app.conf:ro`), and every file of a Compose
+  `configs:` or `secrets:` entry. A file inside a mounted folder has to be named:
+
+```yaml
+- name: Bring up a proxy whose certificate lies in a mounted folder
+  ansible.builtin.import_role:
+    name: cookscodeinc.utils.container_engine
+  vars:
+    container_engine_project_src: "/opt/my-proxy"
+    container_engine_desired_state: "present"
+    container_engine_config_paths:
+      - "/opt/my-proxy/tls/server.crt"
+      - "/opt/my-proxy/tls/server.key"
+```
+
+Name only files that your role writes: one that the application changes itself would make the containers new at the next
+run. The role compares the content, not times or owners. It keeps a checksum in `.container-engine-configuration` beside
+the Compose file (root only), written after the start, so a run that stopped halfway is made good by the next one. The
+first run that finds no such checksum makes the stack new once.
+
+A container that runs but hangs is not restarted by a run that changes nothing.
 
 ## Services that can be switched off (Docker)
 

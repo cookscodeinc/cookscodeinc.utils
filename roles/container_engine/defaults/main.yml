@@ -23,5 +23,10 @@ container_engine_pull_images: true
 # stacks share a project name.
 container_engine_remove_orphans: false
 
+# Docker only: files inside a mounted folder that the containers read when they start (a configuration, a certificate).
+# When the content of one changes, the containers are made new. Single files that are mounted read-only are found by the
+# role itself and need no entry. Leave out what the application writes itself.
+container_engine_config_paths: []
+
 # Absolute path to the installed Podman Compose provider on the target.
 container_engine_podman_compose_executable: "/usr/bin/podman-compose"

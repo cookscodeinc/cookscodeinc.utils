@@ -1,0 +1,11 @@
+---
+bugfixes:
+  - >-
+    container_engine - a run that changes nothing leaves the containers alone. The Docker stack was made new at every run,
+    which stopped every application for a moment. Now the containers are made new when the Compose file, the image or a
+    configuration file they read at the start changed. The first run with this version makes a stack with such files new
+    once more.
+minor_changes:
+  - >-
+    container_engine - new option ``container_engine_config_paths`` for configuration files inside a mounted folder; single
+    files that are mounted read-only are found by the role itself.

@@ -23,7 +23,7 @@ VARS = {
     "libvirt_guest_windows_product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T",
     "libvirt_guest_windows_prevent_device_encryption": False,
     "libvirt_network_verified": {
-        "mac": "52:54:00:00:00:72",
+        "mac": "52:54:00:00:00:ab",
         "addresses": {
             "host": "192.168.100.113",
             "guest": "192.168.100.114",
@@ -147,7 +147,7 @@ def test_virt_install_boundary() -> None:
 def test_answer_file_is_valid_and_static() -> None:
     root = ET.fromstring(render("autounattend.xml.j2"))
     interface = root.find(".//u:Interface", NS)
-    assert interface.find("u:Identifier", NS).text == "52-54-00-AC-00-72"
+    assert interface.find("u:Identifier", NS).text == "52-54-00-00-00-AB"
     assert interface.find(".//u:IpAddress", NS).text == "192.168.100.114/28"
     assert (
         root.find(".//u:Routes", NS) is None

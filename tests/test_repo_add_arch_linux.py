@@ -182,15 +182,20 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Seen]]:
             "ansible.builtin.include_role": role,
             "vars": {**repository, **on_the_role},
         }
-        same = [play for play in plays if include in play["tasks"]]
-        if same and start.where != "play":
+        play_vars = start.given if start.where == "play" else {}
+        same = [
+            play
+            for play in plays
+            if include in play["tasks"] and play["vars"] == play_vars
+        ]
+        if same:
             same[0]["hosts"].append(name)
             continue
         play = {
             "hosts": [name],
             "gather_facts": False,
             "environment": {"MACHINE_ROOT": "{{ machine_root }}"},
-            "vars": start.given if start.where == "play" else {},
+            "vars": play_vars,
             "tasks": [
                 {"ansible.builtin.set_fact": {**facts, "cacheable": True}},
                 include,

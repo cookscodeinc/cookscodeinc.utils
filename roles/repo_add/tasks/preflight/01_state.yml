@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require a known lifecycle state
+  ansible.builtin.assert:
+    that:
+      - repo_add_state in ['present', 'absent']
+    fail_msg: "repo_add_state must be one of: present, absent."
+    quiet: true

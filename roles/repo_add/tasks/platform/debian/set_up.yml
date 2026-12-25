@@ -23,6 +23,18 @@
     loop_var: repo_add_own
     label: "{{ repo_add_own }}"
 
+# The mode of a link itself is always 0777 and says nothing; what counts is the file it leads to.
+- name: Look which mode and owner these files have, behind a link too
+  ansible.builtin.stat:
+    path: "{{ repo_add_own }}"
+    follow: true
+  become: true
+  register: repo_add_before_behind_links
+  loop: ["{{ repo_add_file.entry }}", "{{ repo_add_file.signing_key }}"]
+  loop_control:
+    loop_var: repo_add_own
+    label: "{{ repo_add_own }}"
+
 - name: Ask which other architectures the machine has
   ansible.builtin.command:
     argv: ["dpkg", "--print-foreign-architectures"]
@@ -165,15 +177,30 @@
         label: "{{ repo_add_aside }}"
       when: repo_add_entries.readable or repo_add_aside == repo_add_file.signing_key
 
+    # The modules that write turn a link into a file of its own.
+    - name: Make the role's files links again where they were links
+      ansible.builtin.file:
+        path: "{{ repo_add_own.repo_add_own }}"
+        src: "{{ repo_add_own.stat.lnk_target }}"
+        state: link
+        force: true
+        follow: false
+      become: true
+      loop: "{{ repo_add_before.results | selectattr('stat.islnk', 'defined') | selectattr('stat.islnk') | list }}"
+      loop_control:
+        loop_var: repo_add_own
+        label: "{{ repo_add_own.repo_add_own }}"
+
     - name: Give the role's own files the mode and the owner they had
       ansible.builtin.file:
         path: "{{ repo_add_own.repo_add_own }}"
         state: file
+        follow: true
         mode: "{{ repo_add_own.stat.mode }}"
         owner: "{{ repo_add_own.stat.uid }}"
         group: "{{ repo_add_own.stat.gid }}"
       become: true
-      loop: "{{ repo_add_before.results | selectattr('stat.exists') | list }}"
+      loop: "{{ repo_add_before_behind_links.results | selectattr('stat.exists') | list }}"
       loop_control:
         loop_var: repo_add_own
         label: "{{ repo_add_own.repo_add_own }}"

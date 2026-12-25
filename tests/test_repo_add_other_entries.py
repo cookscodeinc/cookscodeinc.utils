@@ -382,6 +382,7 @@ class Start(NamedTuple):
     settings: dict[str, Any] = {}  # noqa: RUF012
     network: bool = True
     modes: dict[str, int] = {}  # noqa: RUF012
+    links: tuple[str, ...] = ()  # these files are links to files elsewhere
 
 
 SAVED = "sources.list.d/other.list.save"
@@ -463,6 +464,24 @@ MACHINES = {
         network=False,
         modes={"keyrings/example.asc": 0o600},
     ),
+    "key-is-a-link-new-key": Start(
+        {**WRITTEN, **READ}, WRONG_KEY, links=("keyrings/example.asc",)
+    ),
+    "entry-is-a-link-no-network": Start(
+        {**WRITTEN, OWN: OWN_ENTRY.replace(SUITE, "oldstable")},
+        network=False,
+        modes={OWN: 0o640},
+        links=(OWN,),
+    ),
+    "both-are-links-another-mode": Start(
+        {**WRITTEN, **READ},
+        WRONG_KEY,
+        modes={OWN: 0o600},
+        links=(OWN, "keyrings/example.asc"),
+    ),
+    "own-entry-new-suite": Start(
+        {**WRITTEN, OWN: OWN_ENTRY.replace(SUITE, "oldstable")}
+    ),
     "another-mode": Start({**WRITTEN, **READ}, modes={OWN: 0o600}),
     "broken-one-key-file": Start(
         {
@@ -504,6 +523,13 @@ class Seen(NamedTuple):
     reads: bool
     told: str
     modes: dict[str, int]
+    links: dict[str, str]
+
+
+def links(root: Path) -> dict[str, str]:
+    etc = root / "etc/apt"
+    found = [path for path in etc.rglob("*") if path.is_symlink()]
+    return {str(path.relative_to(etc)): os.readlink(path) for path in found}
 
 
 def modes(root: Path) -> dict[str, int]:
@@ -522,6 +548,34 @@ def tree(root: Path) -> dict[str, str]:
                     f"{root}/etc/apt/keyrings/", "/keys/"
                 )
     return found
+
+
+def machine(root: Path, start: Start) -> dict[str, Any]:
+    """Make a machine; what Ansible has to know about it."""
+    make(root, start.files)
+    for file in start.links:
+        path = root / "etc/apt" / file
+        path.rename(root / path.name)
+        path.symlink_to(f"../../../{path.name}")
+    for file, mode in start.modes.items():
+        (root / "etc/apt" / file).chmod(mode)
+    (root / "right.asc").write_text(KEY)
+    (root / "wrong.asc").write_text("a key of somebody else\n")
+    if not start.network:
+        (root / "no-network").touch()
+    if root.name == "two-architectures":
+        (root / "foreign").write_text("i386\n")
+    values = {
+        "id": "example",
+        "state": "present",
+        "enabled": True,
+        "legacy": None,
+        "signed_by": "right.asc",
+    }
+    values |= {"release": "12", "family": "Debian"} | start.settings
+    return {f"its_{key}": value for key, value in values.items()} | {
+        "machine_root": str(root)
+    }
 
 
 def stand_ins(base: Path) -> None:
@@ -569,28 +623,10 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Seen]]:
         )  # Arch Linux; not needed here
         path.write_text(text, encoding="utf-8")
     stand_ins(base)
-    hosts = {}
-    for name, start in MACHINES.items():
-        root = base / "machines" / name
-        make(root, start.files)
-        for file, mode in start.modes.items():
-            (root / "etc/apt" / file).chmod(mode)
-        (root / "right.asc").write_text(KEY)
-        (root / "wrong.asc").write_text("a key of somebody else\n")
-        if not start.network:
-            (root / "no-network").touch()
-        if name == "two-architectures":
-            (root / "foreign").write_text("i386\n")
-        values = {
-            "id": "example",
-            "state": "present",
-            "enabled": True,
-            "legacy": None,
-            "signed_by": "right.asc",
-        }
-        values |= {"release": "12", "family": "Debian"} | start.settings
-        hosts[name] = {f"its_{key}": value for key, value in values.items()}
-        hosts[name]["machine_root"] = str(root)
+    hosts = {
+        name: machine(base / "machines" / name, start)
+        for name, start in MACHINES.items()
+    }
     facts = {"os_family": "{{ its_family }}", "distribution": "{{ its_family }}"}
     facts["distribution_major_version"] = "{{ its_release }}"
     repository = {
@@ -676,6 +712,7 @@ def runs(tmp_path_factory: pytest.TempPathFactory) -> list[dict[str, Seen]]:
             apt_says(root)[0],
             told,
             modes(root),
+            links(root),
         )
 
     states = [{name: seen(name, "") for name in MACHINES}]
@@ -867,6 +904,14 @@ def test_no_file_of_the_machine_is_lost(runs: list[dict[str, Seen]], name: str) 
     assert second.files == first.files
 
 
+def test_the_roles_own_entry_moves_on(runs: list[dict[str, Seen]]) -> None:
+    """And leaves nothing behind: no copy of the entry before."""
+    before, first, second = history(runs, "own-entry-new-suite")
+    assert not first.failed and second.changed == 0, first.said
+    now = {OWN: OWN_ENTRY, f"lists/{RELEASE}": "read\n"}
+    assert first.files == before.files | now | lists(first)
+
+
 def test_a_mode_that_is_not_the_roles_is_put_right(runs: list[dict[str, Seen]]) -> None:
     before, first, second = history(runs, "another-mode")
     assert not first.failed and first.files == before.files | lists(first), first.said
@@ -927,6 +972,9 @@ def test_nothing_is_put_back_where_apt_could_read_nothing_before(
         "new-key-no-network",
         "another-mode-new-key",
         "key-with-another-mode-new-suite-no-network",
+        "key-is-a-link-new-key",
+        "entry-is-a-link-no-network",
+        "both-are-links-another-mode",
     ],
 )
 def test_a_repository_that_does_not_work_is_an_error_and_the_machine_stays_as_it_was(
@@ -944,7 +992,7 @@ def test_a_repository_that_does_not_work_is_an_error_and_the_machine_stays_as_it
             run.failed and why in run.said and "are what they were before" in run.said
         ), run.said
         assert run.reads and run.files == before.files | lists(run)
-        assert run.modes == before.modes
+        assert run.modes == before.modes and run.links == before.links
 
 
 def test_a_refresh_that_was_lost_is_made_up_for(runs: list[dict[str, Seen]]) -> None:

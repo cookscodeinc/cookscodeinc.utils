@@ -74,4 +74,7 @@ jobs:
               PIP_DISABLE_PIP_VERSION_CHECK=1 "$@"
           }
           as_ci make CI=1 python-install
-          as_ci make CI=1 test
+          # Two workers (pytest-xdist), one for each processor a job is planned with. "--dist loadfile" has to stay:
+          # it keeps each test file whole on one worker. The tests of many files share one run of a role, which each
+          # worker makes again when the file is split up.
+          as_ci PYTEST_ADDOPTS="-n 2 --dist loadfile" make CI=1 test

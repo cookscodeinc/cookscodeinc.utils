@@ -1,0 +1,5 @@
+---
+trivial:
+  - >-
+    tests - the port on which a Windows guest must not answer stays taken while a test runs, so that no other program
+    can answer there.

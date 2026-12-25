@@ -6,8 +6,9 @@ What apt says about the files comes from the real apt-get: it reads the sources 
 The first half gives it the entries of a table and compares its answer with the module's. In the second half the whole
 role runs with real Ansible on made-up machines, all of them in one run, and then once more. Stand-ins there: gpg (the
 key is a text file) and the modules apt and package, which ask the real apt-get whether it can read the sources and then
-do what apt did when this was tried with a real repository: a server that does not answer is only a warning, and a key
-that does not fit is an error only while apt has no older Release file of the repository.
+do what was seen with a real repository: a key that does not fit is an error only while apt has no older Release file of
+the repository, and a server that does not answer is a warning of apt-get, but Ansible's module stops there. The role
+must not depend on that, so some of the machines have a module that goes on.
 """
 
 import os
@@ -341,6 +342,8 @@ with open(root / "calls", "a") as calls:
     calls.write("update\n" if args.get("update_cache") else "package\n")
 if done.returncode:
     end(failed=True, msg=", ".join(line.replace("E: ", "E:") for line in done.stderr.splitlines() if line[:2] == "E:"))
+if args.get("update_cache") and (root / "module-stops").exists():
+    end(failed=True, msg="Failed to update apt cache after 5 retries: ")
 if args.get("update_cache") and not (root / "no-network").exists():
     keys, etc = [], root / "etc/apt"
     for path in [etc / "sources.list", *sorted((etc / "sources.list.d").iterdir())]:
@@ -492,6 +495,7 @@ MACHINES = {
         },
         WRONG_KEY,
     ),
+    "first-time-no-network": Start({}, network=False),
     "new-key-no-network": Start(
         {**WRITTEN, **READ}, {"signed_by": "wrong.asc"}, network=False
     ),
@@ -563,6 +567,8 @@ def machine(root: Path, start: Start) -> dict[str, Any]:
     (root / "wrong.asc").write_text("a key of somebody else\n")
     if not start.network:
         (root / "no-network").touch()
+    if root.name in ("no-network", "first-time-no-network"):
+        (root / "module-stops").touch()
     if root.name == "two-architectures":
         (root / "foreign").write_text("i386\n")
     values = {
@@ -845,7 +851,7 @@ def test_entries_that_do_not_contradict_stay(runs: list[dict[str, Seen]]) -> Non
     [
         ("wrong-key", "is not signed"),
         ("wrong-key-one-file", "is not signed"),
-        ("no-network", "apt got no answer from its server"),
+        ("no-network", "Failed to update apt cache after 5 retries"),
     ],
 )
 def test_the_other_entry_is_back_when_the_roles_does_not_work(
@@ -968,6 +974,7 @@ def test_nothing_is_put_back_where_apt_could_read_nothing_before(
     "name",
     [
         "alone-wrong-key",
+        "first-time-no-network",
         "new-key-does-not-fit",
         "new-key-no-network",
         "another-mode-new-key",
@@ -982,11 +989,11 @@ def test_a_repository_that_does_not_work_is_an_error_and_the_machine_stays_as_it
 ) -> None:
     """Its files, what apt has read, and so what every later role can do with apt."""
     before, first, second = history(runs, name)
-    why = (
-        "apt got no answer from its server"
-        if name.endswith("no-network")
-        else "is not signed"
-    )
+    why = "is not signed"
+    if name == "first-time-no-network":
+        why = "Failed to update apt cache after 5 retries"
+    elif name.endswith("no-network"):
+        why = "apt got no answer from its server"
     for run in (first, second):
         assert (
             run.failed and why in run.said and "are what they were before" in run.said

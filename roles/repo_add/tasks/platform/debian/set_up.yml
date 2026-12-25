@@ -94,8 +94,9 @@
       changed_when: false
       when: repo_add_is_new or not repo_add_entries.read
 
-    # A server that does not answer is only a warning to apt. It is an error here where the machine had the repository
-    # before this run and would lose it.
+    # A server that does not answer is only a warning to apt-get. Ansible's apt module stops there (seen with
+    # ansible-core 2.19); this look does not depend on that where the machine had the repository before this run and
+    # would lose it.
     - name: Look whether apt has read the repository
       ansible.builtin.stat:
         path: "{{ repo_add_release }}"

@@ -7,6 +7,9 @@ argument_specs:
     description: >-
       This role dynamically configures native repository definitions across Debian,
       Red Hat, and Arch Linux systems using modern package management standards.
+      On Debian and Ubuntu a file with nothing but other entries of the same repository
+      is put aside as FILE.save, because apt reads no sources while two entries
+      contradict each other; the README says when, and why there is no switch.
     options:
       repo_add_id:
         type: str

@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Debian and Ubuntu. apt reads no sources at all while two entries of one repository contradict each other, for example
+# with two key files. So the files are read here before anything is changed, and apt itself is not asked: on a machine
+# in that state it answers nothing.
+- name: Look for other entries of the repository in apt's files
+  cookscodeinc.utils.find_apt_entries_module:
+    path: "{{ repo_add_file.entry }}"
+    uris: "{{ repo_add_debian_uris }}"
+    suites: "{{ repo_add_debian_suites }}"
+    components: "{{ repo_add_debian_components }}"
+    architecture: "{{ repo_add_debian_arch }}"
+    key: "{{ repo_add_file.signing_key }}"
+    # The one-line form has no switch: an entry in it is always read.
+    enabled: "{{ repo_add_enabled | bool or repo_add_is_legacy_apt | bool }}"
+    main: "{{ repo_add_file.main }}"
+    directory: "{{ repo_add_directory.sources }}"
+    lists: "{{ repo_add_directory.lists }}"
+  register: repo_add_entries
+  become: true
+
+- name: Stop where apt could not read the role's entry beside one that is there
+  ansible.builtin.assert:
+    that: repo_add_entries.contradicting | length == 0
+    fail_msg: >-
+      {{ repo_add_debian_shown }} has an entry already in
+      {{ repo_add_entries.contradicting | join(' and in ') }}, with another key or other options than the one this role
+      writes, and apt reads no sources at all while both are there, so nothing was changed: take that entry out of its
+      file, leave the others there, and run this again.
+    quiet: true
+
+- name: Stop where the role's own file has entries of others
+  ansible.builtin.assert:
+    that: repo_add_entries.foreign | length == 0
+    fail_msg: >-
+      {{ repo_add_entries.foreign | join(' and ') }}, is an entry of another repository in the file that this role
+      writes itself, and it would be lost, so nothing was changed: move it to a file of its own and run this again.
+    quiet: true

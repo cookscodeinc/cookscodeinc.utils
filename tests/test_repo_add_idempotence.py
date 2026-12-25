@@ -16,7 +16,7 @@ SCRATCH_TASKS = (
     "Normalize repository signing key to requested format",
     "Clean up temporary signing key files",
 )
-# Tasks that change apt configuration report their real result and refresh the cache.
+# Tasks that change apt configuration report their real result, and keep what was there; set_up.yml lets apt read it.
 MANAGED_TASKS = (
     "Install repository signing key",
     "Configure Debian Legacy One-Line Repository",
@@ -38,4 +38,5 @@ def test_apt_configuration_tasks_still_report_changes() -> None:
     by_name = tasks()
     for name in MANAGED_TASKS:
         assert "changed_when" not in by_name[name], name
-        assert by_name[name].get("notify") == "Refresh debian cache", name
+        module = by_name[name].get("ansible.builtin.copy") or by_name[name]["ansible.builtin.template"]
+        assert module["backup"] is True and by_name[name]["register"], name

@@ -10,7 +10,7 @@ import hashlib
 import socket
 from pathlib import Path
 
-from disk_standins import executable, run
+from disk_standins import closed_port, executable, run
 
 UUID = "0b5e8c1a-7d2f-4c3e-9a6b-1f2e3d4c5b6a"
 VIRSH = f"""#!/bin/sh
@@ -35,12 +35,6 @@ ROOT_KEY = "ssh-ed25519 " + "A" * 68
 AGENT_KEY = "ssh-ed25519 " + "B" * 68 + " agent@example-vm"
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: str = "running",
          **settings) -> tuple[int, str, list[str]]:
     (tmp / "bin").mkdir(exist_ok=True)
@@ -63,7 +57,6 @@ def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: 
         "libvirt_guest_windows_reinstall_approved": True,
         "libvirt_guest_windows_prevent_device_encryption": True,
         "libvirt_guest_windows_ssh_host": "127.0.0.1",
-        "libvirt_guest_windows_ssh_port": port or _free_port(),
         "libvirt_guest_windows_ssh_probe_seconds": 1,
         "libvirt_guest_windows_admin_password": "S3cret<&>pass!",
         "libvirt_guest_windows_proxy": "http://192.168.100.113:3128",
@@ -73,13 +66,15 @@ def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: 
         "libvirt_guest_windows_openssh_msi_sha256": hashlib.sha256(MSI).hexdigest(),
         "libvirt_guest_ssh_public_key": ROOT_KEY,
         "libvirt_network_verified": {
-            "mac": "52:54:00:00:00:72",
+            "mac": "52:54:00:00:00:ab",
             "addresses": {"host": "192.168.100.113", "guest": "192.168.100.114", "prefix": 28},
         },
         **settings,
     }
-    return run(tmp, "libvirt_guest", "state/windows_reinstall.yml", variables,
-               env_extra={"FAKE_STATE": str(tmp / "state"), **(env or {})})
+    with closed_port() as closed:
+        variables = {"libvirt_guest_windows_ssh_port": port or closed, **variables}
+        return run(tmp, "libvirt_guest", "state/windows_reinstall.yml", variables,
+                   env_extra={"FAKE_STATE": str(tmp / "state"), **(env or {})})
 
 
 def _untouched(tmp: Path, log: list[str]) -> bool:

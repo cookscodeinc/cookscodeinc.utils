@@ -82,7 +82,7 @@ def run(
 
 
 TODAY = {
-    "present": {"project_src": "/app", "state": "present", "pull": "always", "recreate": "always", "timeout": 300},
+    "present": {"project_src": "/app", "state": "present", "pull": "always", "recreate": "auto", "timeout": 300},
     "absent": {"project_src": "/app", "state": "absent"},
     "teardown": {"project_src": "/app", "state": "absent", "remove_images": "all"},
 }

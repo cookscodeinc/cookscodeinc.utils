@@ -21,7 +21,7 @@ exec "$@"
 DOCKER = """#!/bin/sh
 echo "docker $*" >> "$FAKE_LOG"
 case "$1 $2" in
-  "compose --project-directory") echo '{"name": "desktop_commander", "services": {}}';;
+  "compose --project-directory"|"compose config") echo '{"name": "desktop_commander", "services": {}}';;
   "image prune") echo "Total reclaimed space: $FAKE_RECLAIMED";;
 esac
 """

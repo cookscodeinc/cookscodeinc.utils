@@ -16,6 +16,18 @@
     - container_engine_desired_state | default('present') in ['absent', 'teardown']
     - container_engine_compose_file_status.stat.exists
 
+# A dry run writes no file, so before the first installation Compose has nothing to read. Only that is let pass.
+- name: Say that a real run starts the stack
+  ansible.builtin.debug:
+    msg: >-
+      {{ container_engine_file.compose }} is not there yet, so this dry run cannot ask Compose. A real run starts the
+      stack here, once the calling role has written the file.
+  changed_when: true
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - ansible_check_mode
+    - not container_engine_compose_file_status.stat.exists
+
 - name: Initialize service execution stack (Install)
   community.docker.docker_compose_v2:
     project_src: "{{ container_engine_directory.src }}"
@@ -24,7 +36,9 @@
     remove_orphans: "{{ true if container_engine_remove_orphans | bool else omit }}"
     recreate: "always"
     timeout: 300
-  when: container_engine_desired_state | default('present') == 'present'
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - container_engine_compose_file_status.stat.exists or not ansible_check_mode
 
 - name: Remove the builds this deployment replaced
   ansible.builtin.include_tasks: "docker_superseded.yml"

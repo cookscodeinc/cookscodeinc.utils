@@ -1,0 +1,6 @@
+---
+bugfixes:
+  - >-
+    container_engine - a run with ``--check`` before the first installation no longer fails because the Compose file,
+    which such a run does not write, is not there. It reports ``changed`` and says that a real run starts the stack.
+    This holds for Docker and Podman; a real run without the file fails as before.

@@ -349,6 +349,10 @@ def test_removed_containers_leave_no_checksum(machine: Machine, state: str) -> N
     )
     machine.run(container_engine_desired_state=state)
     assert machine.started() == {} and not kept.exists()
+    kept.write_text("from before")
+    (machine.project / "compose.yml").unlink()
+    machine.run(container_engine_desired_state=state)
+    assert not kept.exists()
 
 
 def test_a_folder_is_refused_and_a_missing_file_is_not(machine: Machine) -> None:

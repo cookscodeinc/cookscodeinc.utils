@@ -4,7 +4,8 @@
 
 Real Ansible runs the role's real task files again and again on one machine. The Compose module and the docker program
 are stand-ins that behave like Compose: a container is new when its settings, its env_file or its image changed or when
-that is forced, and Compose says nothing about the content of mounted files. Never skips.
+that is forced, and Compose says nothing about the content of mounted files. A build gives another image at every run
+unless Docker is told to leave out the note with the time of the build. Never skips.
 """
 
 import json
@@ -58,11 +59,16 @@ state = json.loads(machine.read_text())
 before = json.dumps(state["containers"])
 if given["state"] == "absent":
     state["containers"] = {}
-elif state["fails"]:
+elif state.get("fails"):
     print(json.dumps({"failed": True, "msg": "the stand-in does not start"}))
     sys.exit(0)
 else:
     for name, service in settings(given["project_src"])["services"].items():
+        if "build" in service:
+            state["builds"] += 1
+            note = "" if os.environ.get("BUILDX_NO_DEFAULT_ATTESTATIONS") == "1" else str(state["builds"])
+            context = Path(given["project_src"]) / service["build"]
+            state["images"][service["image"]] = (context / "Dockerfile").read_text() + note
         wanted = [json.dumps(service, sort_keys=True), state["images"].get(service["image"], "first")]
         running = state["containers"].get(name)
         if running is None or running["made_from"] != wanted or given["recreate"] == "always":
@@ -129,7 +135,7 @@ class Machine:
             (tmp / "bin" / name).chmod(0o755)
         self.state = tmp / "machine.json"
         self.state.write_text(
-            json.dumps({"containers": {}, "images": {}, "clock": 0, "fails": False})
+            json.dumps({"containers": {}, "images": {}, "clock": 0, "builds": 0})
         )
         self.paths = [
             str(self.project / "tls/server.crt"),
@@ -267,6 +273,34 @@ def test_compose_itself_finds_a_changed_setting_env_file_and_image(
     stack["services"]["app"]["environment"] = {"MODE": "new"}
     machine.compose(stack)
     assert machine.run()[0] and machine.started() == {"app": 5, "proxy": 4}
+
+
+def test_a_container_from_a_dockerfile_is_made_new_only_for_a_changed_one(
+    machine: Machine,
+) -> None:
+    dockerfile = machine.project / "build/Dockerfile"
+    dockerfile.parent.mkdir()
+    dockerfile.write_text("FROM example/base:1\n")
+    stack = json.loads(json.dumps(STACK))
+    stack["services"]["built"] = {"image": "example-built:local", "build": "./build"}
+    machine.compose(stack)
+    assert machine.run()[0]
+    assert machine.started() == {"app": 1, "proxy": 2, "built": 3}
+    assert not machine.run()[0]
+    dockerfile.write_text("FROM example/base:2\n")
+    assert machine.run()[0]
+    assert not machine.run()[0]
+    assert machine.started() == {"app": 1, "proxy": 2, "built": 4}
+
+
+def test_a_broken_compose_file_is_reported_by_the_start_itself(
+    machine: Machine,
+) -> None:
+    (machine.project / "compose.yml").write_text("services: [")
+    _, output = machine.run(fails=True)
+    assert "TASK [container_engine : Initialize service execution stack" in output
+    assert "yaml" in output and "censored" not in output.split("Initialize service")[1]
+    assert machine.started() == {"app": 1, "proxy": 2}
 
 
 def test_a_start_that_failed_is_made_good_by_the_next_run(machine: Machine) -> None:

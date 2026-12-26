@@ -71,7 +71,8 @@ Maintained by **Jared W. Cook** as part of the core infrastructure and container
 A run that changes nothing keeps the running containers. They are made new, all of the stack's together, when:
 
 - the Compose file, an `env_file` or an image changed: Docker Compose finds that itself (it then makes only the containers
-  new that need it);
+  new that need it). An image that is built from a Dockerfile changes when the Dockerfile, a file it copies or a build
+  argument changed, or when Docker's build cache was emptied;
 - a configuration file changed that they read only when they start. Compose does not look into mounted files, so the role
   does. It finds every single file that is mounted read-only (`./app.conf:/etc/app.conf:ro`), and every file of a Compose
   `configs:` or `secrets:` entry. A file inside a mounted folder has to be named:
@@ -94,6 +95,10 @@ the Compose file (root only), written after the start, so a run that stopped hal
 first run that finds no such checksum makes the stack new once.
 
 A container that runs but hangs is not restarted by a run that changes nothing.
+
+Images built by the role carry no provenance attestation: it holds the time of the build, so with Docker's containerd
+image store (the default of a new Docker 29) every build would be another image. The role sets
+`BUILDX_NO_DEFAULT_ATTESTATIONS` for the Compose step. Images that are pulled keep theirs.
 
 ## Services that can be switched off (Docker)
 

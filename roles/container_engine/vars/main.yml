@@ -10,16 +10,17 @@ container_engine_file:
   # A checksum over the configuration files the containers were last started with (Docker)
   configuration: "{{ container_engine_directory.src }}/.container-engine-configuration"
 
-# The single files that the Compose file mounts read-only, or gives as a config or a secret
-# (tasks/engines/docker_configuration.yml reads the Compose file).
+# The Compose file as Compose reads it; empty when it cannot (tasks/engines/docker_configuration.yml).
+container_engine_compose_model: "{{ container_engine_compose_settings.stdout | default('{}', true) | from_json }}"
+# The single files that the Compose file mounts read-only, or gives as a config or a secret.
 container_engine_mounted_paths: >-
-  {{ (container_engine_compose_settings.stdout | from_json).services | default({}, true) | dict2items
+  {{ container_engine_compose_model.services | default({}, true) | dict2items
      | map(attribute='value') | selectattr('volumes', 'defined') | map(attribute='volumes') | flatten
      | selectattr('type', 'equalto', 'bind') | selectattr('read_only', 'defined') | selectattr('read_only')
      | map(attribute='source') | list
-     + ((container_engine_compose_settings.stdout | from_json).configs | default({}, true)).values()
+     + (container_engine_compose_model.configs | default({}, true)).values()
        | selectattr('file', 'defined') | map(attribute='file') | list
-     + ((container_engine_compose_settings.stdout | from_json).secrets | default({}, true)).values()
+     + (container_engine_compose_model.secrets | default({}, true)).values()
        | selectattr('file', 'defined') | map(attribute='file') | list }}
 container_engine_config_folders: >-
   {{ container_engine_config_files.results | selectattr('stat.isdir', 'defined') | selectattr('stat.isdir')

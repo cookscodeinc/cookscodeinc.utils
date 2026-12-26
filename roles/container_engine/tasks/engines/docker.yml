@@ -38,6 +38,11 @@
     # "auto" is Compose's own rule: a changed setting or image makes a container new, nothing else does.
     recreate: "{{ 'always' if container_engine_configuration_changed else 'auto' }}"
     timeout: 300
+  # A build writes a note with its own time into the image (the provenance attestation). In Docker's newer image store
+  # that note counts, so an unchanged build would be another image, and its container would be made new, at every run.
+  # Compose does not hand on "provenance: false" of a Compose file, so Docker's own switch is set here.
+  environment:
+    BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
   when: container_engine_desired_state | default('present') == 'present'
 
 # Only now: when the start fails, the next run sees the change again.

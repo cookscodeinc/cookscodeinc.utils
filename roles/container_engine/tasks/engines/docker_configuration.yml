@@ -7,12 +7,15 @@
 #
 # Every single file that the Compose file mounts read-only counts, and the files a role names. A mounted folder is not
 # taken by itself, not even a read-only one: it can hold data or a socket that changes all the time.
+#
+# A Compose file that Compose cannot read is let pass here: the start after this fails and says why.
 - name: Read what the stack mounts
   ansible.builtin.command:
     argv: ["docker", "compose", "config", "--format", "json"]
     chdir: "{{ container_engine_directory.src }}"
   register: container_engine_compose_settings
   changed_when: false
+  failed_when: false
   check_mode: false
   become: true
   no_log: true

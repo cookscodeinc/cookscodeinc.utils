@@ -20,7 +20,7 @@
 
 {%- macro archlinux_repo() -%}
 [{{ repo_add_id }}]
-SigLevel = {{ repo_add_arch_sig_level }}
+SigLevel = {{ repo_add_arch_sig_level | default('Required DatabaseOptional', true) }}
 Server = {{ repo_add_arch_server }}
 {%- endmacro -%}
 

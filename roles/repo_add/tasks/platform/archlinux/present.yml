@@ -12,10 +12,20 @@
 
 - name: Configure Arch Linux Custom Repository
   ansible.builtin.template:
-    src: arch.conf.j2
-    dest: "{{ repo_add_directory.sources }}/{{ repo_add_id }}.conf"
+    src: archlinux.conf.j2
+    dest: "{{ repo_add_file.entry }}"
     owner: root
     group: root
     mode: "0644"
+  become: true
+  notify: Refresh arch cache
+
+# After the file, so that the line always finds one. At the end of pacman's configuration, because pacman takes a
+# package from the first repository that has it: the distribution's own come first.
+- name: Let pacman read the custom folder
+  ansible.builtin.lineinfile:
+    path: "{{ repo_add_file.main }}"
+    regexp: "{{ repo_add_arch_include.regexp }}"
+    line: "{{ repo_add_arch_include.line }}"
   become: true
   notify: Refresh arch cache

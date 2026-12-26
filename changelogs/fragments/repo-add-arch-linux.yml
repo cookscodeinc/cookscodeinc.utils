@@ -1,0 +1,11 @@
+---
+bugfixes:
+  - >-
+    repo_add - on Arch Linux the role failed at a template that does not exist, and wrote into a folder that pacman does
+    not read. It writes ``/etc/pacman.d/custom/<repo_add_id>.conf`` now and lets pacman read the folder with one
+    ``Include`` line at the end of ``/etc/pacman.conf``, which goes with the last file of the folder. Where pacman's
+    files have a repository of that name already, the run stops before the first change and names the file and the line.
+  - >-
+    repo_add - on Arch Linux ``repo_add_arch_server`` and ``repo_add_arch_sig_level`` count wherever they are set. A
+    value from the inventory or a play was ignored before. Without a signature level the entry asks for signed packages
+    (``Required DatabaseOptional``, it was ``Optional TrustAll``), and without a server the run stops.

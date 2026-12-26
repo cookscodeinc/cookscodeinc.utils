@@ -10,6 +10,7 @@ argument_specs:
       On Debian and Ubuntu a file with nothing but other entries of the same repository
       is put aside as FILE.save, because apt reads no sources while two entries
       contradict each other; the README says when, and why there is no switch.
+      On Arch Linux it stops where pacman's files have a repository of that name.
     options:
       repo_add_id:
         type: str
@@ -105,11 +106,13 @@ argument_specs:
         type: "str"
         required: false
         description: "Cryptographic signature trust and verification
-          requirements for this specific Arch Linux pacman repository block."
+          requirements for this specific Arch Linux pacman repository block.
+          Empty means 'Required DatabaseOptional', which takes signed
+          packages only; their key has to be in pacman's keyring already."
 
       # Arch Linux Scoped Overrides
       repo_add_arch_server:
         type: str
         required: false
         description: "The remote server path hosting package databases
-          for pacman configuration files."
+          for pacman configuration files. Required on Arch Linux for present."

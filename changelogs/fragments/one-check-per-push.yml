@@ -1,0 +1,4 @@
+---
+trivial:
+  - >-
+    ci - the check runs once per push, on the pull request. A branch without a pull request gets no check.

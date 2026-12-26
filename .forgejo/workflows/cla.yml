@@ -21,7 +21,7 @@ jobs:
   cla:
     runs-on: "cookscodeinc-native-ci-bootstrap"
     container:
-      image: "cookscodeinc/ci-python311:8b75d80eb53e-jq171"
+      image: "cookscodeinc/ci-python313:trixie-d1ad65ef0c42-node24-ruby33-rust1100-actionlint1712-hadolint2151-gitcliff2142"
     timeout-minutes: 5
     steps:
       - name: "Check every commit author against the CLA allowlist and signatures"

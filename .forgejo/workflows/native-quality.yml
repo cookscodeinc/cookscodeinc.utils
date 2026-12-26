@@ -8,8 +8,6 @@
 name: "native-quality"
 
 on:
-  push:
-    branches: ["feat-*"]
   pull_request:
     branches: ["develop"]
 
@@ -20,7 +18,7 @@ jobs:
   quality:
     runs-on: "cookscodeinc-native-ci-bootstrap"
     container:
-      image: "cookscodeinc/ci-python311:8b75d80eb53e-jq171-node24-ruby33-rust1100-actionlint1712-hadolint2151-gitcliff2142"
+      image: "cookscodeinc/ci-python313:trixie-d1ad65ef0c42-node24-ruby33-rust1100-actionlint1712-hadolint2151-gitcliff2142"
     timeout-minutes: 30
     steps:
       - name: "Confirm the job has no internet access"
@@ -73,8 +71,9 @@ jobs:
               HTTPS_PROXY="$HTTPS_PROXY" HTTP_PROXY="$HTTP_PROXY" NO_PROXY="$NO_PROXY" \
               PIP_DISABLE_PIP_VERSION_CHECK=1 "$@"
           }
-          as_ci make CI=1 python-install
+          # The image has Python 3.13 only. The Makefile's own python3.11 stays for workstations.
+          as_ci make CI=1 PYTHON_CMD=python3.13 python-install
           # Two workers (pytest-xdist), one for each processor a job is planned with. "--dist loadfile" has to stay:
           # it keeps each test file whole on one worker. The tests of many files share one run of a role, which each
           # worker makes again when the file is split up.
-          as_ci PYTEST_ADDOPTS="-n 2 --dist loadfile" make CI=1 test
+          as_ci PYTEST_ADDOPTS="-n 2 --dist loadfile" make CI=1 PYTHON_CMD=python3.13 test

@@ -20,11 +20,19 @@ def test_the_check_keeps_each_test_file_whole_on_one_worker() -> None:
         line.strip()
         for step in workflow["jobs"]["quality"]["steps"]
         for line in step["run"].splitlines()
-        if line.strip().endswith("make CI=1 test")
+        if "make" in line.split() and line.split()[-1] == "test"
+    ]
+    words = shlex.split(command)
+    # The whole suite: the plain target, and nothing beside it but the choice of a Python.
+    make = words[words.index("make") :]
+    assert [word for word in make if not word.startswith("PYTHON_CMD=")] == [
+        "make",
+        "CI=1",
+        "test",
     ]
     (options,) = [
         word.removeprefix("PYTEST_ADDOPTS=").split()
-        for word in shlex.split(command)
+        for word in words
         if word.startswith("PYTEST_ADDOPTS=")
     ]
     assert options == ["-n", "2", "--dist", "loadfile"]

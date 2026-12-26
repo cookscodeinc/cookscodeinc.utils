@@ -22,6 +22,7 @@
 
 - name: "Verify signed cloud image release"
   become: true
+  environment: "{{ cloud_image_environment }}"
   block:
     - name: "Fetch release manifest and detached signature"
       ansible.builtin.get_url:
@@ -29,7 +30,7 @@
         dest: "{{ cloud_image_verification.path }}/{{ cloud_image_manifest }}"
         mode: "0600"
         validate_certs: true
-        use_proxy: false
+        use_proxy: "{{ cloud_image_proxy | length > 0 }}"
         timeout: 60
       loop: ["SHA256SUMS", "SHA256SUMS.gpg"]
       loop_control:
@@ -37,14 +38,21 @@
         label: "{{ cloud_image_manifest }}"
       changed_when: false
 
-    - name: "Verify manifest with the installed distribution signing keyring"
+    - name: "Put Ubuntu's signing key beside the list"
+      ansible.builtin.copy:
+        src: "ubuntu-cloudimage-key.gpg"
+        dest: "{{ cloud_image_verification.path }}/key.gpg"
+        mode: "0600"
+      changed_when: false
+
+    - name: "Verify the manifest with Ubuntu's signing key"
       ansible.builtin.command:
         argv:
           - "/usr/bin/gpgv"
           - "--homedir"
           - "{{ cloud_image_verification.path }}"
           - "--keyring"
-          - "{{ cloud_image_keyring }}"
+          - "{{ cloud_image_verification.path }}/key.gpg"
           - "{{ cloud_image_verification.path }}/SHA256SUMS.gpg"
           - "{{ cloud_image_verification.path }}/SHA256SUMS"
       changed_when: false
@@ -68,17 +76,17 @@
                 sys.exit("Signed image checksum mismatch or ambiguous manifest")
           - "{{ cloud_image_verification.path }}/SHA256SUMS"
           - "{{ cloud_image_filename }}"
-          - "{{ cloud_image_sha256 }}"
+          - "{{ cloud_image_digest }}"
       changed_when: false
 
     - name: "Download the pinned verified image into private staging"
       ansible.builtin.get_url:
         url: "{{ cloud_image_base_url }}/{{ cloud_image_filename }}"
         dest: "{{ cloud_image_verification.path }}/{{ cloud_image_filename }}"
-        checksum: "sha256:{{ cloud_image_sha256 }}"
+        checksum: "sha256:{{ cloud_image_digest }}"
         mode: "0600"
         validate_certs: true
-        use_proxy: false
+        use_proxy: "{{ cloud_image_proxy | length > 0 }}"
         timeout: 120
       when: not cloud_image_existing.stat.exists
 
@@ -106,12 +114,12 @@
           - cloud_image_final.stat.isreg | default(false)
           - cloud_image_final.stat.uid == 0
           - cloud_image_final.stat.mode is match("^0[0-7][0145][0145]$")
-          - cloud_image_final.stat.checksum == cloud_image_sha256
+          - cloud_image_final.stat.checksum == cloud_image_digest
 
     - name: "Expose verified image provenance to the calling playbook"
       ansible.builtin.set_fact:
         cloud_image_verified_path: "{{ cloud_image_file }}"
-        cloud_image_verified_sha256: "{{ cloud_image_sha256 }}"
+        cloud_image_verified_sha256: "{{ cloud_image_digest }}"
 
     - name: "Display verified image details"
       ansible.builtin.debug:

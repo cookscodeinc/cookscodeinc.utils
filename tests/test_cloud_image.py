@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise the actual signed image manifest and publication contract."""
 
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -31,7 +32,7 @@ def test_manifest_parser(tmp_path: Path, manifest: str, accepted: bool) -> None:
     """Run the exact parser against a synthetic signed-manifest payload."""
     path = tmp_path / "SHA256SUMS"
     path.write_text(manifest)
-    source = TASKS[2]["ansible.builtin.command"]["argv"][2]
+    source = TASKS[3]["ansible.builtin.command"]["argv"][2]
     result = subprocess.run(
         [sys.executable, "-c", source, str(path), NAME, DIGEST],
         check=False,
@@ -42,14 +43,14 @@ def test_manifest_parser(tmp_path: Path, manifest: str, accepted: bool) -> None:
 
 def test_signature_precedes_download_and_publication() -> None:
     """Require both signature and pinned checksum before publication."""
-    verify = TASKS[1]["ansible.builtin.command"]["argv"]
+    verify = TASKS[2]["ansible.builtin.command"]["argv"]
     assert verify[0] == "/usr/bin/gpgv"
     assert "--keyring" in verify
-    assert "{{ cloud_image_keyring }}" in verify
-    download = TASKS[3]["ansible.builtin.get_url"]
-    assert download["checksum"] == "sha256:{{ cloud_image_sha256 }}"
+    assert "{{ cloud_image_verification.path }}/key.gpg" in verify
+    download = TASKS[4]["ansible.builtin.get_url"]
+    assert download["checksum"] == "sha256:{{ cloud_image_digest }}"
     assert download["validate_certs"] is True
-    publish = TASKS[4]["ansible.builtin.command"]["argv"]
+    publish = TASKS[5]["ansible.builtin.command"]["argv"]
     assert publish[:3] == ["/usr/bin/ln", "-T", "--"]
     assert "-f" not in publish
 
@@ -62,7 +63,9 @@ def test_image_series_mapping(version: str, series: str) -> None:
     defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
     assert defaults["cloud_image_ubuntu_version"] == "24.04"
     context = dict(
-        values, cloud_image_ubuntu_version=version, cloud_image_release="20261109"
+        defaults | values,
+        cloud_image_ubuntu_version=version,
+        cloud_image_release="20261109",
     )
     env = Environment(undefined=StrictUndefined, autoescape=False)
     for key, expected in (
@@ -74,3 +77,15 @@ def test_image_series_mapping(version: str, series: str) -> None:
         ),
     ):
         assert env.from_string(values[key]).render(**context) == expected
+
+
+def test_the_key_the_role_brings_is_the_one_ubuntu_names() -> None:
+    key = (ROLE / "files/ubuntu-cloudimage-key.gpg").read_bytes()
+    end = 3 + int.from_bytes(key[1:3], "big")
+    fingerprint = hashlib.sha1(key[:end], usedforsecurity=False).hexdigest().upper()
+    assert key[0] == 0x99  # a public key with a length of two bytes
+    assert fingerprint == "D2EB44626FDDC30B513D5BB71A5D6C4C7DB87C81"
+    # Behind it only its name (54 bytes) and its own signature: no second key.
+    assert (key[end], key[end + 54], len(key)) == (0xB4, 0x89, end + 54 + 570)
+    note = (ROLE / "files/ubuntu-cloudimage-key.md").read_text(encoding="utf-8")
+    assert fingerprint in note.replace(" ", "")

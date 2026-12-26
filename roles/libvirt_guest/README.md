@@ -31,6 +31,16 @@ Teardown of a guest that has a network removes it with its disk: see
 | `libvirt_guest_image_path` | `""` | Existing root-owned verified standalone QCOW2 cloud image under /var/lib/libvirt/images. |
 | `libvirt_guest_image_sha256` | `""` | Expected SHA-256 digest from verified image provenance. |
 | `libvirt_guest_ssh_public_key` | `""` | Dedicated fixture Ed25519 public key, without a comment. |
+| `libvirt_guest_name_prefix` | `"agent-"` | What the guest's name must begin with; may be empty. |
+| `libvirt_guest_max_vcpus` | `8` | The most processors of a guest. |
+| `libvirt_guest_max_memory_mib` | `32768` | The most memory of a guest. |
+| `libvirt_guest_max_disk_gib` | `128` | The largest disk of a guest. |
+| `libvirt_guest_user` | `"fixture-admin"` | Administrator made in a new Ubuntu guest. |
+| `libvirt_guest_network_from_caller` | `false` | `true`: `libvirt_guest_network` was prepared by the caller, who answers for what it reaches: see [A network of the caller](#a-network-of-the-caller). |
+| `libvirt_guest_mac` | `""` | Only on a network of the caller, and then needed: the MAC address, `52:54:00:xx:xx:xx`. |
+| `libvirt_guest_address` | `""` | The same: the address with its prefix length, such as `192.0.2.10/24`. |
+| `libvirt_guest_gateway` | `""` | The same: the gateway. |
+| `libvirt_guest_name_servers` | `[]` | The same: the name servers. |
 | `libvirt_guest_network` | `""` | Existing dedicated non-forwarding libvirt network; empty creates a guest without networking. |
 | `libvirt_guest_vcpus` | `2` | Virtual CPU count. |
 | `libvirt_guest_memory_mib` | `4096` | Memory allocation in MiB. A new guest takes 2048 to 32768 (Windows: at least 4096); the host's free memory is not checked at creation. |
@@ -77,6 +87,17 @@ staging. Do not connect an agent or provider credentials before the
 network and containment tests pass. Preserve console recovery and
 use an approved snapshot/cleanup procedure. The role never starts a
 model, deploys Desktop Commander or grants the current agent libvirt access.
+
+## A network of the caller
+
+By default a guest is made only on a guarded network of `cookscodeinc.utils.libvirt_network` that leads nowhere. With
+`libvirt_guest_network_from_caller: true` a role that prepares its own network (its bridge, its firewall, its way to the
+internet) can use this one for the guest: the guard is not asked for, and address, gateway, name servers and MAC address are
+settings. RSA, ECDSA and security keys are taken, the least memory is 1024 MiB, the least disk is the image's own size, and
+the guest gets its name as host name. Making such a guest needs `libvirt_guest_uuid` and the host's lifecycle lock
+(`cookscodeinc.utils.libvirt_network`, `lifecycle_lock_take`; hand on `libvirt_network_lock_run`). Its UUID is also written
+into `guest-uuid` in its folder before the disk is made: it says whose folder it is when a run breaks off. The removal takes
+the same settings.
 
 ## Windows guests
 

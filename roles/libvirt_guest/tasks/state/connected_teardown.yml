@@ -26,6 +26,7 @@
       - -B
       - -c
       - "{{ lookup('ansible.builtin.file', role_path ~ '/../libvirt_network/files/lifecycle_lock.py') }}"
+      - "{{ libvirt_network_lock_run | default('') }}"
   changed_when: false
   become: true
   when: not ansible_check_mode
@@ -71,6 +72,14 @@
           - libvirt_guest_teardown_found.definition_sha256 == libvirt_guest_teardown_before.definition_sha256
           - libvirt_guest_teardown_found.files == libvirt_guest_teardown_before.files
         fail_msg: "{{ libvirt_guest_name }} changed while it was shut down. Nothing was removed."
+
+    # The shutdown can take long. A run that took the lock itself may have lost it meanwhile.
+    - name: "Require the lock once more before the first file is deleted"
+      ansible.builtin.command:
+        argv: "{{ libvirt_guest_lock_argv }}"
+      changed_when: false
+      become: true
+      when: libvirt_network_lock_run | default('') | length > 0
 
     - name: "Delete the guest's disk and first-boot files"
       ansible.builtin.file:

@@ -1,11 +1,28 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
+# Only for a network of the caller: every other way to make a guest has its own checks of the run.
+- name: "Require the host's lifecycle lock before the guest is made"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_lock_argv }}"
+  changed_when: false
+  become: true
+  when: libvirt_guest_network_from_caller
+
 - name: "Reserve the dedicated guest directory"
   ansible.builtin.command:
     argv: ["mkdir", "--mode=0755", "--", "{{ libvirt_guest_directory }}"]
   changed_when: true
   become: true
+
+# It says whose folder this is while libvirt does not know the guest yet.
+- name: "Mark the folder with the guest's UUID"
+  ansible.builtin.copy:
+    dest: "{{ libvirt_guest_directory }}/guest-uuid"
+    content: "{{ libvirt_guest_uuid }}\n"
+    mode: "0600"
+  become: true
+  when: libvirt_guest_network_from_caller
 
 - name: "Create standalone guest disk from the verified image"
   ansible.builtin.command:
@@ -114,7 +131,7 @@
       - "--vcpus"
       - "{{ libvirt_guest_vcpus | string }}"
       - "--osinfo"
-      - "ubuntu{{ libvirt_guest_ubuntu_version }}"
+      - "{{ libvirt_guest_osinfo_name }}"
       - "--cpu"
       - "{{ libvirt_guest_cpu_policy.stdout }}"
       - "--import"
@@ -122,7 +139,7 @@
       - "path={{ libvirt_guest_disk }},format=qcow2,bus=virtio"
       - "--network"
       - >-
-        {{ 'network=' + libvirt_guest_network + ',model=virtio,mac=' + libvirt_network_verified.mac
+        {{ 'network=' + libvirt_guest_network + ',model=virtio,mac=' + libvirt_guest_card
            if libvirt_guest_network else 'none' }}
       - "--graphics"
       - "none"

@@ -4,7 +4,7 @@
 galaxy_info:
   author: "Jared W. Cook"
   company: "Cook's Code, Inc."
-  description: "Download and verify dated Ubuntu cloud images against a trusted distribution keyring."
+  description: "Download and verify dated Ubuntu cloud images with Ubuntu's signing key."
   license: "AGPL-3.0-or-later"
   min_ansible_version: "2.19"
   role_name: "cloud_image"

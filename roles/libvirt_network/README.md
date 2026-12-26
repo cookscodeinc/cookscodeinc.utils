@@ -109,8 +109,33 @@ change libvirt at all:
 ```
 
 It stops with `Lifecycle lock refused: ...` unless root holds `/run/cookscodeinc-libvirt-lifecycle/host.lock` exclusively
-in a process this run descends from. It takes no settings, takes no lock and changes nothing. In check mode, which needs
+in a process this run descends from, or by the run itself (below). It takes no settings, takes no lock and changes nothing. In check mode, which needs
 no lock, it does nothing.
+
+## Take the lifecycle lock for a run
+
+A play that reaches the host by SSH is a new process for every task, so it cannot hold the lock itself. A small program on
+the host holds it for the run, and gives it up when the run is over or dead:
+
+```yaml
+- block:
+    - ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_network"
+        tasks_from: "lifecycle_lock_take"
+    # Work here. Hand libvirt_network_lock_run to the roles that check the lock.
+  always:
+    - ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_network"
+        tasks_from: "lifecycle_lock_release"
+```
+
+It is the same lock that the recovery and the launchers take, so only one of them works at a time. `lifecycle_lock_take`
+waits up to `libvirt_network_lock_wait` seconds (240) for another one. The run is alive while Ansible runs on the host
+itself (its own process counts, not the shell it was typed in), or while one of its commands runs in the SSH session it came
+in by and the connection is there; after `libvirt_network_lock_idle` seconds (180)
+without either, or a check, the lock is given up. The dead run never gets it back: its next check stops. So a play must
+not work longer than that somewhere else between two steps on the host. It needs systemd, and an SSH session or a local
+connection. To free the lock by hand: `systemctl stop 'cookscodeinc-libvirt-run-lock-*'`.
 
 ## Surviving host reboots (`persist`)
 

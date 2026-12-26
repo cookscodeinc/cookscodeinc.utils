@@ -4,7 +4,8 @@
 
 Usage: connected_teardown_probe.py JSON
 
-JSON: uri, name, uuid, host_uuid, network, network_uuid, directory (the guest's own folder).
+JSON: uri, name, uuid, host_uuid, network, network_uuid, directory (the guest's own folder), name_prefix (what the guest's
+name begins with) and network_from_caller (the network is the caller's and may have any name).
 
 Prints JSON: state ("running", "shut off" or "absent"), definition_sha256, directory (the folder exists), files (full
 paths: the disk the definition names and the role's first-boot files, those that exist) and pools (the libvirt storage
@@ -22,7 +23,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-FIRST_BOOT = {"user-data.yml", "network-config.yml"}
+FIRST_BOOT = {"user-data.yml", "network-config.yml", "guest-uuid"}
 
 
 def require(condition, reason):
@@ -50,8 +51,10 @@ class Guest:
     def check_request(self):
         for key in ("uuid", "host_uuid", "network_uuid"):
             require(str(uuid.UUID(self.want[key])) == self.want[key], f"{key} is not a UUID in its usual form")
-        for value in (self.name, self.want["network"]):
-            require(re.fullmatch(r"agent-[a-z0-9][a-z0-9-]{0,35}", value), f"{value!r} is not an agent VM's name")
+        prefix = re.escape(self.want.get("name_prefix", "agent-"))
+        network = r"[a-z0-9][a-z0-9-]{0,48}" if self.want.get("network_from_caller") else r"agent-[a-z0-9][a-z0-9-]{0,35}"
+        for value, form in ((self.name, prefix + r"[a-z0-9][a-z0-9-]{0,35}"), (self.want["network"], network)):
+            require(re.fullmatch(form, value), f"{value!r} is not an agent VM's name")
         require(self.directory.is_absolute() and self.directory.name == self.name, "The folder is not this guest's own")
         host = ET.fromstring(self.virsh("capabilities")).findtext("host/uuid")
         require(host == self.want["host_uuid"], f"this is the host {host}, not {self.want['host_uuid']}")

@@ -425,3 +425,19 @@ def test_neither_role_removes_anything_by_default() -> None:
         defaults = yaml.safe_load((Path(ROOT) / "roles" / role / "defaults/main.yml").read_text())
         assert defaults[f"{role}_teardown_approved"] is False
         assert defaults[f"{role}_expected_uuid"] == ""
+
+
+def test_a_guest_on_a_network_of_the_caller_is_removed_with_its_mark(tmp_path, monkeypatch) -> None:
+    """Names without agent-, and guest-uuid in the folder; the caller's network stays, and nobody else's guest changes."""
+    monkeypatch.setattr("libvirt_standins.NAME", "web-1")
+    host = Host(tmp_path)
+    (host.folder / "guest-uuid").write_text(UUID)
+    state, _ = host.snapshot()
+    names = {"libvirt_guest_name": "web-1", "libvirt_guest_network": "web-1"}
+    rc, output, _ = teardown(host, "libvirt_guest", **names)
+    assert rc != 0 and "is not an agent VM's name" in output and host.snapshot()[0] == state
+    caller = names | {"libvirt_guest_name_prefix": "", "libvirt_guest_network_from_caller": True}
+    rc, output, _ = teardown(host, "libvirt_guest", **caller)
+    assert rc == 0, output[-3000:]
+    assert not host.folder.exists() and list(host.snapshot()[0]["guests"]) == [OTHER]
+    assert host.snapshot()[0]["networks"] == state["networks"]

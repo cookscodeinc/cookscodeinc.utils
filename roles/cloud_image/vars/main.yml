@@ -5,11 +5,16 @@ cloud_image_root: "/var/lib/libvirt/images"
 cloud_image_ubuntu_series:
   "22.04": "jammy"
   "24.04": "noble"
+  "26.04": "resolute"
+# "newest" (tasks/newest.yml): the folder is named by the image's digest, since its date is not in the signed list.
+cloud_image_digest: "{{ cloud_image_newest_sha256 if cloud_image_release == 'newest' else cloud_image_sha256 }}"
 cloud_image_filename: "ubuntu-{{ cloud_image_ubuntu_version }}-server-cloudimg-amd64.img"
 cloud_image_directory: >-
-  {{ cloud_image_root }}/ubuntu-{{ cloud_image_ubuntu_series[cloud_image_ubuntu_version] }}-{{ cloud_image_release }}
+  {{ cloud_image_root }}/ubuntu-{{ cloud_image_ubuntu_series[cloud_image_ubuntu_version] }}-{{
+  cloud_image_digest[:12] if cloud_image_release == 'newest' else cloud_image_release }}
 cloud_image_file: "{{ cloud_image_directory }}/{{ cloud_image_filename }}"
-cloud_image_keyring: "/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
 cloud_image_base_url: >-
-  {{ "https://cloud-images.ubuntu.com/releases/" + cloud_image_ubuntu_series[cloud_image_ubuntu_version]
-     + "/release-" + cloud_image_release }}
+  {{ cloud_image_source.rstrip("/") + "/" + cloud_image_ubuntu_series[cloud_image_ubuntu_version]
+     + ("/release" if cloud_image_release == "newest" else "/release-" + cloud_image_release) }}
+cloud_image_environment: >-
+  {{ {"http_proxy": cloud_image_proxy, "https_proxy": cloud_image_proxy} if cloud_image_proxy | length > 0 else {} }}

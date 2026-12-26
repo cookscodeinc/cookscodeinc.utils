@@ -16,13 +16,6 @@
     - container_engine_desired_state | default('present') in ['absent', 'teardown']
     - container_engine_compose_file_status.stat.exists
 
-- name: Forget what the removed containers were started with
-  ansible.builtin.file:
-    path: "{{ container_engine_file.configuration }}"
-    state: "absent"
-  become: true
-  when: container_engine_desired_state | default('present') in ['absent', 'teardown']
-
 - name: Compare the configuration files with what the running containers read
   ansible.builtin.include_tasks: "docker_configuration.yml"
   when:
@@ -56,7 +49,17 @@
   become: true
   when:
     - container_engine_desired_state | default('present') == 'present'
+    - container_engine_compose_file_status.stat.exists
     - container_engine_configuration | length > 0
+
+- name: Forget it when the containers are removed or have no such file any more
+  ansible.builtin.file:
+    path: "{{ container_engine_file.configuration }}"
+    state: "absent"
+  become: true
+  when: >-
+    container_engine_desired_state | default('present') in ['absent', 'teardown']
+    or (container_engine_compose_file_status.stat.exists and container_engine_configuration | length == 0)
 
 - name: Remove the builds this deployment replaced
   ansible.builtin.include_tasks: "docker_superseded.yml"

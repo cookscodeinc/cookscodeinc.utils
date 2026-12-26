@@ -324,7 +324,7 @@ def test_a_stack_from_before_this_version_is_made_new_once(machine: Machine) -> 
     assert not machine.run()[0]
 
 
-def test_a_stack_without_such_files_is_left_alone_from_the_first_run_on(
+def test_a_stack_that_has_no_such_files_any_more_is_left_alone(
     machine: Machine,
 ) -> None:
     machine.paths = []
@@ -336,7 +336,6 @@ def test_a_stack_without_such_files_is_left_alone_from_the_first_run_on(
         }
     )
     machine.run()
-    (machine.project / ".container-engine-configuration").unlink()
     before = machine.started()
     assert not machine.run()[0] and machine.started() == before
     assert not (machine.project / ".container-engine-configuration").exists()

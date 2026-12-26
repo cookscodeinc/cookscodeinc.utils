@@ -16,6 +16,22 @@ libvirt_guest_memory_mib: 4096
 libvirt_guest_disk_gib: 32
 libvirt_guest_ubuntu_version: "24.04"
 libvirt_guest_nested_virtualization: false
+# What a name must begin with, and the largest guest: limits of the caller's site.
+libvirt_guest_name_prefix: "agent-"
+libvirt_guest_max_vcpus: 8
+libvirt_guest_max_memory_mib: 32768
+libvirt_guest_max_disk_gib: 128
+# The administrator made in a new Ubuntu guest.
+libvirt_guest_user: "fixture-admin"
+# true: libvirt_guest_network is a network the caller prepared, and the caller answers for what it reaches.
+# It is then not compared with the guard of cookscodeinc.utils.libvirt_network, and these four say what that role
+# would have said:
+# the MAC address, the address with its prefix length (192.0.2.10/24), the gateway and the name servers.
+libvirt_guest_network_from_caller: false
+libvirt_guest_mac: ""
+libvirt_guest_address: ""
+libvirt_guest_gateway: ""
+libvirt_guest_name_servers: []
 libvirt_guest_stop_on_reboot: false
 # Explicitly scoped lifecycle operations for a disposable, isolated lab.
 libvirt_guest_state: "present"

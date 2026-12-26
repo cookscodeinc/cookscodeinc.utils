@@ -17,14 +17,22 @@ argument_specs:
       cloud_image_release:
         type: "str"
         default: ""
-        description: "Explicit dated Canonical Ubuntu release in YYYYMMDD form."
+        description: "Dated Ubuntu release (YYYYMMDD), or newest: the digest then comes from Ubuntu's signed list."
+      cloud_image_source:
+        type: "str"
+        default: "https://cloud-images.ubuntu.com/releases"
+        description: "Address of Ubuntu's image folders or of a mirror, or file:/// and a folder on the host with them."
+      cloud_image_proxy:
+        type: "str"
+        default: ""
+        description: "Web proxy to fetch the images and lists through; empty for none."
       cloud_image_sha256:
         type: "str"
         default: ""
         description: "Reviewed image SHA-256 digest, also required to match the signed release manifest."
       cloud_image_ubuntu_version:
         type: "str"
-        choices: ["22.04", "24.04"]
+        choices: ["22.04", "24.04", "26.04"]
         default: "24.04"
         description: "Ubuntu amd64 LTS image version. Noble remains the default."
       cloud_image_export_offline:

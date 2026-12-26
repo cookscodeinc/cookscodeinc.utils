@@ -133,6 +133,7 @@ def test_actual_os_alias_condition(version: str, output: str, expected: bool) ->
         env.compile_expression(expr)(
             libvirt_guest_osinfo={"stdout": output},
             libvirt_guest_ubuntu_version=version,
+            libvirt_guest_network_from_caller=False,
         )
         is expected
     )

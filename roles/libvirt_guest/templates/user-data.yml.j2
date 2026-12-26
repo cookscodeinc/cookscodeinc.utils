@@ -1,6 +1,9 @@
 #cloud-config
+{% if libvirt_guest_network_from_caller | default(false) %}
+hostname: {{ libvirt_guest_name }}
+{% endif %}
 users:
-  - name: fixture-admin
+  - name: {{ libvirt_guest_user | default('fixture-admin') }}
     shell: /bin/bash
     lock_passwd: true
     sudo: "ALL=(ALL) NOPASSWD:ALL"

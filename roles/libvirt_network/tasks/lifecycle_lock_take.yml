@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point "lifecycle_lock_take" (include_role with tasks_from: lifecycle_lock_take): take the host's libvirt
+# lifecycle lock for this run, also when it reaches the host by SSH. It leaves the run's number in
+# libvirt_network_lock_run; hand that to every role that checks the lock. Give it back with lifecycle_lock_release,
+# under "always". See README.md, "Take the lifecycle lock for a run".
+- name: "Choose the run's number"
+  ansible.builtin.set_fact:
+    libvirt_network_lock_run: >-
+      {{ lookup("ansible.builtin.password", "/dev/null", length=32, chars=["ascii_letters", "digits"]) }}
+
+- name: "Take the host's libvirt lifecycle lock for this run"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/run_lock.py') }}"
+      - "take"
+      - "{{ libvirt_network_lock_run }}"
+      - "{{ libvirt_network_lock_wait | int }}"
+      - "{{ libvirt_network_lock_idle | int }}"
+  register: libvirt_network_lock_taken
+  changed_when: false
+  failed_when: false
+  become: true
+  when: not ansible_check_mode
+
+- name: "Require the lock"
+  ansible.builtin.assert:
+    that:
+      - libvirt_network_lock_taken.rc == 0
+    fail_msg: >-
+      {{ libvirt_network_lock_taken.stderr | default(libvirt_network_lock_taken.msg, true) }}. Nothing was changed.
+    quiet: true
+  when: not ansible_check_mode

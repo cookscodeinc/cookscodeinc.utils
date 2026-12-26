@@ -1,0 +1,78 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# cloud_image_release "newest": Ubuntu keeps its newest image of a version in the folder "release" beside the dated
+# ones, with the same signed list. The digest comes from that list, after its signature was checked.
+- name: "Reserve a private folder for the signed list"
+  ansible.builtin.tempfile:
+    state: "directory"
+    prefix: "cloud-image-"
+  register: cloud_image_list
+  become: true
+  changed_when: false
+  check_mode: false
+
+- name: "Read the digest of the newest image"
+  become: true
+  check_mode: false
+  environment: "{{ cloud_image_environment }}"
+  block:
+    - name: "Fetch the signed list of the newest image"
+      ansible.builtin.get_url:
+        url: "{{ cloud_image_base_url }}/{{ cloud_image_manifest }}"
+        dest: "{{ cloud_image_list.path }}/{{ cloud_image_manifest }}"
+        mode: "0600"
+        validate_certs: true
+        use_proxy: "{{ cloud_image_proxy | length > 0 }}"
+        timeout: 60
+      loop: ["SHA256SUMS", "SHA256SUMS.gpg"]
+      loop_control:
+        loop_var: cloud_image_manifest
+        label: "{{ cloud_image_manifest }}"
+      changed_when: false
+
+    - name: "Put Ubuntu's signing key beside the list"
+      ansible.builtin.copy:
+        src: "ubuntu-cloudimage-key.gpg"
+        dest: "{{ cloud_image_list.path }}/key.gpg"
+        mode: "0600"
+      changed_when: false
+
+    - name: "Check the signature of the list"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/gpgv"
+          - "--homedir"
+          - "{{ cloud_image_list.path }}"
+          - "--keyring"
+          - "{{ cloud_image_list.path }}/key.gpg"
+          - "{{ cloud_image_list.path }}/SHA256SUMS.gpg"
+          - "{{ cloud_image_list.path }}/SHA256SUMS"
+      changed_when: false
+
+    - name: "Read the signed digest"
+      ansible.builtin.slurp:
+        src: "{{ cloud_image_list.path }}/SHA256SUMS"
+      register: cloud_image_signed
+
+    - name: "Require exactly one digest for the image"
+      ansible.builtin.assert:
+        that:
+          - cloud_image_digests | length == 1
+        fail_msg: "Ubuntu's signed list has not exactly one digest for {{ cloud_image_filename }}. Nothing was changed."
+        quiet: true
+      vars: &cloud_image_digests
+        cloud_image_digests: >-
+          {{ cloud_image_signed.content | b64decode
+             | regex_findall("(?m)^([0-9a-f]{64}) [ *](?:[.]/)?" ~ cloud_image_filename | regex_escape ~ "$") }}
+
+    - name: "Note the digest of the newest image"
+      ansible.builtin.set_fact:
+        cloud_image_newest_sha256: "{{ cloud_image_digests[0] }}"
+      vars: *cloud_image_digests
+  always:
+    - name: "Remove only the private folder of the list"
+      ansible.builtin.file:
+        path: "{{ cloud_image_list.path }}"
+        state: "absent"
+      changed_when: false

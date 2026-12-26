@@ -55,9 +55,50 @@ argument_specs:
         description: "Guest virtual disk size in GiB."
       libvirt_guest_ubuntu_version:
         type: "str"
-        choices: ["22.04", "24.04"]
+        choices: ["22.04", "24.04", "26.04"]
         default: "24.04"
-        description: "Ubuntu LTS variant matching the verified source image."
+        description: "Ubuntu LTS variant matching the verified source image; 26.04 only on a network of the caller."
+      libvirt_guest_name_prefix:
+        type: "str"
+        default: "agent-"
+        description: "What the guest's name must begin with; may be empty."
+      libvirt_guest_max_vcpus:
+        type: "int"
+        default: 8
+        description: "Largest number of virtual CPUs."
+      libvirt_guest_max_memory_mib:
+        type: "int"
+        default: 32768
+        description: "Largest memory in MiB."
+      libvirt_guest_max_disk_gib:
+        type: "int"
+        default: 128
+        description: "Largest disk in GiB."
+      libvirt_guest_user:
+        type: "str"
+        default: "fixture-admin"
+        description: "Administrator made in a new Ubuntu guest."
+      libvirt_guest_network_from_caller:
+        type: "bool"
+        default: false
+        description: "libvirt_guest_network was prepared by the caller, who answers for what it reaches."
+      libvirt_guest_mac:
+        type: "str"
+        default: ""
+        description: "MAC address on a network of the caller (52:54:00:xx:xx:xx)."
+      libvirt_guest_address:
+        type: "str"
+        default: ""
+        description: "Address with prefix length on a network of the caller, such as 192.0.2.10/24."
+      libvirt_guest_gateway:
+        type: "str"
+        default: ""
+        description: "Gateway on a network of the caller."
+      libvirt_guest_name_servers:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Name servers on a network of the caller."
       libvirt_guest_nested_virtualization:
         type: "bool"
         default: false

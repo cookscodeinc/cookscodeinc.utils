@@ -7,7 +7,10 @@
       - ansible_facts["os_family"] == "Debian"
       - ansible_facts["architecture"] == "x86_64"
       - libvirt_guest_os in ["ubuntu", "windows"]
-      - libvirt_guest_os == "windows" or libvirt_guest_ubuntu_version in ["22.04", "24.04"]
+      - >-
+        libvirt_guest_os == "windows" or libvirt_guest_ubuntu_version in ["22.04", "24.04"]
+        or (libvirt_guest_network_from_caller and libvirt_guest_ubuntu_version == "26.04")
+      - libvirt_guest_network_from_caller is boolean
       - libvirt_guest_nested_virtualization is boolean
       - libvirt_guest_define_only is boolean
       - libvirt_guest_stop_on_reboot is boolean
@@ -25,18 +28,49 @@
         not libvirt_guest_define_only
         or (libvirt_guest_network == "" and not libvirt_guest_nested_virtualization)
       - libvirt_guest_uuid == "" or libvirt_guest_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
-      - libvirt_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - libvirt_guest_name is match("^" ~ libvirt_guest_name_prefix | regex_escape ~ "[a-z0-9][a-z0-9-]{0,35}$")
       - >-
         libvirt_guest_os == "windows"
         or (libvirt_guest_image_path is match("^/var/lib/libvirt/images/[a-zA-Z0-9_./-]+$")
         and '.' not in libvirt_guest_image_path.split('/')
         and '..' not in libvirt_guest_image_path.split('/')
         and libvirt_guest_image_sha256 is match("^[0-9a-f]{64}$"))
-      - libvirt_guest_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
-      - libvirt_guest_network == "" or libvirt_guest_network is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
-      - libvirt_guest_vcpus | int >= 1 and libvirt_guest_vcpus | int <= 8
-      - libvirt_guest_memory_mib | int >= 2048 and libvirt_guest_memory_mib | int <= 32768
-      - libvirt_guest_disk_gib | int >= 16 and libvirt_guest_disk_gib | int <= 128
+      - >-
+        libvirt_guest_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
+        or (libvirt_guest_network_from_caller and libvirt_guest_ssh_public_key is match(libvirt_guest_key_form))
+      - >-
+        libvirt_guest_network == "" or libvirt_guest_network is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+        or (libvirt_guest_network_from_caller and libvirt_guest_network is match("^[a-z0-9][a-z0-9-]{0,48}$"))
+      - libvirt_guest_vcpus | int >= 1 and libvirt_guest_vcpus | int <= libvirt_guest_max_vcpus | int
+      - >-
+        (libvirt_guest_memory_mib | int >= 2048
+        or (libvirt_guest_network_from_caller and libvirt_guest_memory_mib | int >= 1024))
+        and libvirt_guest_memory_mib | int <= libvirt_guest_max_memory_mib | int
+      # On a network of the caller the image's own size is the least (below).
+      - libvirt_guest_disk_gib | int >= (1 if libvirt_guest_network_from_caller else 16)
+      - libvirt_guest_disk_gib | int <= libvirt_guest_max_disk_gib | int
+      - libvirt_guest_user is match("^[a-z_][a-z0-9_-]{0,31}$") and libvirt_guest_user != "root"
+
+- name: "Require the settings of a network the caller prepared, and only for one"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not libvirt_guest_network_from_caller
+        or (libvirt_guest_os == "ubuntu" and libvirt_guest_network | length > 0 and not libvirt_guest_define_only
+        and libvirt_guest_uuid | length > 0
+        and libvirt_guest_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
+        and libvirt_guest_address is match("^[0-9]{1,3}([.][0-9]{1,3}){3}/[0-9]{1,2}$")
+        and libvirt_guest_gateway is match("^[0-9]{1,3}([.][0-9]{1,3}){3}$")
+        and libvirt_guest_name_servers | reject("match", "^[0-9]{1,3}([.][0-9]{1,3}){3}$") | list == [])
+      - >-
+        libvirt_guest_network_from_caller
+        or (libvirt_guest_mac == "" and libvirt_guest_address == "" and libvirt_guest_gateway == ""
+        and libvirt_guest_name_servers == [])
+    fail_msg: >-
+      A network of the caller (libvirt_guest_network_from_caller) needs an Ubuntu guest with libvirt_guest_network,
+      libvirt_guest_uuid, libvirt_guest_mac (52:54:00:xx:xx:xx), libvirt_guest_address (with its prefix length),
+      libvirt_guest_gateway and libvirt_guest_name_servers. Without it the last four must be empty.
+    quiet: true
 
 - name: "Require an isolated empty lab before preparing the fixed worker fixture"
   ansible.builtin.command:
@@ -172,6 +206,7 @@
         "user-data" in libvirt_guest_cloud_init.stdout
       - >-
         ("ubuntu" + libvirt_guest_ubuntu_version) in libvirt_guest_osinfo.stdout.replace(",", " ").split()
+        or (libvirt_guest_network_from_caller and libvirt_guest_newest_known | length > 0)
   when: libvirt_guest_os == "ubuntu"
 
 - name: "Resolve explicit host CPU virtualization policy"
@@ -216,7 +251,7 @@
       - libvirt_guest_network_xml.stdout is not search("<virtualport(?:[ />])")
       - libvirt_guest_network_xml.stdout is not search("<portgroup(?:[ />])")
     fail_msg: "Forwarded or externally attached network rejected."
-  when: libvirt_guest_network | length > 0
+  when: libvirt_guest_network | length > 0 and not libvirt_guest_network_from_caller
 
 - name: "Require same-run dedicated fixture network and static addressing support"
   ansible.builtin.assert:
@@ -228,7 +263,7 @@
         libvirt_guest_os == "windows"
         or "network-config" in libvirt_guest_cloud_init.stdout
     fail_msg: "A named network must be freshly prepared by the dedicated network role in this play."
-  when: libvirt_guest_network | length > 0
+  when: libvirt_guest_network | length > 0 and not libvirt_guest_network_from_caller
 
 - name: "Require the legacy or exact bridge-specific guard identity"
   ansible.builtin.assert:
@@ -239,7 +274,7 @@
         ["cookscodeinc_agent_guard",
         "cookscodeinc_agent_guard_" ~ (libvirt_network_verified.bridge | replace("-", "_"))]
     fail_msg: "Unexpected fixture guard identity."
-  when: libvirt_guest_network | length > 0
+  when: libvirt_guest_network | length > 0 and not libvirt_guest_network_from_caller
 
 - name: "Recheck the dedicated firewall guard before guest creation"
   ansible.builtin.command:
@@ -254,13 +289,13 @@
   changed_when: false
   check_mode: false
   become: true
-  when: libvirt_guest_network | length > 0
+  when: libvirt_guest_network | length > 0 and not libvirt_guest_network_from_caller
 
 - name: "Reject a missing or modified fixture guard"
   ansible.builtin.assert:
     that:
       - (libvirt_guest_guard_live.stdout | from_json) == libvirt_network_verified.guard
-  when: libvirt_guest_network | length > 0
+  when: libvirt_guest_network | length > 0 and not libvirt_guest_network_from_caller
 
 - name: "Check the Windows guest inputs and host support"
   ansible.builtin.include_tasks: "configure/02_windows.yml"

@@ -2,8 +2,8 @@
 
 Prepare a dated Ubuntu 22.04 or 24.04 amd64 cloud image from Canonical. Run
 `cookscodeinc.pkgs.libvirt` first for host package prerequisites. This
-utility verifies a detached signed SHA256SUMS with the installed Ubuntu
-cloud image keyring, requires the independently reviewed digest, verifies
+utility verifies a detached signed SHA256SUMS with Ubuntu's signing key,
+which it brings along ([where it is from](files/ubuntu-cloudimage-key.md)), requires the independently reviewed digest, verifies
 the downloaded image, and refuses to overwrite conflicting images.
 
 ## Role Variables
@@ -12,7 +12,9 @@ the downloaded image, and refuses to overwrite conflicting images.
 | :--- | :--- | :--- | :--- |
 | `cloud_image_state` | str | Prepare or verify a source image; present only. | `"present"` |
 | `cloud_image_debug` | bool | Display verified image path and digest. | `false` |
-| `cloud_image_release` | str | Dated release identifier (YYYYMMDD). | `""` |
+| `cloud_image_release` | str | Dated release identifier (YYYYMMDD), or `newest`: Ubuntu's newest image, its digest read from the signed list (`cloud_image_sha256` stays empty). | `""` |
+| `cloud_image_source` | str | Where the images and signed lists come from: Ubuntu, a mirror, or `file:///` and a folder on the host with the same folders in it. The signature is checked in every case. | `"https://cloud-images.ubuntu.com/releases"` |
+| `cloud_image_proxy` | str | Web proxy to fetch them through, such as `http://proxy.example.com:3128`. | `""` |
 | `cloud_image_sha256` | str | Reviewed expected SHA-256. | `""` |
 | `cloud_image_ubuntu_version` | str | Ubuntu LTS: 22.04 or 24.04. | `"24.04"` |
 | `cloud_image_export_offline` | bool | Export the signed Jammy image and baseline locally. | `false` |

@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point "lifecycle_lock_release": give the lock back that lifecycle_lock_take took. Another run's lock stays.
+- name: "Give the host's libvirt lifecycle lock back"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/run_lock.py') }}"
+      - "release"
+      - "{{ libvirt_network_lock_run }}"
+  changed_when: false
+  become: true
+  when:
+    - not ansible_check_mode
+    - libvirt_network_lock_run | default("") | length > 0

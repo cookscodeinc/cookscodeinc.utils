@@ -19,6 +19,8 @@
       network: "{{ libvirt_guest_network }}"
       network_uuid: "{{ libvirt_guest_expected_network_uuid }}"
       directory: "{{ libvirt_guest_directory }}"
+      name_prefix: "{{ libvirt_guest_name_prefix }}"
+      network_from_caller: "{{ libvirt_guest_network_from_caller | bool }}"
   register: libvirt_guest_teardown_probe
   changed_when: false
   check_mode: false

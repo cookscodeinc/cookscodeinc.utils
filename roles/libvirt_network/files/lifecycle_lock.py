@@ -1,8 +1,15 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Verify the root-held host transaction lock, without acquiring or changing it."""
+"""Verify the root-held host transaction lock, without acquiring or changing it.
 
+Without an argument: a process this run descends from holds the lock (the recovery, a launcher). With a run's number:
+the holder that run_lock.py started for this run has it.
+"""
+
+import json
 import os
+import re
+import socket
 import stat
 import sys
 from pathlib import Path
@@ -46,6 +53,30 @@ def exclusive_holders(rows, device):
                 yield int(parts[4])
 
 
+def verify_run(lock, proc, expected_uid, run):
+    """The holder of this run answers, and it is the process that has the lock."""
+    group = re.search(
+        r"^0::(/.*/session-[^/]+[.]scope)$",
+        (proc / "self/cgroup").read_text(encoding="ascii"),
+        re.M,
+    )
+    request = {
+        "do": "check",
+        "run": run,
+        "watch": "scope:" + group.group(1) if group else "",
+    }
+    with socket.socket(socket.AF_UNIX) as line:
+        line.settimeout(10)
+        try:
+            line.connect(str(lock.parent / "run.sock"))
+            line.sendall(json.dumps(request).encode() + b"\n")
+            answer = json.loads(line.makefile().readline())
+        except (OSError, ValueError):
+            answer = {"mine": False}
+    check(answer["mine"], "This run does not hold the host lifecycle lock any more")
+    verify_lock(lock, proc, expected_uid, answer["holder"])
+
+
 def verify_lock(lock, proc, expected_uid, parent):
     directory = lock.parent.lstat()
     check(
@@ -83,6 +114,9 @@ def verify_lock(lock, proc, expected_uid, parent):
 if __name__ == "__main__":
     try:
         check(os.geteuid() == 0, "Root-owned lifecycle transaction required")
-        verify_lock(LOCK, Path("/proc"), 0, os.getppid())
+        if sys.argv[1:] and sys.argv[1]:
+            verify_run(LOCK, Path("/proc"), 0, sys.argv[1])
+        else:
+            verify_lock(LOCK, Path("/proc"), 0, os.getppid())
     except (OSError, ValueError, KeyError) as error:
         sys.exit(f"Lifecycle lock refused: {error}")

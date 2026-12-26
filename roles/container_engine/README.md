@@ -35,6 +35,13 @@ volume removal. Missing Compose files make removal a no-op. Check mode
 never invokes mutating Compose commands. Commands are reported as changed
 when executed; Podman runtime idempotence is not inferred from text output.
 
+## Dry runs (`--check`)
+
+Before the first installation a dry run has written no Compose file. With `present` the role then reports `changed`, says
+that a real run starts the stack here, and goes on; only the missing file is let pass, and a real run without it fails.
+A dry run cannot tell a file that is not written yet from one that the calling role never writes. With the file there,
+Docker Compose is asked in a dry run too; Podman is not.
+
 ## Usage Examples
 
 ### Example 1: Deploying a Stack via Docker Compose

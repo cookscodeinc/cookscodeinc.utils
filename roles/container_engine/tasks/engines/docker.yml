@@ -16,6 +16,18 @@
     - container_engine_desired_state | default('present') in ['absent', 'teardown']
     - container_engine_compose_file_status.stat.exists
 
+# A dry run writes no file, so before the first installation Compose has nothing to read. Only that is let pass.
+- name: Say that a real run starts the stack
+  ansible.builtin.debug:
+    msg: >-
+      {{ container_engine_file.compose }} is not there yet, so this dry run cannot ask Compose. A real run starts the
+      stack here, once the calling role has written the file.
+  changed_when: true
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - ansible_check_mode
+    - not container_engine_compose_file_status.stat.exists
+
 - name: Compare the configuration files with what the running containers read
   ansible.builtin.include_tasks: "docker_configuration.yml"
   when:
@@ -36,7 +48,9 @@
   # Compose does not hand on "provenance: false" of a Compose file, so Docker's own switch is set here.
   environment:
     BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
-  when: container_engine_desired_state | default('present') == 'present'
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - container_engine_compose_file_status.stat.exists or not ansible_check_mode
 
 # Only now: when the start fails, the next run sees the change again.
 - name: Remember what the containers were started with

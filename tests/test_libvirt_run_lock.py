@@ -71,7 +71,8 @@ def place(tmp_path: Path):
     folder.mkdir(mode=0o700)
     (tmp_path / "bin").mkdir()
     started = tmp_path / "started"
-    starter = '#!/bin/bash\nwhile [ "$1" != "--" ]; do shift; done; shift\nsetsid "$@" > /dev/null 2>&1 < /dev/null &\n'
+    starter = f'#!/bin/bash\nprintf "%s\\n" "$@" > "{tmp_path}/asked"\n'
+    starter += 'while [ "$1" != "--" ]; do shift; done; shift\nsetsid "$@" > /dev/null 2>&1 < /dev/null &\n'
     (tmp_path / "bin/systemd-run").write_text(
         starter + f'echo $! >> "{started}"\n', encoding="utf-8"
     )
@@ -283,3 +284,16 @@ def test_an_ssh_session_is_alive_while_something_but_sshd_runs_in_it(
         for process in (daemon, command):
             process.kill()
             process.wait()
+
+
+def test_the_unit_says_what_it_is(place, tmp_path: Path) -> None:
+    """systemctl list-units would show the whole program otherwise."""
+    run = place("one")
+    assert run.take()[0] == 0
+    asked = (tmp_path / "asked").read_text(encoding="utf-8").splitlines()
+    (said,) = [line for line in asked if line.startswith("--description=")]
+    assert (
+        said
+        == f"--description=The host's libvirt lock, held for the run {run.name[:8]} of Ansible"
+    )
+    assert asked.index(said) < asked.index("--")

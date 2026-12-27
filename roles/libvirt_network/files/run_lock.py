@@ -228,6 +228,8 @@ def take(run, wait, idle):
             "--quiet",
             "--collect",
             f"--unit={unit}",
+            # Else systemctl shows this whole program as the unit's description.
+            f"--description=The host's libvirt lock, held for the run {run[:8]} of Ansible",
             "--",
             "/usr/bin/python3",
             "-I",

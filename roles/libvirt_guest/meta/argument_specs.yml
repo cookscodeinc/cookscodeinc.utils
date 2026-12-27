@@ -93,12 +93,18 @@ argument_specs:
       libvirt_guest_gateway:
         type: "str"
         default: ""
-        description: "Gateway on a network of the caller."
+        description: "Gateway on a network of the caller; empty for one that leads nowhere."
       libvirt_guest_name_servers:
         type: "list"
         elements: "str"
         default: []
-        description: "Name servers on a network of the caller."
+        description: "Name servers on a network of the caller; empty for none."
+      libvirt_guest_proxy:
+        type: "str"
+        default: ""
+        description: >-
+          Web proxy of a new Ubuntu guest on a network of the caller, http://ADDRESS:PORT. The first start writes it for
+          apt and into /etc/environment. Empty for none.
       libvirt_guest_nested_virtualization:
         type: "bool"
         default: false
@@ -288,6 +294,10 @@ argument_specs:
         type: "int"
         default: 32
         description: "Resize: room in GiB the disk's file system must keep when the guest has filled its disk."
+      libvirt_guest_resize_in_guest:
+        type: "bool"
+        default: true
+        description: "Resize: false does nothing inside the guest and does not wait until it answers."
       libvirt_guest_resize_guest_command:
         type: "list"
         elements: "str"

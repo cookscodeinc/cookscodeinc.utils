@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    libvirt_network - recover, persist, start, stop and teardown accept the lock that the run took itself with
+    lifecycle_lock_take, as libvirt_guest does already. Nothing changes for a run that holds the lock as
+    before.

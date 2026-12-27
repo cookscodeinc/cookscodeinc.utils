@@ -23,6 +23,8 @@
       - -B
       - -c
       - "{{ lookup('ansible.builtin.file', role_path ~ '/files/lifecycle_lock.py') }}"
+      # The run's number, when the run took the lock itself (lifecycle_lock_take).
+      - "{{ libvirt_network_lock_run | default('') }}"
   changed_when: false
   become: true
   when:

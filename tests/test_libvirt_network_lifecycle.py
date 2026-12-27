@@ -223,7 +223,9 @@ def test_candidate_mutation_requires_real_host_transaction():
         if task["name"] == "Read back fixture identity and exact containment"
     )
     assert gate["become"] is True
-    assert "lifecycle_lock.py" in gate["ansible.builtin.command"]["argv"][-1]
+    # The program, and the number of a run that took the lock itself.
+    program, run = gate["ansible.builtin.command"]["argv"][-2:]
+    assert "lifecycle_lock.py" in program and "libvirt_network_lock_run" in run
     assert (
         lifecycle.index(gate)
         < lifecycle.index(probe)

@@ -123,6 +123,7 @@ the host holds it for the run, and gives it up when the run is over or dead:
         name: "cookscodeinc.utils.libvirt_network"
         tasks_from: "lifecycle_lock_take"
     # Work here. Hand libvirt_network_lock_run to the roles that check the lock.
+    # This role's own states read it by themselves.
   always:
     - ansible.builtin.include_role:
         name: "cookscodeinc.utils.libvirt_network"

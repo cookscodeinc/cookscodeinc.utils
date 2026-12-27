@@ -39,8 +39,9 @@ Teardown of a guest that has a network removes it with its disk: see
 | `libvirt_guest_network_from_caller` | `false` | `true`: `libvirt_guest_network` was prepared by the caller, who answers for what it reaches: see [A network of the caller](#a-network-of-the-caller). |
 | `libvirt_guest_mac` | `""` | Only on a network of the caller, and then needed: the MAC address, `52:54:00:xx:xx:xx`. |
 | `libvirt_guest_address` | `""` | The same: the address with its prefix length, such as `192.0.2.10/24`. |
-| `libvirt_guest_gateway` | `""` | The same: the gateway. |
-| `libvirt_guest_name_servers` | `[]` | The same: the name servers. |
+| `libvirt_guest_gateway` | `""` | The same: the gateway; empty for a network that leads nowhere. |
+| `libvirt_guest_name_servers` | `[]` | The same: the name servers; empty for none. |
+| `libvirt_guest_proxy` | `""` | Only on a network of the caller: the web proxy of the new guest, `http://ADDRESS:PORT`. The first start writes it for apt (`/etc/apt/apt.conf.d/90cookscodeinc-proxy`) and for other programs (`/etc/environment`). |
 | `libvirt_guest_network` | `""` | Existing dedicated non-forwarding libvirt network; empty creates a guest without networking. |
 | `libvirt_guest_vcpus` | `2` | Virtual CPU count. |
 | `libvirt_guest_memory_mib` | `4096` | Memory allocation in MiB. A new guest takes 2048 to 32768 (Windows: at least 4096); the host's free memory is not checked at creation. |
@@ -77,6 +78,7 @@ Teardown of a guest that has a network removes it with its disk: see
 | `libvirt_guest_resize_cpu_memory` | `true` | Resize: `false` leaves the vCPUs and memory as they are, so the guest is never shut down. |
 | `libvirt_guest_resize_disk_gib` | `0` | Resize: the disk's new size in GiB, never a smaller one; `0` leaves the disk alone. |
 | `libvirt_guest_resize_disk_reserve_gib` | `32` | Resize: room in GiB the disk's file system must keep when the guest has filled its whole disk. |
+| `libvirt_guest_resize_in_guest` | `true` | Resize: `false` does nothing inside the guest and does not wait for it; an Ubuntu cloud image takes a larger disk into use at its next start. |
 | `libvirt_guest_resize_guest_command` | `[]` | Resize: command on the libvirt host that runs a program as root in the guest, when the play does not run on the guest. |
 
 Provide a dedicated fixture public key, never the private key. The guest
@@ -96,8 +98,8 @@ model, deploys Desktop Commander or grants the current agent libvirt access.
 
 By default a guest is made only on a guarded network of `cookscodeinc.utils.libvirt_network` that leads nowhere. With
 `libvirt_guest_network_from_caller: true` a role that prepares its own network (its bridge, its firewall, its way to the
-internet) can use this one for the guest: the guard is not asked for, and address, gateway, name servers and MAC address are
-settings. RSA, ECDSA and security keys are taken, the least memory is 1024 MiB, the least disk is the image's own size, and
+internet) can use this one for the guest: the guard is not asked for, and address, gateway, name servers, web proxy and MAC
+address are settings. RSA, ECDSA and security keys are taken, the least memory is 1024 MiB, the least disk is the image's own size, and
 the guest gets its name as host name. Making such a guest needs `libvirt_guest_uuid` and the host's lifecycle lock
 (`cookscodeinc.utils.libvirt_network`, `lifecycle_lock_take`; hand on `libvirt_network_lock_run`). Its UUID is also written
 into `guest-uuid` in its folder before the disk is made: it says whose folder it is when a run breaks off. The removal takes
@@ -343,6 +345,9 @@ so it can stand in a play that runs often. Otherwise it:
 If the guest does not shut down in `libvirt_guest_shutdown_timeout`, or does not start with the new size, the run stops
 with the reason, the old size stays or is put back, and the services are started again. Guests with NUMA cells, pinned
 or individually managed vCPUs are refused.
+
+A run that holds the lifecycle lock itself (`cookscodeinc.utils.libvirt_network`, `lifecycle_lock_take`) hands on
+`libvirt_network_lock_run`; the resize then works under that lock.
 
 Run it on the guest to use step 2, with the libvirt host in `libvirt_guest_resize_host`:
 

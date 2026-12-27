@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - the entry point ``resize`` works under a lifecycle lock that the run took itself
+    (``libvirt_network_lock_run``), and ``libvirt_guest_resize_in_guest: false`` resizes a guest from its host alone,
+    without signing in to it.

@@ -8,7 +8,8 @@ JSON: uri, name, uuid, host_uuid, cpu_memory, vcpus, memory_mib, reserve_mib, di
 shutdown_timeout, start, lock. Without cpu_memory the vCPUs and memory stay as they are; disk_gib 0 leaves the disk.
 
 inspect changes nothing and lists in "obstacles" everything that is in the way. The other two hold the host's libvirt
-lifecycle lock for the whole change and refuse with those obstacles.
+lifecycle lock (lock, its file; empty when the run that calls this holds it) for the whole change and refuse with those
+obstacles.
 grow makes the guest's one disk larger, never smaller: of a running guest while it runs, of a guest that is off in its
 file. Nothing in the disk is moved or deleted.
 apply asks the guest to shut down (never by force), changes only the memory and vCPU count of its definition and starts
@@ -291,7 +292,7 @@ def main(argv):
     for key in ("start", "cpu_memory"):
         want[key] = str(want[key]).lower() == "true"
     guest = Guest(want)
-    lock = hold_lock(Path(want["lock"])) if argv[0] != "inspect" else None
+    lock = hold_lock(Path(want["lock"])) if argv[0] != "inspect" and want["lock"] else None
     try:
         state, xml, before, disk, obstacles = guest.check()
         restart, larger = before != guest.target, bool(disk and disk["changed"])

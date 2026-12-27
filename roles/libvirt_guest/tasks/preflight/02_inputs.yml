@@ -60,16 +60,18 @@
         and libvirt_guest_uuid | length > 0
         and libvirt_guest_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
         and libvirt_guest_address is match("^[0-9]{1,3}([.][0-9]{1,3}){3}/[0-9]{1,2}$")
-        and libvirt_guest_gateway is match("^[0-9]{1,3}([.][0-9]{1,3}){3}$")
+        and (libvirt_guest_gateway == "" or libvirt_guest_gateway is match("^[0-9]{1,3}([.][0-9]{1,3}){3}$"))
+        and (libvirt_guest_proxy == "" or libvirt_guest_proxy is match("^http://[0-9]{1,3}([.][0-9]{1,3}){3}:[0-9]{1,5}$"))
         and libvirt_guest_name_servers | reject("match", "^[0-9]{1,3}([.][0-9]{1,3}){3}$") | list == [])
       - >-
         libvirt_guest_network_from_caller
         or (libvirt_guest_mac == "" and libvirt_guest_address == "" and libvirt_guest_gateway == ""
-        and libvirt_guest_name_servers == [])
+        and libvirt_guest_name_servers == [] and libvirt_guest_proxy == "")
     fail_msg: >-
       A network of the caller (libvirt_guest_network_from_caller) needs an Ubuntu guest with libvirt_guest_network,
-      libvirt_guest_uuid, libvirt_guest_mac (52:54:00:xx:xx:xx), libvirt_guest_address (with its prefix length),
-      libvirt_guest_gateway and libvirt_guest_name_servers. Without it the last four must be empty.
+      libvirt_guest_uuid, libvirt_guest_mac (52:54:00:xx:xx:xx) and libvirt_guest_address (with its prefix length).
+      libvirt_guest_gateway, libvirt_guest_name_servers and libvirt_guest_proxy (http://ADDRESS:PORT) may be empty there.
+      Without such a network the last five must be empty.
     quiet: true
 
 - name: "Require an isolated empty lab before preparing the fixed worker fixture"

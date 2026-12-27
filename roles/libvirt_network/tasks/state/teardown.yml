@@ -26,6 +26,7 @@
       - -B
       - -c
       - "{{ lookup('ansible.builtin.file', role_path ~ '/files/lifecycle_lock.py') }}"
+      - "{{ libvirt_network_lock_run | default('') }}"
   changed_when: false
   become: true
   when: not ansible_check_mode

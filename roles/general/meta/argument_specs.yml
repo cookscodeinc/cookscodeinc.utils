@@ -48,3 +48,20 @@ argument_specs:
         type: bool
         default: false
         description: "Granular flag toggle to explicitly trigger the 'update-alternatives.yml' task block."
+      general_rolling_updates_service:
+        type: "str"
+        description: >-
+          Entry point rolling_updates: a service that must run before patching and again after it (empty: no check).
+        default: ""
+      general_rolling_updates_hold_packages:
+        type: "list"
+        description: "Packages DNF leaves as they are."
+        default: []
+      general_fqdn_domain:
+        type: "str"
+        description: "Entry point fqdn_fix: the domain of the machine's full name."
+        default: ""
+  rolling_updates:
+    short_description: "Upgrade one machine and reboot it only when the system asks for it."
+  fqdn_fix:
+    short_description: "Give the machine its full name in the 127.0.1.1 line of /etc/hosts."

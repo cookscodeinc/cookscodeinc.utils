@@ -24,3 +24,8 @@ user_enable_bash: false
 
 # The local controller path tracking the active public key to copy to the target host
 user_public_key_path: "~/.ssh/id_ed25519.pub"
+
+# Reserved account names (entry point reserved_names).
+user_reserved_check_names: []
+user_reserved_names: []
+user_reserved_name_prefixes: []

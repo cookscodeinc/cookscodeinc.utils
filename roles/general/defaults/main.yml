@@ -12,3 +12,8 @@ general_enable_package_facts: false
 general_enable_reload_shell: false
 general_enable_sudo_user_facts: false
 general_enable_update_alternatives: false
+
+# Entry points rolling_updates and fqdn_fix (tasks_from).
+general_rolling_updates_service: ""
+general_rolling_updates_hold_packages: []
+general_fqdn_domain: ""

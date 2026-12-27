@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    general - new entry points rolling_updates (upgrade, reboot only when asked, service check) and fqdn_fix (the
+    127.0.1.1 line of /etc/hosts).
+  - "user - new entry point reserved_names: refuses reserved account names before any account is made."

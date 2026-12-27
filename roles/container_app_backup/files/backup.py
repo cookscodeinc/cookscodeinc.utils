@@ -23,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import glob
+import hashlib
 import http.client
 import json
 import os
@@ -197,9 +198,23 @@ def strangers(config: dict[str, Any], folder: Path) -> list[str]:
     return sorted(path.name for path in folder.iterdir() if not ours(path))
 
 
+def require_lines(config: dict[str, Any]) -> None:
+    """Files that hold what the settings say they hold, compared by the SHA-256 of a line: keys that are not in the backup
+    and are kept elsewhere. No value is read into a message."""
+    for wanted in config.get("expected_lines", []):
+        path = Path(wanted["path"])
+        lines = path.read_bytes().splitlines() if path.is_file() else []
+        require(
+            any(hashlib.sha256(line.strip()).hexdigest() == wanted["sha256"] for line in lines),
+            f"{path} does not hold the value the settings give for it, so a backup could not be restored with them: "
+            f"set the value this installation uses. Nothing was copied and {config['app']} was not touched",
+        )
+
+
 def check(config: dict[str, Any]) -> None:
     """The backup folder is not there yet, or empty (whoever made it), or holds this app's backups. Everything else is
     refused, and the message says what to do."""
+    require_lines(config)
     require_disk(config)
     folder = Path(config["destination"])
     if not os.path.lexists(folder):
@@ -365,6 +380,16 @@ def straight(folder: Path, path: str) -> bool:
     return os.path.realpath(folder / path) == os.path.join(os.path.realpath(folder), path)
 
 
+def postgres(config: dict[str, Any]) -> bool:
+    """A database that is a whole folder (PostgreSQL's data folder), not one SQLite file."""
+    return config["database"].get("engine", "sqlite") == "postgres"
+
+
+def left_out(config: dict[str, Any], part: str) -> list[str]:
+    """rsync's options for the files of a source that are never copied (keys, for example)."""
+    return [f"--exclude=/{path}" for source in config["sources"] if source["name"] == part for path in source.get("exclude", [])]
+
+
 def require_database_inside(config: dict[str, Any], sources: dict[str, Path]) -> None:
     folder = sources[config["database"]["source"]]
     for path in config["database"]["paths"]:
@@ -376,7 +401,11 @@ def require_database_inside(config: dict[str, Any], sources: dict[str, Path]) ->
 
 
 def database_size(config: dict[str, Any], folder: Path) -> int:
-    """The room SQLite's check needs: it reads a copy of its own (check_database)."""
+    """The room beside what rsync counts: SQLite's check reads a copy of its own (check_database). PostgreSQL's folder is
+    copied whole every night, also where nothing in it changed, so it counts at its real size."""
+    if postgres(config):
+        files = (path for name in config["database"]["paths"] for path in (folder / name).rglob("*"))
+        return sum(path.lstat().st_size for path in files if path.is_file() and not path.is_symlink())
     paths = [folder / f"{path}{side}" for path in config["database"]["paths"] for side in BESIDE]
     return sum(path.stat().st_size for path in paths if path.is_file())
 
@@ -422,7 +451,7 @@ def copy_settings(path: Path, target: Path, before: Path | None, pause: int) -> 
         copy(str(path), target, before, allowed=(0, VANISHED))
 
 
-def measure(source: str, target: Path, before: Path | None) -> tuple[int, int]:
+def measure(source: str, target: Path, before: Path | None, *options: str) -> tuple[int, int]:
     """Bytes in SOURCE, and how many of them a copy would write.
 
     Counted from rsync's list of changes, a line for each file that is not simply linked. Its own total leaves out
@@ -436,6 +465,7 @@ def measure(source: str, target: Path, before: Path | None) -> tuple[int, int]:
         "--stats",
         "--no-human-readable",
         "--out-format=%i %l",
+        *options,
         allowed=(0, PARTIAL, VANISHED),
     )
     total = re.search(r"^Total file size: ([0-9,]+)", said, re.MULTILINE)
@@ -470,7 +500,8 @@ def database_files(config: dict[str, Any], copied: Path) -> Path:
     """The one database file in a copy (some versions of an app keep it in another folder)."""
     folder = copied / config["database"]["source"]
     paths = [path for path in config["database"]["paths"] if straight(folder, path)]
-    found = [folder / path for path in paths if (folder / path).is_file()]
+    there = Path.is_dir if postgres(config) else Path.is_file
+    found = [folder / path for path in paths if there(folder / path)]
     require(len(found) == 1, f"expected one database in the copy, found {len(found)}")
     return found[0]
 
@@ -478,6 +509,15 @@ def database_files(config: dict[str, Any], copied: Path) -> Path:
 def check_database(config: dict[str, Any], folder: Path, copied: Path) -> None:
     """Let SQLite check a second copy of the copied database: opening the backup itself would change it."""
     source = database_files(config, copied)
+    if postgres(config):
+        # The app was stopped, so no process of the server is left and it recovers the copy as after a power cut. Only the
+        # server itself could say more; here: the folder is a data folder and the copy of it is not empty.
+        version, control = source / "PG_VERSION", source / "global/pg_control"
+        require(
+            version.is_file() and control.is_file() and version.stat().st_size > 0 and control.stat().st_size > 0,
+            "the copied database folder has no PG_VERSION or global/pg_control: it is no PostgreSQL data folder",
+        )
+        return
     with tempfile.TemporaryDirectory(dir=folder, prefix=".unfinished-check-") as work:
         fresh = Path(work) / source.name
         shutil.copyfile(source, fresh)
@@ -504,7 +544,10 @@ def check_database(config: dict[str, Any], folder: Path, copied: Path) -> None:
 
 
 class App:
-    """The app's one container. A note on disk says that a backup is stopping or has stopped it, until it runs again."""
+    """The app's one container. A note on disk says that a backup is stopping or has stopped it, until it runs again.
+
+    With "hold": "pause" its processes are frozen instead: the container and its network stay, so containers that share
+    that network stay joined to it. "Stopped" below then means paused."""
 
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
@@ -513,6 +556,7 @@ class App:
         self.stopped_at = 0.0
         # From the stop until it answers again.
         self.stopped_seconds = 0.0
+        self.pauses = config.get("hold", "stop") == "pause"
 
     def docker(self, *arguments: str, more_seconds: int = 0) -> str:
         """Ask Docker, with a time limit: a Docker that hangs must not keep the app down."""
@@ -520,6 +564,10 @@ class App:
         return command("docker", *arguments, cwd=Path(self.config["project"]), seconds=seconds)
 
     def container(self) -> dict[str, Any]:
+        return self.find()[1]
+
+    def find(self) -> tuple[str, dict[str, Any]]:
+        """The app's container: its ID, and whether it runs and from which image."""
         service = self.config["service"]
         names = self.docker("compose", "ps", "--all", "--quiet", service).split()
         said = self.docker("container", "inspect", "--format", INSPECT, *names) if names else ""
@@ -529,7 +577,32 @@ class App:
             f"expected one {service} container in {self.config['project']}, found {len(found)}",
         )
         running, image_id, image = found[0][:3]
-        return {"running": running == "true", "image_id": image_id, "image": image}
+        identity = names[[line.split()[3:] != ["True"] for line in said.splitlines()].index(True)]
+        return identity, {"running": running == "true", "image_id": image_id, "image": image}
+
+    def state(self) -> dict[str, Any]:
+        """Whether it is paused, when it was started, and its name."""
+        said = self.docker(
+            "container", "inspect", "--format", "{{.State.Paused}} {{.State.StartedAt}} {{.Name}}", self.find()[0]
+        )
+        paused, started, name = said.split()
+        return {"paused": paused == "true", "started": started.rstrip("Z"), "name": name.lstrip("/")}
+
+    def held(self) -> bool:
+        """Whether it stands still: stopped, or paused."""
+        return not self.container()["running"] or (self.pauses and self.state()["paused"])
+
+    def sharers(self) -> dict[str, bool]:
+        """The running containers that use its network: name -> started after it, so joined to the network it has now."""
+        owner, state = self.find()[0], self.state()
+        ids = self.docker("ps", "--quiet", "--no-trunc").split()
+        form = "{{.HostConfig.NetworkMode}} {{.State.StartedAt}} {{.Name}}"
+        said = self.docker("container", "inspect", "--format", form, *ids) if ids else ""
+        return {
+            name.lstrip("/"): started.rstrip("Z") >= state["started"]
+            for mode, started, name in map(str.split, said.splitlines())
+            if mode in (f"container:{owner}", f"container:{state['name']}")
+        }
 
     def write_note(self, text: str) -> None:
         with self.note.open("w") as note:
@@ -543,8 +616,11 @@ class App:
 
     def stop(self) -> None:
         self.write_note("stopping")
-        self.compose_stop()
-        require(not self.container()["running"], f"{self.name} did not stop")
+        if self.pauses:
+            self.docker("compose", "pause", self.config["service"])
+        else:
+            self.compose_stop()
+        require(self.held(), f"{self.name} did not stop")
         self.write_note("stopped")
 
     def seconds_left(self) -> float | None:
@@ -579,12 +655,18 @@ class App:
             cut_off = True
             with contextlib.suppress(Exception):
                 cut_off = self.note.exists() and self.note.read_bytes() != b"stopped"
-            if cut_off:
+            if cut_off and not self.pauses:
                 with contextlib.suppress(Exception):
                     self.compose_stop()
             try:
-                self.docker("compose", "start", self.config["service"])
-                if self.container()["running"]:
+                if cut_off and self.pauses and self.container()["running"]:
+                    self.finish_pause()
+                if self.pauses and self.container()["running"]:
+                    if self.state()["paused"]:
+                        self.docker("compose", "unpause", self.config["service"])
+                else:
+                    self.docker("compose", "start", self.config["service"])
+                if self.container()["running"] and not (self.pauses and self.state()["paused"]):
                     break
                 problem = "its container does not run after the start"
             except Exception as error:
@@ -597,6 +679,15 @@ class App:
             # It runs. Failing here would make systemd try again, and that would stop it again.
             print(f"{self.name} runs, but the note {self.note} could not be removed: {error}", file=sys.stderr)
 
+    def finish_pause(self) -> None:
+        """A pause that was cut off may still be going on in Docker: ask again, until Docker has answered. Otherwise
+        it could freeze the app after the note is gone."""
+        try:
+            self.docker("compose", "pause", self.config["service"])
+        except Exception:
+            if not self.state()["paused"]:
+                raise
+
     def start_if_left_stopped(self) -> bool:
         if not self.note.exists():
             return False
@@ -606,19 +697,21 @@ class App:
     @contextlib.contextmanager
     def stopped(self) -> Iterator[None]:
         """The app does not run inside this block. It is started again afterwards, whatever happened."""
-        if not self.container()["running"]:
+        # The note of an earlier backup was dealt with before: a pause found now is not this program's to end.
+        require(
+            not (self.pauses and self.container()["running"] and self.state()["paused"]),
+            f"{self.name} is paused and no backup paused it: unpause it, then run the backup again",
+        )
+        if self.held():
             print(f"{self.name} was not running: copied as it is, and not started")
             yield
-            require(not self.container()["running"], f"{self.name} was started during the copy")
+            require(self.held(), f"{self.name} was started during the copy")
             return
         self.stopped_at = time.monotonic()
         try:
             self.stop()
             yield
-            require(
-                not self.container()["running"],
-                f"{self.name} was started by something else during the copy, so the copy does not count",
-            )
+            require(self.held(), f"{self.name} was started by something else during the copy, so the copy does not count")
         finally:
             self.start()
 
@@ -665,6 +758,7 @@ def write_json(path: Path, content: dict[str, Any]) -> None:
 
 
 def make_backup(config: dict[str, Any], app: App) -> str:
+    require_lines(config)
     folder = destination(config)
     clear_leftovers(folder)
     sources = app_sources(config, folder)
@@ -683,7 +777,7 @@ def make_backup(config: dict[str, Any], app: App) -> str:
     try:
         for path in (work, first):
             path.mkdir(mode=0o700)
-        sizes = [measure(f"{path}/", first / part, old(part)) for part, path in sources.items()]
+        sizes = [measure(f"{path}/", first / part, old(part), *left_out(config, part)) for part, path in sources.items()]
         for path in helpers:
             place = Path("host", *path.parent.parts[1:])
             (work / place).mkdir(parents=True, exist_ok=True)
@@ -692,13 +786,15 @@ def make_backup(config: dict[str, Any], app: App) -> str:
         require_room(config, folder, new + database_size(config, sources[config["database"]["source"]]))
 
         # The database is left out here, so it is always copied while the app is stopped.
-        database = [f"--exclude=/{path}{side}" for path in config["database"]["paths"] for side in BESIDE]
+        sides = ("",) if postgres(config) else BESIDE
+        database = [f"--exclude=/{path}{side}" for path in config["database"]["paths"] for side in sides]
         for part, path in sources.items():
-            leave_out = database if part == config["database"]["source"] else []
+            leave_out = left_out(config, part) + (database if part == config["database"]["source"] else [])
             copy(f"{path}/", first / part, old(part), *leave_out, allowed=(0, PARTIAL, VANISHED))
+        shared = app.sharers() if app.pauses and not app.held() else {}
         with app.stopped():
             for part, path in sources.items():
-                copy(f"{path}/", work / part, first / part, seconds=app.seconds_left())
+                copy(f"{path}/", work / part, first / part, *left_out(config, part), seconds=app.seconds_left())
         answered = app.answers()
         for path in helpers:
             place = Path("host", *path.parent.parts[1:])
@@ -741,6 +837,15 @@ def make_backup(config: dict[str, Any], app: App) -> str:
         f"{app.name} backup {folder / name}: {size(total)}, {size(new)} of it new; "
         f"{app.name} was down for {app.stopped_seconds} seconds; {left} backups kept"
     )
+    if app.pauses and shared:
+        now = app.sharers()
+        apart = sorted(set(shared) - {other for other, joined in now.items() if joined})
+        apart += sorted(other for other, joined in now.items() if not joined and other not in apart)
+        require(
+            not apart,
+            f"the backup {name} is complete, but {', '.join(apart)} is not joined to the network of {app.name}: "
+            "restart it",
+        )
     require(
         answered,
         f"the backup {name} is complete, but {app.name} does not answer at {config['answers']} "
@@ -813,7 +918,9 @@ def stand_in(config: dict[str, Any]) -> dict[str, Any]:
         target.mkdir(mode=0o700)
         parts = [source["name"] for source in config["sources"]]
         needed = sum(measure(f"{backup / part}/", target / part, None)[1] for part in parts)
-        require_room(config, folder, needed + database_size(config, backup / config["database"]["source"]))
+        # No check copy is made of PostgreSQL's folder: the stand-in's copy of it is counted in NEEDED.
+        extra = 0 if postgres(config) else database_size(config, backup / config["database"]["source"])
+        require_room(config, folder, needed + extra)
         for part in parts:
             copy(f"{backup / part}/", target / part, None)
             differences = copy(

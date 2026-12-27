@@ -40,3 +40,5 @@ __container_app_backup_config:
   host_paths: "{{ container_app_backup_host_paths }}"
   accepted_links: "{{ container_app_backup_accepted_links }}"
   database: "{{ container_app_backup_database }}"
+  hold: "{{ container_app_backup_hold }}"
+  expected_lines: "{{ container_app_backup_expected_lines }}"

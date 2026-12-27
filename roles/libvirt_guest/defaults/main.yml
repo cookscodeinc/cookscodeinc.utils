@@ -96,7 +96,8 @@ libvirt_guest_windows_extra_public_keys: []
 # Windows: state/windows_reinstall.yml deletes an existing guest's disk and installs Windows again; it acts only with
 # this set to true (give it with -e on the run that should do it) and libvirt_guest_expected_uuid.
 libvirt_guest_windows_reinstall_approved: false
-# Entry point resize (tasks_from: resize): change an existing guest to libvirt_guest_vcpus and libvirt_guest_memory_mib.
+# Entry point resize (tasks_from: resize): change an existing guest to libvirt_guest_vcpus and libvirt_guest_memory_mib,
+# and its disk to libvirt_guest_resize_disk_gib.
 # The host that runs libvirt, when the play runs on the guest (needed to stop services in it first); empty: this host.
 libvirt_guest_resize_host: ""
 # In the guest, before it shuts down: wait until this command prints nothing (no work left), at most this many
@@ -112,3 +113,13 @@ libvirt_guest_resize_start: false
 libvirt_guest_resize_reserve_mib: 8192
 # Seconds the guest may take to answer again after it started.
 libvirt_guest_resize_boot_timeout: 240
+# false: leave the vCPUs and memory as they are, so that the guest is never shut down (only its disk grows).
+libvirt_guest_resize_cpu_memory: true
+# The disk's new size in GiB; 0 leaves the disk alone. It only grows, while the guest runs or while it is off, and the
+# root file system in a running guest grows with it.
+libvirt_guest_resize_disk_gib: 0
+# Room in GiB that the disk's file system must keep when the guest has filled its whole disk; refused otherwise.
+libvirt_guest_resize_disk_reserve_gib: 32
+# When the play does not run on the guest itself: the command on the host that runs libvirt which runs a program as root
+# in the guest, for example ["ssh", "-i", "/etc/example/key", "admin@192.0.2.10", "sudo", "-n"].
+libvirt_guest_resize_guest_command: []

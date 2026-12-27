@@ -1,22 +1,29 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Entry point "resize" (include_role with tasks_from: resize): give an existing guest libvirt_guest_vcpus and
-# libvirt_guest_memory_mib. Nothing happens when it already has them. See README.md, "Resize an existing guest".
+# Entry point "resize" (include_role with tasks_from: resize): give an existing guest libvirt_guest_vcpus,
+# libvirt_guest_memory_mib and a disk of libvirt_guest_resize_disk_gib. Nothing happens when it already has them. See
+# README.md, "Resize an existing guest".
 - name: "Require the exact guest and its new size"
   ansible.builtin.assert:
     that:
       - libvirt_guest_name | length > 0
       - libvirt_guest_expected_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
-      - libvirt_guest_vcpus | int >= 1
-      - libvirt_guest_memory_mib | int >= 1024
+      - not libvirt_guest_resize_cpu_memory | bool or libvirt_guest_vcpus | int >= 1
+      - not libvirt_guest_resize_cpu_memory | bool or libvirt_guest_memory_mib | int >= 1024
+      - libvirt_guest_resize_disk_gib | int >= 0
+      - libvirt_guest_resize_disk_reserve_gib | int >= 0
+      - >-
+        libvirt_guest_resize_disk_gib | int == 0 or libvirt_guest_resize_host | length > 0
+        or libvirt_guest_resize_guest_command | length > 0
       - libvirt_guest_shutdown_timeout | int >= 15
       - libvirt_guest_resize_reserve_mib | int >= 0
       - libvirt_guest_resize_units | length == 0 or libvirt_guest_resize_host | length > 0
       - libvirt_guest_resize_idle_command | length == 0 or libvirt_guest_resize_host | length > 0
     fail_msg: >-
       Set libvirt_guest_name, its libvirt_guest_expected_uuid, libvirt_guest_vcpus and libvirt_guest_memory_mib (at
-      least 1024). To stop services in the guest first, run this on the guest and set libvirt_guest_resize_host.
+      least 1024). To stop services in the guest first, run this on the guest and set libvirt_guest_resize_host. For a
+      larger disk do the same, or name the way into the guest in libvirt_guest_resize_guest_command.
     quiet: true
 
 - name: "Compare the guest's size with the settings"
@@ -24,11 +31,68 @@
     argv: "{{ libvirt_guest_resize_argv + ['inspect', libvirt_guest_resize_request | to_json] }}"
   register: libvirt_guest_resize_plan
   changed_when: false
+  check_mode: false
   become: true
   delegate_to: "{{ libvirt_guest_resize_host | default(inventory_hostname, true) }}"
+
+- name: "Look at the root disk inside the running guest"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_resize_root_argv + ['inspect'] + libvirt_guest_resize_root_args }}"
+    stdin: "{{ lookup('ansible.builtin.file', 'grow_root.py') }}"
+  register: libvirt_guest_resize_root_look
+  changed_when: false
+  failed_when: false  # shown with everything else that is in the way
+  check_mode: false
+  become: true
+  delegate_to: "{{ libvirt_guest_resize_root_host }}"
+  when:
+    - libvirt_guest_resize_disk_gib | int > 0
+    - (libvirt_guest_resize_plan.stdout | from_json).state == 'running'
+
+- name: "Stop before any change when something is in the way"
+  ansible.builtin.fail:
+    msg: >-
+      {{ [libvirt_guest_name ~ ' was not resized and nothing was changed. In the way:']
+         + libvirt_guest_resize_obstacles }}
+  vars:
+    libvirt_guest_resize_obstacles: >-
+      {{ (libvirt_guest_resize_plan.stdout | from_json).obstacles
+         + ([] if libvirt_guest_resize_root_look.rc | default(0) == 0 else ['Inside the guest: '
+            ~ (libvirt_guest_resize_root_look.stderr | default('', true)
+               | default(libvirt_guest_resize_root_look.msg | default('no answer', true), true))]) }}
+  when: libvirt_guest_resize_obstacles | length > 0
+
+- name: "Grow the guest's disk"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_resize_argv + ['grow', libvirt_guest_resize_request | to_json] }}"
+  changed_when: true
+  become: true
+  delegate_to: "{{ libvirt_guest_resize_host | default(inventory_hostname, true) }}"
+  when:
+    - ((libvirt_guest_resize_plan.stdout | from_json).disk | default({}, true)).changed | default(false)
+    - not ansible_check_mode
 
 - name: "Resize the guest"
   ansible.builtin.include_tasks: "state/resize_apply.yml"
   when:
-    - (libvirt_guest_resize_plan.stdout | from_json).changed
+    - (libvirt_guest_resize_plan.stdout | from_json).restart
     - not ansible_check_mode
+
+- name: "Give the root file system in the guest the room of its disk"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_resize_root_argv + ['grow'] + libvirt_guest_resize_root_args }}"
+    stdin: "{{ lookup('ansible.builtin.file', 'grow_root.py') }}"
+  register: libvirt_guest_resize_root
+  changed_when: (libvirt_guest_resize_root.stdout | default('{}', true) | from_json).changed | default(false)
+  # 255: SSH has no connection yet, after a start.
+  until: libvirt_guest_resize_root.rc | default(0) != 255
+  retries: "{{ [libvirt_guest_resize_boot_timeout | int // 5, 1] | max }}"
+  delay: 5
+  become: true
+  delegate_to: "{{ libvirt_guest_resize_root_host }}"
+  when:
+    - not ansible_check_mode
+    - libvirt_guest_resize_disk_gib | int > 0
+    - >-
+      (libvirt_guest_resize_plan.stdout | from_json).state == 'running'
+      or ((libvirt_guest_resize_plan.stdout | from_json).restart and libvirt_guest_resize_start | bool)

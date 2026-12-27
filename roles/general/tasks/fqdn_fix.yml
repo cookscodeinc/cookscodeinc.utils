@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point fqdn_fix: the 127.0.1.1 line of /etc/hosts gives this machine its full name. Needs gathered facts.
+- name: "Require the domain of the machine's full name"
+  ansible.builtin.assert:
+    that:
+      - general_fqdn_domain | length > 0
+    fail_msg: "Set general_fqdn_domain, for example example.com."
+    quiet: true
+
+- name: Enforce correct dynamic FQDN layout mapping in system hosts file
+  ansible.builtin.lineinfile:
+    path: "/etc/hosts"
+    regexp: "^127.0.1.1"
+    line: "127.0.1.1 {{ ansible_hostname }}.{{ general_fqdn_domain }} {{ ansible_hostname }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Re-gather facts
+  become: true

@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point reserved_names: run once before any account is made, over every name that would be provisioned.
+- name: "Reject reserved account names before any account is made"
+  ansible.builtin.assert:
+    that:
+      - user_reserved_check_name not in user_reserved_names
+      - >-
+        user_reserved_name_prefixes | length == 0
+        or not (user_reserved_check_name is match(user_reserved_name_prefixes | map('regex_escape') | join('|')))
+    fail_msg: "{{ user_reserved_check_name }} is a reserved account name and is not provisioned here."
+  loop: "{{ user_reserved_check_names }}"
+  loop_control:
+    loop_var: user_reserved_check_name
+    label: "{{ user_reserved_check_name }}"

@@ -74,6 +74,10 @@ Teardown of a guest that has a network removes it with its disk: see
 | `libvirt_guest_resize_start` | `false` | Resize: start a guest that was found off. |
 | `libvirt_guest_resize_reserve_mib` | `8192` | Resize: memory in MiB the host must keep beside the guest's new size. |
 | `libvirt_guest_resize_boot_timeout` | `240` | Resize: seconds the guest may take to answer again after it started. |
+| `libvirt_guest_resize_cpu_memory` | `true` | Resize: `false` leaves the vCPUs and memory as they are, so the guest is never shut down. |
+| `libvirt_guest_resize_disk_gib` | `0` | Resize: the disk's new size in GiB, never a smaller one; `0` leaves the disk alone. |
+| `libvirt_guest_resize_disk_reserve_gib` | `32` | Resize: room in GiB the disk's file system must keep when the guest has filled its whole disk. |
+| `libvirt_guest_resize_guest_command` | `[]` | Resize: command on the libvirt host that runs a program as root in the guest, when the play does not run on the guest. |
 
 Provide a dedicated fixture public key, never the private key. The guest
 administrator has passwordless sudo only inside the disposable guest.
@@ -324,11 +328,12 @@ names a medium is refused as before, and so is any source at all in a saved defi
 
 ## Resize an existing guest
 
-The entry point `resize` gives an existing guest the size in `libvirt_guest_vcpus` and `libvirt_guest_memory_mib`. It
-does nothing when the guest already has it, so it can stand in a play that runs often. Otherwise it:
+The entry point `resize` gives an existing guest the size in `libvirt_guest_vcpus` and `libvirt_guest_memory_mib`, and
+the disk in `libvirt_guest_resize_disk_gib` ([below](#a-larger-disk)). It does nothing when the guest already has them,
+so it can stand in a play that runs often. Otherwise it:
 
 1. checks the guest's and the host's UUID, and that the host has the CPU threads and memory
-   (`libvirt_guest_resize_reserve_mib` stays free);
+   (`libvirt_guest_resize_reserve_mib` stays free). Everything that is in the way is named at once, before any change;
 2. in the guest, waits until `libvirt_guest_resize_idle_command` prints nothing, then stops
    `libvirt_guest_resize_units`;
 3. on the host, holds the libvirt lifecycle lock, asks the guest to shut down (never by force), changes only its vCPUs,
@@ -355,6 +360,40 @@ Run it on the guest to use step 2, with the libvirt host in `libvirt_guest_resiz
         libvirt_guest_resize_host: "kvm-host.example.invalid"
         libvirt_guest_resize_idle_command: ["docker", "ps", "--quiet"]
         libvirt_guest_resize_units: ["build-worker.service"]
+```
+
+### A larger disk
+
+`libvirt_guest_resize_disk_gib` gives the guest's one disk (a qcow2 file) that size. It only grows: a smaller size is
+refused. Nothing in the disk is moved or deleted.
+
+- A guest that runs keeps running: the disk grows under it (`virsh blockresize`), then its last partition and the ext4
+  file system on it, which must be the root file system (`growpart`, `resize2fs`). Each grows only when there is room
+  behind it, so a run that was cut off is finished by the next one.
+- The disk of a guest that is off grows in its file and the guest stays off. An Ubuntu cloud image takes the new room
+  into use by itself when it starts; the next run on the started guest does it too.
+- The disk's file holds only what the guest has written so far. The role counts it as filled to its new size, on the
+  file system it is really on, and keeps `libvirt_guest_resize_disk_reserve_gib` free. A refusal names the free room and
+  the largest size that fits. What other guests' files may still grow to is not counted.
+- Refused as well: a guest with more than one disk, a disk that is not a qcow2 file, and a guest with snapshots or a
+  saved state.
+
+The last step runs inside the guest: on the guest itself, as above, or from the host that runs libvirt through a command
+that leads into the guest. With `libvirt_guest_resize_cpu_memory: false` the guest is never shut down:
+
+```yaml
+- hosts: "kvm_host"
+  tasks:
+    - ansible.builtin.include_role:
+        name: "cookscodeinc.utils.libvirt_guest"
+        tasks_from: "resize"
+      vars:
+        libvirt_guest_name: "agent-build"
+        libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
+        libvirt_guest_resize_cpu_memory: false
+        libvirt_guest_resize_disk_gib: 120
+        libvirt_guest_resize_guest_command:
+          ["ssh", "-o", "BatchMode=yes", "-i", "/etc/example/key", "admin@192.0.2.10", "sudo", "-n"]
 ```
 
 ## Remove a VM completely

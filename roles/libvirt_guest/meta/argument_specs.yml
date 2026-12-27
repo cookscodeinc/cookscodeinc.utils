@@ -276,3 +276,20 @@ argument_specs:
         type: "int"
         default: 240
         description: "Resize: seconds the guest may take to answer again after it started."
+      libvirt_guest_resize_cpu_memory:
+        type: "bool"
+        default: true
+        description: "Resize: false leaves the vCPUs and memory as they are, so the guest is never shut down."
+      libvirt_guest_resize_disk_gib:
+        type: "int"
+        default: 0
+        description: "Resize: the disk's new size in GiB, never a smaller one; 0 leaves the disk alone."
+      libvirt_guest_resize_disk_reserve_gib:
+        type: "int"
+        default: 32
+        description: "Resize: room in GiB the disk's file system must keep when the guest has filled its disk."
+      libvirt_guest_resize_guest_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Resize: command on the libvirt host that runs a program as root in the guest."

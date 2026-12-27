@@ -57,6 +57,18 @@ args = sys.argv[1:]
 step("docker", " ".join(args))
 if args[:2] == ["volume", "inspect"]:
     print(os.path.join(world, "volume"))
+elif args[:2] == ["container", "inspect"] and "Paused" in args[3]:
+    paused = os.path.exists(os.path.join(world, "paused"))
+    print("true" if paused else "false", "2026-01-01T10:00:00.5Z", "/app-1")
+elif args[:2] == ["container", "inspect"] and "NetworkMode" in args[3]:
+    print(read("sharers"), end="")
+elif args[:1] == ["ps"]:
+    if os.path.exists(os.path.join(world, "sharers")):
+        print("\\n".join(line.split()[2].strip("/") for line in read("sharers").splitlines()))
+elif args[:2] == ["compose", "pause"]:
+    write("paused", "")
+elif args[:2] == ["compose", "unpause"]:
+    os.remove(os.path.join(world, "paused"))
 elif args[:2] == ["container", "inspect"]:
     for name in args[4:]:
         one_off = " True" if name.startswith("run") else " "
@@ -153,6 +165,7 @@ for top, goal, prefix in pairs:
         tree = os.walk(top)
     for base, names, files in tree:
         inside = os.path.relpath(base, top)
+        names[:] = [n for n in names if os.path.normpath(os.path.join(inside, n)) not in left_out]
         place = os.path.normpath(os.path.join(goal, inside))
         if not dry:
             os.makedirs(place, exist_ok=True)

@@ -15,7 +15,7 @@
       - libvirt_guest_resize_disk_reserve_gib | int >= 0
       - >-
         libvirt_guest_resize_disk_gib | int == 0 or libvirt_guest_resize_host | length > 0
-        or libvirt_guest_resize_guest_command | length > 0
+        or libvirt_guest_resize_guest_command | length > 0 or not libvirt_guest_resize_in_guest | bool
       - libvirt_guest_shutdown_timeout | int >= 15
       - libvirt_guest_resize_reserve_mib | int >= 0
       - libvirt_guest_resize_units | length == 0 or libvirt_guest_resize_host | length > 0
@@ -47,6 +47,7 @@
   delegate_to: "{{ libvirt_guest_resize_root_host }}"
   when:
     - libvirt_guest_resize_disk_gib | int > 0
+    - libvirt_guest_resize_in_guest | bool
     - (libvirt_guest_resize_plan.stdout | from_json).state == 'running'
 
 - name: "Stop before any change when something is in the way"
@@ -61,6 +62,16 @@
             ~ (libvirt_guest_resize_root_look.stderr | default('', true)
                | default(libvirt_guest_resize_root_look.msg | default('no answer', true), true))]) }}
   when: libvirt_guest_resize_obstacles | length > 0
+
+- name: "Require the lock this run took itself"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_lock_argv }}"
+  changed_when: false
+  become: true
+  delegate_to: "{{ libvirt_guest_resize_host | default(inventory_hostname, true) }}"
+  when:
+    - libvirt_network_lock_run | default('') | length > 0
+    - not ansible_check_mode
 
 - name: "Grow the guest's disk"
   ansible.builtin.command:
@@ -92,6 +103,7 @@
   delegate_to: "{{ libvirt_guest_resize_root_host }}"
   when:
     - not ansible_check_mode
+    - libvirt_guest_resize_in_guest | bool
     - libvirt_guest_resize_disk_gib | int > 0
     - >-
       (libvirt_guest_resize_plan.stdout | from_json).state == 'running'

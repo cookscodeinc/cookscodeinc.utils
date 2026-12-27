@@ -294,6 +294,10 @@ argument_specs:
         type: "int"
         default: 32
         description: "Resize: room in GiB the disk's file system must keep when the guest has filled its disk."
+      libvirt_guest_resize_in_guest:
+        type: "bool"
+        default: true
+        description: "Resize: false does nothing inside the guest and does not wait until it answers."
       libvirt_guest_resize_guest_command:
         type: "list"
         elements: "str"

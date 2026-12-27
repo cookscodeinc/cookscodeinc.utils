@@ -250,6 +250,10 @@ def test_one_lifecycle_change_at_a_time(host):
         done = host.resize()
     assert done.returncode == 1 and "Another libvirt lifecycle change" in done.stderr
     assert host.get()["xml"] == XML
+    # A run that holds the lock itself says so with an empty path.
+    with lock.open("rb") as holder:
+        fcntl.flock(holder, fcntl.LOCK_EX)
+        assert host.resize(lock="").returncode == 0
 
 
 def drain(host, **values):
@@ -501,7 +505,7 @@ def play(host, check=False, **settings):
         collection.mkdir(parents=True)
         (collection / "utils").symlink_to(ROOT)
     names = {"ansible_connection": "local", "ansible_python_interpreter": sys.executable}
-    lock = str(host.dir / "lock/host.lock")
+    lock = "" if "libvirt_network_lock_run" in settings else str(host.dir / "lock/host.lock")
     variables = {
         "libvirt_guest_name": "agent-example",
         "libvirt_guest_expected_uuid": UUID,
@@ -632,6 +636,24 @@ def test_the_entry_point_shows_the_obstacles_of_host_and_guest_together(host):
     assert done.returncode == 2 and "nothing was changed" in done.stdout
     assert "GiB free" in done.stdout and "Inside the guest" in done.stdout and "is xfs" in done.stdout
     assert not {"blockresize", "shutdown"} & set(host.commands()) and guest.called() == []
+
+
+def test_a_run_with_its_own_lock_resizes_from_the_host_alone(host):
+    give_disk(host)
+    guest = Inside(host)
+    alone = {
+        "libvirt_guest_resize_cpu_memory": True,
+        "libvirt_guest_resize_guest_command": [],
+        "libvirt_guest_resize_in_guest": False,
+        "libvirt_network_lock_run": "run-1",
+    }
+    refused = disk_play(host, guest, **alone, libvirt_guest_lock_argv=["sh", "-c", "echo not held >&2; exit 1"])
+    assert refused.returncode == 2 and "not held" in refused.stdout, refused.stdout[-3000:]
+    assert not {"blockresize", "shutdown"} & set(host.commands())
+    done = disk_play(host, guest, **alone, libvirt_guest_lock_argv=["true"])
+    assert done.returncode == 0, done.stdout[-3000:]
+    assert host.get()["capacity"] == 6 * GIB and "<vcpu placement='static'>1</vcpu>" in host.get()["xml"]
+    assert guest.called() == []
 
 
 def test_a_larger_disk_needs_a_way_into_the_guest(host):

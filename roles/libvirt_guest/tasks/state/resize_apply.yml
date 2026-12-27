@@ -33,6 +33,7 @@
         timeout: "{{ libvirt_guest_resize_boot_timeout | int }}"
       when:
         - libvirt_guest_resize_host | length > 0
+        - libvirt_guest_resize_in_guest | bool
         - libvirt_guest_resize_was_running | bool or libvirt_guest_resize_start | bool
 
     - name: "Start what was stopped in the guest"

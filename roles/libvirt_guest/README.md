@@ -78,6 +78,7 @@ Teardown of a guest that has a network removes it with its disk: see
 | `libvirt_guest_resize_cpu_memory` | `true` | Resize: `false` leaves the vCPUs and memory as they are, so the guest is never shut down. |
 | `libvirt_guest_resize_disk_gib` | `0` | Resize: the disk's new size in GiB, never a smaller one; `0` leaves the disk alone. |
 | `libvirt_guest_resize_disk_reserve_gib` | `32` | Resize: room in GiB the disk's file system must keep when the guest has filled its whole disk. |
+| `libvirt_guest_resize_in_guest` | `true` | Resize: `false` does nothing inside the guest and does not wait for it; an Ubuntu cloud image takes a larger disk into use at its next start. |
 | `libvirt_guest_resize_guest_command` | `[]` | Resize: command on the libvirt host that runs a program as root in the guest, when the play does not run on the guest. |
 
 Provide a dedicated fixture public key, never the private key. The guest
@@ -344,6 +345,9 @@ so it can stand in a play that runs often. Otherwise it:
 If the guest does not shut down in `libvirt_guest_shutdown_timeout`, or does not start with the new size, the run stops
 with the reason, the old size stays or is put back, and the services are started again. Guests with NUMA cells, pinned
 or individually managed vCPUs are refused.
+
+A run that holds the lifecycle lock itself (`cookscodeinc.utils.libvirt_network`, `lifecycle_lock_take`) hands on
+`libvirt_network_lock_run`; the resize then works under that lock.
 
 Run it on the guest to use step 2, with the libvirt host in `libvirt_guest_resize_host`:
 

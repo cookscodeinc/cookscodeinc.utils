@@ -49,7 +49,9 @@ libvirt_guest_resize_request:
   disk_reserve_gib: "{{ libvirt_guest_resize_disk_reserve_gib | int }}"
   shutdown_timeout: "{{ libvirt_guest_shutdown_timeout | int }}"
   start: "{{ libvirt_guest_resize_start | bool }}"
-  lock: "/run/cookscodeinc-libvirt-lifecycle/host.lock"
+  # A run that took the lock itself (libvirt_network, lifecycle_lock_take) holds it already.
+  lock: >-
+    {{ '' if libvirt_network_lock_run | default('') | length > 0 else '/run/cookscodeinc-libvirt-lifecycle/host.lock' }}
 # What runs files/grow_root.py inside the guest (the program comes on standard input), and where: on the guest itself,
 # or, with a command that leads into the guest, on the host that runs libvirt.
 libvirt_guest_resize_root_argv: "{{ libvirt_guest_resize_guest_command + ['/usr/bin/python3', '-I', '-B', '-'] }}"

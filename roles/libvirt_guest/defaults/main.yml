@@ -123,6 +123,9 @@ libvirt_guest_resize_cpu_memory: true
 libvirt_guest_resize_disk_gib: 0
 # Room in GiB that the disk's file system must keep when the guest has filled its whole disk; refused otherwise.
 libvirt_guest_resize_disk_reserve_gib: 32
+# false: nothing is done inside the guest, also no wait until it answers. A disk that grew is taken into use by an Ubuntu
+# cloud image at its next start.
+libvirt_guest_resize_in_guest: true
 # When the play does not run on the guest itself: the command on the host that runs libvirt which runs a program as root
 # in the guest, for example ["ssh", "-i", "/etc/example/key", "admin@192.0.2.10", "sudo", "-n"].
 libvirt_guest_resize_guest_command: []

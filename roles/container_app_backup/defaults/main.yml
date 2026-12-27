@@ -32,7 +32,7 @@ container_app_backup_project: ""
 container_app_backup_service: ""
 container_app_backup_answers_url: ""
 # How the app is held still for the copy. stop: its container is stopped and started. pause: its processes are frozen,
-# so the container keeps its network and containers that use it (network_mode container:) stay joined; a run checks that.
+# so the container keeps its network, and containers that use it (network_mode container:) stay joined; a run checks it.
 # A database copied this way is as after a power cut.
 container_app_backup_hold: "stop"
 # Lines the app's files must hold, as {path: full path, sha256: of the line without blanks around it}: for keys that are

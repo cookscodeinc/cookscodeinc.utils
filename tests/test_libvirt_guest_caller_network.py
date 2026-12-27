@@ -68,6 +68,11 @@ def checked(tmp_path: Path, settings: dict) -> subprocess.CompletedProcess[str]:
         },
         {"libvirt_guest_ssh_public_key": "ssh-rsa AAAAB3Nza somebody@somewhere"},
         {"libvirt_guest_vcpus": 16, "libvirt_guest_max_vcpus": 16},
+        {
+            "libvirt_guest_gateway": "",
+            "libvirt_guest_name_servers": [],
+            "libvirt_guest_proxy": "http://192.0.2.1:3128",
+        },
     ],
 )
 def test_a_guest_on_a_network_of_the_caller_is_accepted(
@@ -89,6 +94,10 @@ def test_a_guest_on_a_network_of_the_caller_is_accepted(
         GUARDED | {"libvirt_guest_vcpus": 9},
         GUARDED | {"libvirt_guest_ubuntu_version": "26.04"},
         GUARDED | {"libvirt_guest_gateway": "192.0.2.1"},
+        GUARDED | {"libvirt_guest_proxy": "http://192.0.2.1:3128"},
+        CALLER | {"libvirt_guest_proxy": "192.0.2.1:3128"},
+        CALLER | {"libvirt_guest_proxy": 'http://192.0.2.1:3128"; x "'},
+        CALLER | {"libvirt_guest_gateway": "nowhere"},
         # With it, all of them are needed.
         CALLER | {"libvirt_guest_mac": ""},
         CALLER | {"libvirt_guest_address": "192.0.2.11"},
@@ -164,6 +173,41 @@ def test_the_first_boot_files_on_a_network_of_the_caller() -> None:
         and user["users"][0]["name"] == "ubuntu"
         and user["ssh_pwauth"] is False
     )
+
+
+def test_a_guest_whose_only_way_out_is_a_proxy_gets_it_at_its_first_start() -> None:
+    way = {
+        "libvirt_guest_gateway": "",
+        "libvirt_guest_name_servers": [],
+        "libvirt_guest_proxy": "http://192.0.2.1:3128",
+    }
+    card = yaml.safe_load(rendered("network-config.yml.j2", **CALLER | way))[
+        "ethernets"
+    ]["main"]
+    assert card["addresses"] == ["192.0.2.11/24"] and not {
+        "routes",
+        "nameservers",
+    } & set(card)
+    apt, environment = yaml.safe_load(rendered("user-data.yml.j2", **CALLER | way))[
+        "write_files"
+    ]
+    assert apt["path"].startswith("/etc/apt/apt.conf.d/") and apt[
+        "content"
+    ].splitlines() == [
+        'Acquire::http::Proxy "http://192.0.2.1:3128";',
+        'Acquire::https::Proxy "http://192.0.2.1:3128";',
+    ]
+    # Ubuntu's own line, PATH, stays: this is written behind it.
+    assert environment["path"] == "/etc/environment" and environment["append"] is True
+    lines = dict(line.split("=", 1) for line in environment["content"].splitlines())
+    assert {
+        name: lines[name]
+        for name in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY")
+    } == dict.fromkeys(
+        ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"),
+        '"http://192.0.2.1:3128"',
+    )
+    assert "write_files" not in yaml.safe_load(rendered("user-data.yml.j2", **CALLER))
 
 
 def test_the_lock_comes_first_and_the_mark_before_the_disk() -> None:

@@ -13,6 +13,23 @@ ssh_pwauth: false
 disable_root: true
 package_update: false
 package_upgrade: false
+{% if libvirt_guest_proxy | default("") | length > 0 %}
+write_files:
+  - path: /etc/apt/apt.conf.d/90cookscodeinc-proxy
+    owner: "root:root"
+    permissions: "0644"
+    content: |
+      Acquire::http::Proxy "{{ libvirt_guest_proxy }}";
+      Acquire::https::Proxy "{{ libvirt_guest_proxy }}";
+  - path: /etc/environment
+    append: true
+    content: |
+{% for name in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"] %}
+      {{ name }}="{{ libvirt_guest_proxy }}"
+{% endfor %}
+      no_proxy="localhost,127.0.0.1,::1"
+      NO_PROXY="localhost,127.0.0.1,::1"
+{% endif %}
 {% if libvirt_guest_worker_probe_nonce | default("") | length > 0 %}
 # cookscodeinc-worker-probe: {{ libvirt_guest_worker_probe_nonce }}
 write_files:

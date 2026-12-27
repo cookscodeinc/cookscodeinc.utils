@@ -1,0 +1,7 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - a guest on a network its caller prepared can have a web proxy, ``libvirt_guest_proxy``: the first
+    start writes it for apt and into ``/etc/environment``. ``libvirt_guest_gateway`` and
+    ``libvirt_guest_name_servers`` may be empty there, for a network that leads nowhere but to that proxy. Nothing
+    changes for any other guest.

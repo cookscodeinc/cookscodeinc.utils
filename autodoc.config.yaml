@@ -20,7 +20,7 @@
 name: "cookscodeinc.utils"
 license: "AGPL-3.0-or-later"
 author: "Jared W. Cook"
-email: "jcook3701+github@gmail.com"
+email: "contact@cookscodeinc.com"
 description: "Ansible utilities for assisting automation processes."
 
 # Source paths for roles and playbooks (can be relative or absolute)

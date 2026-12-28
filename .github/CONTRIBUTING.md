@@ -45,7 +45,7 @@ An issue that is about a real bug is closed as soon as the fix is committed.
 ### Reporting Security Issues
 
 If you find a security issue, please act responsibly and report it not in the public issue tracker, but directly to us, so we can fix it before it can be exploited.
-Please send the related information to [jcook3701's email](mailto:jcook3701+cookscodeinc.utils@gmail.com?subject=Report:%20Security%20Vulnerability).
+Please send the related information to [Cook's Code, Inc.'s email](mailto:contact@cookscodeinc.com?subject=Report:%20Security%20Vulnerability).
 
 ### Usage of Labels
 

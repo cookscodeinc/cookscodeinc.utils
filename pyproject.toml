@@ -24,7 +24,7 @@ name = "cookscodeinc.utils"
 version = "1.0.0"
 description = "Ansible utilities for assisting automation processes."
 authors = [
-    { name="Jared W. Cook", email="jcook3701+github@gmail.com" }
+    { name="Jared W. Cook", email="contact@cookscodeinc.com" }
 ]
 readme = "./README.md"
 license = "AGPL-3.0-or-later"

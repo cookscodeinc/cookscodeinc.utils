@@ -11,6 +11,8 @@
   register: container_engine_compose_config
   changed_when: false
   become: true
+  # The resolved project holds every value of its environment files, secrets among them.
+  no_log: true
 
 - name: Remove the project's dangling images
   ansible.builtin.command:

@@ -63,3 +63,9 @@ def test_only_the_projects_dangling_images_are_pruned(tmp_path: Path) -> None:
 def test_nothing_to_prune_reports_no_change(tmp_path: Path) -> None:
     out, _ = run(tmp_path, reclaimed="0B")
     assert "changed=0" in out
+
+
+def test_the_resolved_project_is_never_printed() -> None:
+    """It holds the values of the project's environment files."""
+    tasks = yaml.safe_load((ROOT / "roles/container_engine/tasks/engines/docker_superseded.yml").read_text())
+    assert tasks[0]["register"] == "container_engine_compose_config" and tasks[0]["no_log"] is True

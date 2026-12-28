@@ -28,5 +28,5 @@ The CLA workflow does not ask you to provide a legal name, home address,
 private email address or identity document in a public comment. If you need
 to discuss corporate signing authority or have questions about signature
 data, contact the Project through the maintainers at
-[jcook3701+github@gmail.com](mailto:jcook3701+github@gmail.com).
+[contact@cookscodeinc.com](mailto:contact@cookscodeinc.com).
 Do not post sensitive information in an issue or pull request.

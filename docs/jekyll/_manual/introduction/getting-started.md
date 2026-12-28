@@ -36,7 +36,7 @@ __Template Options:__
 ```shell
 #!/bin/bash
 
-PYTHON_VENV="~/projects/nutri-matic/.venv/bin/activate"
+PYTHON_VENV="~/nutri-matic/.venv/bin/activate"
 
 PROJECT_NAME="example project name"
 TEMPLATE="cookiecutter-cookiecutter"

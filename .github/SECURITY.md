@@ -7,7 +7,7 @@ We are grateful for security researchers and users reporting a vulnerability to 
 
 **Please do not report security vulnerabilities directly on GitHub. GitHub Issues can be publicly seen and therefore would result in a direct disclosure.**
 
-For reporting a vulnerability, please send an email directly to [jcook3701's email](mailto:jcook3701+security-vulnerability@gmail.com?subject=Report:%20Security%20Vulnerability).
+For reporting a vulnerability, please send an email directly to [Cook's Code, Inc.'s email](mailto:contact@cookscodeinc.com?subject=Report:%20Security%20Vulnerability).
 
 To help us verify and resolve issues efficiently, please ensure your security vulnerability report includes the following:
 

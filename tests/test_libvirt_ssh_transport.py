@@ -12,9 +12,9 @@ from jinja2 import Environment, StrictUndefined
 ROLE = Path(__file__).parents[1] / "roles/libvirt_ssh_transport"
 VALUES = {
     "libvirt_ssh_transport_guest_address": "192.0.2.34",
-    "libvirt_ssh_transport_socket_path": "/home/test-controller/.agent-example.sock",
+    "libvirt_ssh_transport_socket_path": "/home/test-controller/.vm-example.sock",
     "libvirt_ssh_transport_controller_user": "test-controller",
-    "libvirt_ssh_transport_name": "agent-example-ssh",
+    "libvirt_ssh_transport_name": "vm-example-ssh",
 }
 
 

@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""A VM removed completely: libvirt_guest and libvirt_network, state teardown (decided: "teardowns for each vm
-that actually remove them completely").
+"""A VM removed completely: libvirt_guest and libvirt_network, state teardown.
 
 The real roles run under real Ansible against the stand-in host of libvirt_standins.py, which has a second VM that must
 never change. Refusals that need no Ansible run the two real probes directly.
@@ -72,7 +71,7 @@ PROXY_RULE = (
 
 @pytest.fixture(scope="module")
 def saved(tmp_path_factory) -> tuple[dict[str, bytes], bytes]:
-    """What the role's real persist tasks save for both networks, and networks.json as it is with agent-other alone."""
+    """What the role's real persist tasks save for both networks, and networks.json as it is with vm-other alone."""
     host = Host(tmp_path_factory.mktemp("persist"))
     tasks = yaml.safe_load((ROOT / "roles/libvirt_network/tasks/state/persist.yml").read_text())
     real = [task for task in tasks if task["name"] in SAVED_BY_PERSIST]
@@ -336,7 +335,7 @@ def test_the_networkless_lab_guest_keeps_its_own_teardown(host) -> None:
     assert host.snapshot() == before and host.get()["changes"] == []
 
 
-# What each probe refuses besides the cases above. "guest" and "network" edit the stand-in host's agent-example.
+# What each probe refuses besides the cases above. "guest" and "network" edit the stand-in host's vm-example.
 def test_the_guest_probe_refuses_what_it_does_not_know(host) -> None:
     assert f"this is the host {HOST_UUID}" in refused(host, "libvirt_guest", host_uuid=UUID)
     assert f"{NAME} is another network" in refused(host, "libvirt_guest", network_uuid=OTHER_NETWORK_UUID)
@@ -359,7 +358,7 @@ def test_the_guest_probe_refuses_what_it_does_not_know(host) -> None:
     )
     host.set(guests={**guests, OTHER: {**guests[OTHER], "live": overlay}})
     assert f"the guest {OTHER_UUID} uses files in" in refused(host, "libvirt_guest")
-    host.set(guests={OTHER: guests[OTHER], "agent-renamed": own})
+    host.set(guests={OTHER: guests[OTHER], "vm-renamed": own})
     assert f"the guest {UUID} is not {NAME}" in refused(host, "libvirt_guest")
     host.set(guests={OTHER: guests[OTHER]})
     assert "it holds: disk.qcow2, network-config.yml, user-data.yml" in refused(host, "libvirt_guest")
@@ -375,7 +374,7 @@ def test_the_network_probe_refuses_what_it_does_not_know(host) -> None:
     assert f"this is the host {HOST_UUID}" in refused(host, "libvirt_network", host_uuid=UUID)
     assert f"{NAME} is another network ({NETWORK_UUID})" in refused(host, "libvirt_network", uuid=UUID)
     assert f"the network {OTHER} also uses {OTHER_BRIDGE}" in refused(
-        host, "libvirt_network", name="agent-new", uuid=UUID, bridge=OTHER_BRIDGE, table=OTHER_TABLE
+        host, "libvirt_network", name="vm-new", uuid=UUID, bridge=OTHER_BRIDGE, table=OTHER_TABLE
     )
     record = host.guards / "networks.json"
     networks = json.loads(record.read_text())
@@ -428,14 +427,14 @@ def test_neither_role_removes_anything_by_default() -> None:
 
 
 def test_a_guest_on_a_network_of_the_caller_is_removed_with_its_mark(tmp_path, monkeypatch) -> None:
-    """Names without agent-, and guest-uuid in the folder; the caller's network stays, and nobody else's guest changes."""
+    """Names without vm-, and guest-uuid in the folder; the caller's network stays, and nobody else's guest changes."""
     monkeypatch.setattr("libvirt_standins.NAME", "web-1")
     host = Host(tmp_path)
     (host.folder / "guest-uuid").write_text(UUID)
     state, _ = host.snapshot()
     names = {"libvirt_guest_name": "web-1", "libvirt_guest_network": "web-1"}
     rc, output, _ = teardown(host, "libvirt_guest", **names)
-    assert rc != 0 and "is not an agent VM's name" in output and host.snapshot()[0] == state
+    assert rc != 0 and "is not a name this role may remove" in output and host.snapshot()[0] == state
     caller = names | {"libvirt_guest_name_prefix": "", "libvirt_guest_network_from_caller": True}
     rc, output, _ = teardown(host, "libvirt_guest", **caller)
     assert rc == 0, output[-3000:]

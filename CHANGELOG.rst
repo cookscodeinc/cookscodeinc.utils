@@ -22,7 +22,7 @@ Minor Changes
 - Reconcile shared development tooling, protected CLA storage, documentation, and Galaxy publication.
 - Reconcile the Autobuild input contract, derived variables and Make, CMake and Meson build pipelines.
 - Resolve the build account through passwd and preserve legacy source build inputs.
-- Use the shared Cook's Code spelling dictionary and align development dependencies with the collection template.
+- Use the shared Cook's Code, Inc. spelling dictionary and align development dependencies with the collection template.
 
 Breaking Changes / Porting Guide
 --------------------------------

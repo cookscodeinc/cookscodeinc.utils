@@ -39,7 +39,8 @@
         libvirt_guest_ssh_public_key is match("^ssh-ed25519 [A-Za-z0-9+/]{68}$")
         or (libvirt_guest_network_from_caller and libvirt_guest_ssh_public_key is match(libvirt_guest_key_form))
       - >-
-        libvirt_guest_network == "" or libvirt_guest_network is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+        libvirt_guest_network == ""
+        or libvirt_guest_network is match("^" ~ libvirt_guest_network_prefix | regex_escape ~ "[a-z0-9][a-z0-9-]{0,35}$")
         or (libvirt_guest_network_from_caller and libvirt_guest_network is match("^[a-z0-9][a-z0-9-]{0,48}$"))
       - libvirt_guest_vcpus | int >= 1 and libvirt_guest_vcpus | int <= libvirt_guest_max_vcpus | int
       - >-
@@ -272,9 +273,8 @@
     that:
       - libvirt_network_verified.bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
       - >-
-        libvirt_network_verified.guard_table | default("cookscodeinc_agent_guard") in
-        ["cookscodeinc_agent_guard",
-        "cookscodeinc_agent_guard_" ~ (libvirt_network_verified.bridge | replace("-", "_"))]
+        libvirt_network_verified.guard_table | default("cookscodeinc_guard") is match(
+        "^cookscodeinc(_[a-z]{1,12})?_guard(_" ~ (libvirt_network_verified.bridge | replace("-", "_")) ~ ")?$")
     fail_msg: "Unexpected fixture guard identity."
   when: libvirt_guest_network | length > 0 and not libvirt_guest_network_from_caller
 
@@ -286,7 +286,7 @@
       - "list"
       - "table"
       - "inet"
-      - "{{ libvirt_network_verified.guard_table | default('cookscodeinc_agent_guard') }}"
+      - "{{ libvirt_network_verified.guard_table | default('cookscodeinc_guard') }}"
   register: libvirt_guest_guard_live
   changed_when: false
   check_mode: false

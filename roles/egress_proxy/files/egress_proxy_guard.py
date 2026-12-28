@@ -46,11 +46,11 @@ def main(argv: list[str]) -> dict[str, Any]:
     name, table, bridge, host, guest, port, action = argv
     require(re.fullmatch(r"[a-z0-9_]{1,32}", name), "bad name")
     require(
-        re.fullmatch(r"cookscodeinc_agent_guard(_[a-z0-9_]{1,15})?", table),
-        "not an agent guard table",
+        re.fullmatch(r"cookscodeinc(_[a-z]{1,12})?_guard(_[a-z0-9_]{1,15})?", table),
+        "not a cookscodeinc guard table",
     )
     require(
-        re.fullmatch(r"virbr-[a-z0-9][a-z0-9-]{0,8}", bridge), "not an agent bridge"
+        re.fullmatch(r"virbr-[a-z0-9][a-z0-9-]{0,8}", bridge), "not a guarded bridge"
     )
     ipaddress.IPv4Address(host)
     ipaddress.IPv4Address(guest)

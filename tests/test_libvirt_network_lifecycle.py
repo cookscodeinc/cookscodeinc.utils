@@ -16,7 +16,7 @@ SPEC = importlib.util.spec_from_file_location(
 PROBE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PROBE)
 
-NAME = "agent-example"
+NAME = "vm-example"
 BRIDGE = "virbr-test"
 NET = "10.198.124.32/28"
 HOST_ADDRESS = "10.198.124.33"
@@ -24,7 +24,7 @@ MAC = "52:54:00:11:22:33"
 NET_ID = "26e1c650-8624-4af4-8b02-4374ceb466e7"
 HOST_ID = "161f79c4-5fa9-4199-b654-0a7d7c5d8169"
 GUEST_ID = "492801b9-3b9f-409e-8655-aa136b91e05e"
-TABLE = "cookscodeinc_agent_guard_virbr_test"
+TABLE = "cookscodeinc_guard_virbr_test"
 
 
 def fixture(monkeypatch, scenario):
@@ -62,7 +62,7 @@ def fixture(monkeypatch, scenario):
         "</interface></devices></domain>"
     )
     saved = (
-        guest if scenario != "inactive_drift" else guest.replace(NAME, "agent-other")
+        guest if scenario != "inactive_drift" else guest.replace(NAME, "vm-other")
     )
     ports = ["vnet0"] if active else []
     if scenario in {"foreign_port", "stopped_port"}:

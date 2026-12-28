@@ -24,7 +24,7 @@ PROGRAM = ROLE / "files/first_boot_media.py"
 UUID = "11111111-2222-4333-8444-555555555555"
 OTHER = "99999999-2222-4333-8444-555555555555"
 ISO = "/var/lib/libvirt/boot/virtinst-example-cloudinit.iso"
-DISK = "/var/lib/libvirt/images/agent-example/disk.qcow2"
+DISK = "/var/lib/libvirt/images/vm-example/disk.qcow2"
 
 
 def definition(*media: tuple[str, str | None]) -> str:
@@ -35,7 +35,7 @@ def definition(*media: tuple[str, str | None]) -> str:
         for name, medium in media
     )
     return (
-        f"<domain type='kvm'><name>agent-example</name><uuid>{UUID}</uuid><devices>"
+        f"<domain type='kvm'><name>vm-example</name><uuid>{UUID}</uuid><devices>"
         f"<disk type='file' device='disk'><driver name='qemu' type='qcow2'/><source file='{DISK}'/>"
         f"<target dev='vda' bus='virtio'/></disk>{drives}</devices></domain>"
     )
@@ -59,7 +59,7 @@ if state.get("hangs"):
     time.sleep(30)
 if command == "domuuid":
     # As the real virsh: this command finds a guest by its name, never by its UUID.
-    if args[1] != "agent-example": end("error: failed to get domain '%s'" % args[1], 1)
+    if args[1] != "vm-example": end("error: failed to get domain '%s'" % args[1], 1)
     end(state["uuid"])
 # Stricter than the real virsh, on purpose: once the name is checked, the program must go by the UUID.
 asked = [a for a in args[1:] if not a.startswith("--")][0]
@@ -105,7 +105,7 @@ class Host:
     def ejects(self):
         return [call[2] for call in self.get()["calls"] if call[0] == "change-media"]
 
-    def run(self, action, name="agent-example", uuid=UUID, *, program=None, env=None):
+    def run(self, action, name="vm-example", uuid=UUID, *, program=None, env=None):
         return subprocess.run(
             [sys.executable, "-I", "-B", "-c", program or PROGRAM.read_text(), "qemu:///system", name, uuid, action],
             capture_output=True,
@@ -149,11 +149,11 @@ def test_a_guest_that_does_not_run_is_left_alone(host, state):
 def test_another_guest_of_that_name_or_a_name_that_does_not_exist_is_refused(host):
     host.set(uuid=OTHER)
     refused = host.run("eject")
-    assert refused.returncode != 0 and f"agent-example is not the guest {UUID}" in refused.stderr
+    assert refused.returncode != 0 and f"vm-example is not the guest {UUID}" in refused.stderr
     host.set(uuid=UUID)
-    unknown = host.run("eject", name="agent-other")
+    unknown = host.run("eject", name="vm-other")
     assert unknown.returncode != 0 and "failed to get domain" in unknown.stderr
-    malformed = host.run("eject", uuid="agent-example")
+    malformed = host.run("eject", uuid="vm-example")
     assert malformed.returncode != 0 and "its name and its UUID" in malformed.stderr
     assert host.ejects() == []
 
@@ -225,7 +225,7 @@ def play(host, *arguments):
                         "name": "cookscodeinc.utils.libvirt_guest",
                         "tasks_from": "first_boot_media",
                     },
-                    "vars": {"libvirt_guest_name": "agent-example", "libvirt_guest_expected_uuid": UUID},
+                    "vars": {"libvirt_guest_name": "vm-example", "libvirt_guest_expected_uuid": UUID},
                 }
             ],
         }
@@ -288,10 +288,10 @@ def test_the_roles_own_start_check_refuses_the_medium_and_accepts_the_guest_afte
         return text.replace(
             "<devices>",
             "<on_reboot>destroy</on_reboot><devices><interface type='network'>"
-            "<source network='agent-example'/></interface>",
+            "<source network='vm-example'/></interface>",
         )
 
-    scope = ("agent-example", UUID, "agent-example", Path(DISK))
+    scope = ("vm-example", UUID, "vm-example", Path(DISK))
     with pytest.raises(ValueError, match="Unexpected guest media"):
         probe.verify_domain(connected(host.get()["live"]), scope, live=True)
     probe.verify_domain(connected(host.get()["saved"]), scope)

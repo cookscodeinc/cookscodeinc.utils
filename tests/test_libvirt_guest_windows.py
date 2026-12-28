@@ -16,7 +16,7 @@ ROLE = Path(__file__).resolve().parents[1] / "roles/libvirt_guest"
 NS = {"u": "urn:schemas-microsoft-com:unattend"}
 VARS = {
     "ansible_managed": "managed",
-    "libvirt_guest_name": "example-vm",
+    "libvirt_guest_name": "win-guest",
     "libvirt_guest_windows_admin_password": "S3cret<&>pass!",
     "libvirt_guest_windows_proxy": "http://192.168.100.113:3128",
     "libvirt_guest_windows_image_name": "Windows 11 Pro",
@@ -152,7 +152,7 @@ def test_answer_file_is_valid_and_static() -> None:
     assert (
         root.find(".//u:Routes", NS) is None
     ), "no default route: updates go through the proxy only"
-    assert root.find(".//u:ComputerName", NS).text == "example-vm"
+    assert root.find(".//u:ComputerName", NS).text == "win-guest"
     assert root.find(".//u:AdministratorPassword/u:Value", NS).text == "S3cret<&>pass!"
     assert "setup.ps1" in root.find(".//u:FirstLogonCommands//u:CommandLine", NS).text
 
@@ -205,7 +205,7 @@ def test_edition_and_key_are_settings_and_evaluation_media_take_no_key() -> None
 
 def test_isos_are_attached_in_place_and_copies_checked_by_sha256() -> None:
     """The installation ISOs are attached from libvirt_guest_install_isos without relabelling, never copied into the
-    guest directory (decided, option B: saves a second multi-GB copy). Files that are copied (the OpenSSH
+    guest directory (this saves a second multi-GB copy). Files that are copied (the OpenSSH
     installer) are read back by SHA-256, because copy's checksum parameter is SHA-1 only.
     """
     tasks = load("tasks/state/install_windows.yml") + load("tasks/state/windows_media.yml")
@@ -234,7 +234,7 @@ def test_isos_are_attached_in_place_and_copies_checked_by_sha256() -> None:
 
 
 def test_windows_setup_boots_without_anyone_at_the_console() -> None:
-    """Owner 2026-12-17: the ISO's "Press any key to boot from CD or DVD" prompt timed out on example-vm and the
+    """Owner 2026-12-17: the ISO's "Press any key to boot from CD or DVD" prompt timed out on win-guest and the
     guest fell to "No bootable option". The role answers it itself, after creating the guest and for an existing
     guest whose Setup never started (its disk is still nearly empty); a guest with Windows on its disk is untouched.
     """
@@ -261,7 +261,7 @@ def test_windows_setup_boots_without_anyone_at_the_console() -> None:
 
 
 def test_device_encryption_is_prevented_only_when_asked() -> None:
-    """Windows 11 encrypted the owner's example-vm disk by itself (2026-12-17), so the host could not read or repair
+    """Windows 11 encrypted the owner's win-guest disk by itself (2026-12-17), so the host could not read or repair
     it; the agents' test VM turns encryption off."""
     for prevent in (False, True):
         root = ET.fromstring(render("autounattend.xml.j2", libvirt_guest_windows_prevent_device_encryption=prevent))

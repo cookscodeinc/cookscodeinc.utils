@@ -22,7 +22,7 @@ GIB = 1024**3
 UUID = "11111111-2222-4333-8444-555555555555"
 HOST_UUID = "99999999-2222-4333-8444-555555555555"
 XML = f"""<domain type='kvm'>
-  <name>agent-example</name>
+  <name>vm-example</name>
   <uuid>{UUID}</uuid>
   <metadata><x:y xmlns:x="http://example.invalid/x"/></metadata>
   <memory unit='KiB'>2097152</memory>
@@ -129,7 +129,7 @@ class Host:
     def resize(self, action="apply", **values):
         want = {
             "uri": "qemu:///system",
-            "name": "agent-example",
+            "name": "vm-example",
             "uuid": UUID,
             "host_uuid": HOST_UUID,
             "cpu_memory": True,
@@ -512,7 +512,7 @@ def play(host, check=False, **settings):
     names = {"ansible_connection": "local", "ansible_python_interpreter": sys.executable}
     lock = "" if "libvirt_network_lock_run" in settings else str(host.dir / "lock/host.lock")
     variables = {
-        "libvirt_guest_name": "agent-example",
+        "libvirt_guest_name": "vm-example",
         "libvirt_guest_expected_uuid": UUID,
         "libvirt_guest_expected_host_uuid": HOST_UUID,
         "libvirt_guest_vcpus": 1,

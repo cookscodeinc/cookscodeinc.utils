@@ -181,7 +181,7 @@ def run_guard(
         return ""
 
     monkeypatch.setattr(module, "run", fake)
-    argv = ["agent_windows", "cookscodeinc_agent_guard_virbr_windows", "virbr-windows"]
+    argv = ["agent_windows", "cookscodeinc_guard_virbr_windows", "virbr-windows"]
     result = module.main([*argv, "192.168.100.113", "192.168.100.114", "3128", action])
     return result, calls
 
@@ -248,7 +248,7 @@ def test_boot_service_reapplies_after_the_saved_guards() -> None:
         {
             **NETWORKS[0],
             "bridge": "virbr-windows",
-            "guard_table": "cookscodeinc_agent_guard_virbr_windows",
+            "guard_table": "cookscodeinc_guard_virbr_windows",
         }
     ]
     text = env.from_string(
@@ -258,7 +258,7 @@ def test_boot_service_reapplies_after_the_saved_guards() -> None:
         egress_proxy_all_networks=networks,
         egress_proxy_guard_helper="/h.py",
     )
-    assert "After=cookscodeinc-agent-guards.service" in text
+    assert "After=cookscodeinc-guards.service" in text
     assert "virbr-windows 192.168.100.113 192.168.100.114 3128 apply" in text
 
 
@@ -278,7 +278,7 @@ def _input_checks_pass(network: dict, **limits: object) -> bool:
 
 
 def test_the_guarded_windows_network_passes_the_input_checks() -> None:
-    """The exact network of the first example-vm run (2026-12-15), refused by is match('/32$')."""
+    """The exact network of the first win-guest run (2026-12-15), refused by is match('/32$')."""
     network = {
         "name": "agent_windows",
         "listen_address": "192.168.100.113",
@@ -286,7 +286,7 @@ def test_the_guarded_windows_network_passes_the_input_checks() -> None:
         "clients": ["192.168.100.114/32"],
         "allowed_domains": [".windowsupdate.com", ".update.microsoft.com"],
         "bridge": "virbr-windows",
-        "guard_table": "cookscodeinc_agent_guard_virbr_windows",
+        "guard_table": "cookscodeinc_guard_virbr_windows",
     }
     assert _input_checks_pass(network)
     ranges = ["192.168.100.10/32", "fd00::/8"]
@@ -313,7 +313,7 @@ _RECORD_SPEC.loader.exec_module(RECORD)
 WINDOWS = {
     **NETWORKS[0],
     "bridge": "virbr-windows",
-    "guard_table": "cookscodeinc_agent_guard_virbr_windows",
+    "guard_table": "cookscodeinc_guard_virbr_windows",
 }
 UBUNTU = {
     "name": "agent_mcp_test",
@@ -322,7 +322,7 @@ UBUNTU = {
     "clients": ["192.168.100.34/32"],
     "allowed_domains": ["archive.ubuntu.com", "security.ubuntu.com"],
     "bridge": "virbr-mcptest",
-    "guard_table": "cookscodeinc_agent_guard_virbr_mcptest",
+    "guard_table": "cookscodeinc_guard_virbr_mcptest",
 }
 
 

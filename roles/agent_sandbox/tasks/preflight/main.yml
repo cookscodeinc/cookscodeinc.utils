@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
-# SPDX-License-Identifier: AGPL-3.0-or-later
----
-# Preflight: tasks/main.yml includes this before any state, so nothing is changed when the inputs are
-# wrong. Steps are numbered; a step that only matters for some states carries its own when.
-
-# ── PHASE 1: role inputs ────────────────────────────────────────────────
-- name: "Validate sandbox inputs"
-  ansible.builtin.include_tasks: "01_inputs.yml"

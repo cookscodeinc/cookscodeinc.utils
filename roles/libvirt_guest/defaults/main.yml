@@ -4,7 +4,7 @@
 libvirt_guest_debug: false
 libvirt_guest_create_approved: false
 libvirt_guest_define_only: false
-libvirt_guest_name: "agent-sandbox-test"
+libvirt_guest_name: "vm-sandbox-test"
 # UUID of a new Ubuntu guest, for settings that pin it before it exists. Empty: libvirt picks one.
 libvirt_guest_uuid: ""
 libvirt_guest_image_path: ""
@@ -17,7 +17,11 @@ libvirt_guest_disk_gib: 32
 libvirt_guest_ubuntu_version: "24.04"
 libvirt_guest_nested_virtualization: false
 # What a name must begin with, and the largest guest: limits of the caller's site.
-libvirt_guest_name_prefix: "agent-"
+libvirt_guest_name_prefix: "vm-"
+# What the name of libvirt_guest_network must begin with when cookscodeinc.utils.libvirt_network made it; may be empty.
+libvirt_guest_network_prefix: "vm-"
+# A word for the comments in a Windows guest's setup script ("the lab key"); may be empty.
+libvirt_guest_guard_label: ""
 libvirt_guest_max_vcpus: 8
 libvirt_guest_max_memory_mib: 32768
 libvirt_guest_max_disk_gib: 128
@@ -64,7 +68,7 @@ libvirt_guest_install_isos: []
 libvirt_guest_windows_admin_password: ""
 # Windows only: the official Win32-OpenSSH installer (MSI from github.com/PowerShell/Win32-OpenSSH releases) on the
 # host and its pinned SHA-256. It goes onto the answer-file ISO and is installed at first logon, with
-# libvirt_guest_ssh_public_key as the Administrator's authorized key, so agents reach the guest over SSH only.
+# libvirt_guest_ssh_public_key as the Administrator's authorized key, so the guest is reached over SSH only.
 libvirt_guest_windows_openssh_msi: ""
 libvirt_guest_windows_openssh_msi_sha256: ""
 # Windows only: proxy Windows Update and Defender use (for example http://192.168.100.113:3128, the
@@ -93,7 +97,7 @@ libvirt_guest_windows_repair_install_tools: true
 # Windows: stop Windows 11 from encrypting C: with BitLocker by itself (it does on a guest with a TPM and Secure Boot),
 # so the host can still read and repair the disk. Off by default: Windows' own behaviour.
 libvirt_guest_windows_prevent_device_encryption: false
-# Windows: more ssh-ed25519 public keys for the Administrator's SSH login (e.g. an agent's own key), written at
+# Windows: more ssh-ed25519 public keys for the Administrator's SSH login (e.g. a tool's own key), written at
 # install beside libvirt_guest_ssh_public_key; the SSH session cannot add keys later.
 libvirt_guest_windows_extra_public_keys: []
 # Windows: state/windows_reinstall.yml deletes an existing guest's disk and installs Windows again; it acts only with

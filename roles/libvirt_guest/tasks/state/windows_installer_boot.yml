@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Boots Windows Setup from the installation ISO without anyone at the console (decided).
+# Boots Windows Setup from the installation ISO without anyone at the console.
 #
 # The ISO's UEFI loader waits about five seconds for "Press any key to boot from CD or DVD" and otherwise falls
 # through to the blank disk ("BdsDxe: No bootable option"). This file answers that prompt by pressing Enter in the

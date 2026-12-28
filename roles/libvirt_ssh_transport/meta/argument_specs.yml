@@ -59,7 +59,7 @@ argument_specs:
       libvirt_ssh_transport_enrolled_identity_file:
         type: str
         default: ""
-        description: "Path to the existing agent SSH identity; never read into Ansible."
+        description: "Path to the existing SSH identity; never read into Ansible."
       libvirt_ssh_transport_enrolled_known_hosts:
         type: str
         default: ""

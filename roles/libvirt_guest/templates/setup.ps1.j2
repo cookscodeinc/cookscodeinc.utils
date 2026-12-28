@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
 # First logon of {{ libvirt_guest_name }} (role cookscodeinc.utils.libvirt_guest): OpenSSH Server from the bundled
-# official MSI with the agent key, Windows Update and Defender through the egress proxy, then a log on C:\.
+# official MSI with the {{ [libvirt_guest_guard_label | default(''), 'key'] | select | join(' ') }}, Windows Update and Defender through the egress proxy, then a log on C:\.
 $ErrorActionPreference = 'Stop'
 Start-Transcript -Path 'C:\cookscodeinc-setup.log'
 $Media = (Get-Volume -FileSystemLabel UNATTEND).DriveLetter + ':\'
@@ -11,7 +11,7 @@ $Keys = Join-Path $env:ProgramData 'ssh\administrators_authorized_keys'
 Copy-Item -Path ($Media + 'authorized_keys') -Destination $Keys -Force
 icacls.exe $Keys /inheritance:r /grant 'Administrators:F' /grant 'SYSTEM:F' | Out-Null
 Set-Service -Name sshd -StartupType Automatic
-# A guest that sleeps or hibernates switches itself off and agents lose it (owner 2026-12-18): never sleep, never
+# A guest that sleeps or hibernates switches itself off and {{ libvirt_guest_guard_label ~ 's' if libvirt_guest_guard_label | default('') else 'users' }} lose it (owner 2026-12-18): never sleep, never
 # hibernate, no fast startup.
 powercfg.exe /change standby-timeout-ac 0
 powercfg.exe /change hibernate-timeout-ac 0

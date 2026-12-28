@@ -246,14 +246,16 @@ def read_guard_exists(table):
 
 
 def probe(argv):
-    mode = argv[8] if len(argv) == 9 else "transient"
-    require(len(argv) in (8, 9) and mode in ("transient", "persistent"), "Unexpected arguments")
+    require(len(argv) in (8, 9, 10), "Unexpected arguments")
+    mode = argv[8] if len(argv) > 8 else "transient"
+    prefix = argv[9] if len(argv) > 9 else "vm-"
+    require(mode in ("transient", "persistent"), "Unexpected arguments")
     name, bridge, subnet, mac, network_uuid, host_uuid, guest_uuid, table = argv[:8]
     require(
-        re.fullmatch(r"agent-[a-z0-9][a-z0-9-]{0,35}", name)
+        re.fullmatch(re.escape(prefix) + r"[a-z0-9][a-z0-9-]{0,35}", name)
         and re.fullmatch(r"virbr-[a-z0-9][a-z0-9-]{0,8}", bridge)
         and re.fullmatch(r"52:54:00(:[0-9a-f]{2}){3}", mac)
-        and table == "cookscodeinc_agent_guard_" + bridge.replace("-", "_"),
+        and re.fullmatch(r"cookscodeinc(_[a-z]{1,12})?_guard_" + bridge.replace("-", "_"), table),
         "Unapproved fixture identity format",
     )
     for value in (network_uuid, host_uuid, guest_uuid):

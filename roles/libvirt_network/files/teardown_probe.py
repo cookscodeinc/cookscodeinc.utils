@@ -48,10 +48,10 @@ class Network:
         for key in ("uuid", "host_uuid"):
             require(str(uuid.UUID(self.want[key])) == self.want[key], f"{key} is not a UUID in its usual form")
         require(
-            re.fullmatch(r"agent-[a-z0-9][a-z0-9-]{0,35}", self.name)
+            re.fullmatch(re.escape(self.want.get("name_prefix", "vm-")) + r"[a-z0-9][a-z0-9-]{0,35}", self.name)
             and re.fullmatch(r"virbr-[a-z0-9][a-z0-9-]{0,8}", self.bridge)
-            and self.table == "cookscodeinc_agent_guard_" + self.bridge.replace("-", "_"),
-            "the name, bridge and guard are not those of an agent VM's network",
+            and re.fullmatch(r"cookscodeinc(_[a-z]{1,12})?_guard_" + self.bridge.replace("-", "_"), self.table),
+            "the name, bridge and guard are not those of this role's network",
         )
         host = ET.fromstring(self.virsh("capabilities")).findtext("host/uuid")
         require(host == self.want["host_uuid"], f"this is the host {host}, not {self.want['host_uuid']}")

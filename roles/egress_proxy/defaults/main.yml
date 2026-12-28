@@ -8,14 +8,14 @@ egress_proxy_debug: false
 
 # One entry per guarded guest network. The proxy listens only on listen_address:port, and only the network's
 # clients may use it, and only for its allowed_domains (a leading dot matches the domain and every subdomain).
-#   - name: example-vm                 a-z, 0-9 and _ (used in the Squid configuration)
+#   - name: win-guest                 a-z, 0-9 and _ (used in the Squid configuration)
 #     listen_address: 192.168.100.113     the host's address on that network's bridge
 #     port: 3128
 #     clients: ["192.168.100.114/32"]
 #     allowed_domains: [".windowsupdate.com", ".update.microsoft.com"]
 #     plain_http: true                    also http on port 80 (apt, Windows Update); without it only https
 #     bridge: virbr-windows                guarded network (cookscodeinc.utils.libvirt_network): with guard_table,
-#     guard_table: cookscodeinc_agent_guard_virbr_windows   the role adds the two tagged rules that let the one
+#     guard_table: cookscodeinc_guard_virbr_windows   the role adds the two tagged rules that let the one
 #                                         client reach listen_address:port through the guard, and re-adds them at
 #                                         boot; the network's libvirt_network_guard_extra_comments must list
 #                                         egress-proxy-<name>-request and egress-proxy-<name>-reply

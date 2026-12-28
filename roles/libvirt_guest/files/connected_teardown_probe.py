@@ -51,10 +51,10 @@ class Guest:
     def check_request(self):
         for key in ("uuid", "host_uuid", "network_uuid"):
             require(str(uuid.UUID(self.want[key])) == self.want[key], f"{key} is not a UUID in its usual form")
-        prefix = re.escape(self.want.get("name_prefix", "agent-"))
-        network = r"[a-z0-9][a-z0-9-]{0,48}" if self.want.get("network_from_caller") else r"agent-[a-z0-9][a-z0-9-]{0,35}"
+        prefix = re.escape(self.want.get("name_prefix", "vm-"))
+        network = r"[a-z0-9][a-z0-9-]{0,48}" if self.want.get("network_from_caller") else re.escape(self.want.get("network_prefix", "vm-")) + r"[a-z0-9][a-z0-9-]{0,35}"
         for value, form in ((self.name, prefix + r"[a-z0-9][a-z0-9-]{0,35}"), (self.want["network"], network)):
-            require(re.fullmatch(form, value), f"{value!r} is not an agent VM's name")
+            require(re.fullmatch(form, value), f"{value!r} is not a name this role may remove")
         require(self.directory.is_absolute() and self.directory.name == self.name, "The folder is not this guest's own")
         host = ET.fromstring(self.virsh("capabilities")).findtext("host/uuid")
         require(host == self.want["host_uuid"], f"this is the host {host}, not {self.want['host_uuid']}")

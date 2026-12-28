@@ -22,8 +22,8 @@ EMPTY = "Capacity:       68719476736\\nAllocation:     200704\\nPhysical:       
 INSTALLED = "Capacity:       68719476736\\nAllocation:     21474836480\\nPhysical:       21474836480"
 SETTINGS = {
     "libvirt_guest_uri": "qemu:///system",
-    "libvirt_guest_name": "example-vm",
-    "libvirt_guest_disk": "/var/lib/libvirt/images/example-vm.qcow2",
+    "libvirt_guest_name": "win-guest",
+    "libvirt_guest_disk": "/var/lib/libvirt/images/win-guest.qcow2",
     "libvirt_guest_windows_unstarted_bytes": 268435456,
     "libvirt_guest_windows_boot_keys": 2,
     "libvirt_guest_windows_just_created": False,
@@ -45,14 +45,14 @@ def _run(tmp: Path, blkinfo: str, state: str = "running") -> tuple[int, str, lis
 def test_an_empty_running_guest_is_reset_and_the_prompt_answered(tmp_path: Path) -> None:
     rc, out, log = _run(tmp_path, EMPTY)
     assert rc == 0, out[-3000:]
-    assert "virsh --connect qemu:///system reset example-vm" in log
-    assert log.count("virsh --connect qemu:///system send-key example-vm KEY_ENTER") == 2
+    assert "virsh --connect qemu:///system reset win-guest" in log
+    assert log.count("virsh --connect qemu:///system send-key win-guest KEY_ENTER") == 2
 
 
 def test_an_empty_stopped_guest_is_started(tmp_path: Path) -> None:
     rc, out, log = _run(tmp_path, EMPTY, state="shut off")
     assert rc == 0, out[-3000:]
-    assert "virsh --connect qemu:///system start example-vm" in log
+    assert "virsh --connect qemu:///system start win-guest" in log
     assert not any(" reset " in line for line in log)
 
 

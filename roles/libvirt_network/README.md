@@ -23,8 +23,10 @@ for role boundaries, traffic policy, validation and failure recovery.
 | `libvirt_network_reuse_guard_approved` | bool | Reuse an exact existing guard on a vacant fixture network. | `false` |
 | `libvirt_network_guard_scope` | str | Legacy table or separate bridge-specific table. | `"legacy"` |
 | `libvirt_network_uuid` | str | UUID of a new network; empty lets libvirt pick one. | `""` |
-| `libvirt_network_name` | str | Dedicated test network name. | `"agent-sandbox"` |
-| `libvirt_network_bridge` | str | Dedicated bridge name. | `"virbr-agent"` |
+| `libvirt_network_name` | str | Dedicated test network name. | `"vm-sandbox"` |
+| `libvirt_network_name_prefix` | str | What a network's name must begin with; may be empty. | `"vm-"` |
+| `libvirt_network_guard_label` | str | A word for the guard tables, unit and folder on the host; the role stops when the host has saved guards under another. | `""` |
+| `libvirt_network_bridge` | str | Dedicated bridge name. | `"virbr-vm"` |
 | `libvirt_network_subnet` | str | Reviewed unused private IPv4 /28 subnet. | `""` |
 | `libvirt_network_mac` | str | Dedicated guest network MAC address. | `"52:54:00:00:00:02"` |
 | `libvirt_network_state` | str | `present`, `inspect`, `started`, `stopped`, `recover`, `persist`, or `teardown`. | `"present"` |

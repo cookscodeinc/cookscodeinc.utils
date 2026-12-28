@@ -27,11 +27,13 @@ Teardown of a guest that has a network removes it with its disk: see
 | `libvirt_guest_create_approved` | `false` | Explicitly authorize creating a new guest; false runs preflight only. |
 | `libvirt_guest_define_only` | `false` | Prepare and register a stopped networkless guest; incompatible with nested virtualization or a named network. |
 | `libvirt_guest_uuid` | `""` | UUID of a new Ubuntu guest; empty lets libvirt pick one. |
-| `libvirt_guest_name` | `"agent-sandbox-test"` | Unique guest name beginning with agent-. |
+| `libvirt_guest_name` | `"vm-sandbox-test"` | Unique guest name beginning with `libvirt_guest_name_prefix`. |
 | `libvirt_guest_image_path` | `""` | Existing root-owned verified standalone QCOW2 cloud image under /var/lib/libvirt/images. |
 | `libvirt_guest_image_sha256` | `""` | Expected SHA-256 digest from verified image provenance. |
 | `libvirt_guest_ssh_public_key` | `""` | Dedicated fixture Ed25519 public key, without a comment. |
-| `libvirt_guest_name_prefix` | `"agent-"` | What the guest's name must begin with; may be empty. |
+| `libvirt_guest_name_prefix` | `"vm-"` | What the guest's name must begin with; may be empty. |
+| `libvirt_guest_network_prefix` | `"vm-"` | What the name of a `libvirt_network` network must begin with; may be empty. |
+| `libvirt_guest_guard_label` | `""` | A word for the comments in a Windows guest's setup script. |
 | `libvirt_guest_max_vcpus` | `8` | The most processors of a guest. |
 | `libvirt_guest_max_memory_mib` | `32768` | The most memory of a guest. |
 | `libvirt_guest_max_disk_gib` | `128` | The largest disk of a guest. |
@@ -116,18 +118,18 @@ With `libvirt_guest_os: windows` the role creates a Windows 11 guest on a dedica
    `cookscodeinc.pkgs.quickemu`, `quickemu_guests`), the OpenSSH MSI matching its pinned SHA-256, `swtpm` and the
    OVMF Secure Boot firmware on the host, `win11` known to virt-install.
 2. The guest directory gets a blank disk, copies of both ISOs and an answer-file ISO (label `UNATTEND`, root only)
-   holding `autounattend.xml`, `setup.ps1`, `openssh.msi` and the agent key.
+   holding `autounattend.xml`, `setup.ps1`, `openssh.msi` and the SSH key.
 3. virt-install starts the install with UEFI Secure Boot, a software TPM 2.0, SATA disks, an e1000e network card on
    the dedicated network with its fixed MAC, and a SPICE display on `127.0.0.1` (connect from the host:
-   `virt-viewer example-vm`). Nothing waits for Windows to finish installing.
+   `virt-viewer win-guest`). Nothing waits for Windows to finish installing.
 4. Windows installs itself: UEFI layout, Windows 11 Pro (Microsoft's generic installation key: edition only, not
    activated), static address `guest/prefix` from the network role with no default route and no DNS, local
    Administrator with the password from the Vault.
-5. At first logon `setup.ps1` installs OpenSSH Server with the agent key as the Administrator's authorized key, and
+5. At first logon `setup.ps1` installs OpenSSH Server with that SSH key as the Administrator's authorized key, and
    points Windows Update and Defender at `libvirt_guest_windows_proxy` (the egress proxy on the bridge, which
    allows only the update sites). The log is `C:\cookscodeinc-setup.log`.
 
-Agents reach the guest over SSH only, through the network guard like every other agent VM. Retirement (`inspect`,
+The guest is reached over SSH only, through the network guard like every other guarded VM. Retirement (`inspect`,
 `teardown`) and the connected lifecycle stay for the networkless and Ubuntu fixtures they were written for.
 
 ## CPU and release policy
@@ -320,7 +322,7 @@ inside it). A medium taken away earlier leaves the guest without its first-boot 
     name: cookscodeinc.utils.libvirt_guest
     tasks_from: first_boot_media
   vars:
-    libvirt_guest_name: "agent-example"
+    libvirt_guest_name: "vm-example"
     libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
 ```
 
@@ -358,7 +360,7 @@ Run it on the guest to use step 2, with the libvirt host in `libvirt_guest_resiz
         name: "cookscodeinc.utils.libvirt_guest"
         tasks_from: "resize"
       vars:
-        libvirt_guest_name: "agent-build"
+        libvirt_guest_name: "vm-build"
         libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
         libvirt_guest_vcpus: 8
         libvirt_guest_memory_mib: 16384
@@ -393,7 +395,7 @@ that leads into the guest. With `libvirt_guest_resize_cpu_memory: false` the gue
         name: "cookscodeinc.utils.libvirt_guest"
         tasks_from: "resize"
       vars:
-        libvirt_guest_name: "agent-build"
+        libvirt_guest_name: "vm-build"
         libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
         libvirt_guest_resize_cpu_memory: false
         libvirt_guest_resize_disk_gib: 120
@@ -440,8 +442,8 @@ A role that makes a VM takes it away in the reverse order of creation, in one su
   vars:
     libvirt_guest_state: "teardown"
     libvirt_guest_teardown_approved: true
-    libvirt_guest_name: "agent-build"
-    libvirt_guest_network: "agent-build"
+    libvirt_guest_name: "vm-build"
+    libvirt_guest_network: "vm-build"
     libvirt_guest_expected_uuid: "11111111-2222-4333-8444-555555555555"
     libvirt_guest_expected_host_uuid: "99999999-2222-4333-8444-555555555555"
     libvirt_guest_expected_network_uuid: "22222222-2222-4333-8444-555555555555"
@@ -452,7 +454,7 @@ A role that makes a VM takes it away in the reverse order of creation, in one su
   vars:
     libvirt_network_state: "teardown"
     libvirt_network_teardown_approved: true
-    libvirt_network_name: "agent-build"
+    libvirt_network_name: "vm-build"
     libvirt_network_bridge: "virbr-build"
     libvirt_network_subnet: "192.168.100.32/28"
     libvirt_network_guard_scope: "bridge"

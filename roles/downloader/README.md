@@ -20,7 +20,7 @@ Example: the official Win32-OpenSSH installer for a Windows guest (`cookscodeinc
 ```yaml
 downloader_url: "https://github.com/PowerShell/Win32-OpenSSH/releases/download/10.4.0.0p1-Preview/OpenSSH-Win64-v10.4.0.0.msi"
 downloader_sha256: "788d8643464a01eb63640a2fd746f9ed23d106b5a901a35f88dc8cd40e446ac9"
-downloader_directory: "/var/lib/libvirt/images/example-vm-media"
+downloader_directory: "/var/lib/libvirt/images/win-guest-media"
 downloader_filename: "OpenSSH-Win64-v10.4.0.0.msi"
 ```
 

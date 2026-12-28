@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # The two tagged guard exceptions per guarded network (files/egress_proxy_guard.py), applied now and at every boot
-# after the saved guards are loaded (cookscodeinc-agent-guards.service from cookscodeinc.utils.libvirt_network).
+# after the saved guards are loaded (the guard loader unit of cookscodeinc.utils.libvirt_network).
 - name: Create the helper folder
   ansible.builtin.file:
     path: "{{ egress_proxy_guard_helper | dirname }}"

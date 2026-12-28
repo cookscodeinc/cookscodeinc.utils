@@ -22,12 +22,12 @@ from jinja2 import Environment, StrictUndefined
 from disk_standins import AS_ROOT, PATH, PLAYBOOK, ROOT, executable
 
 HOST_UUID = "99999999-2222-4333-8444-555555555555"
-NAME, UUID = "agent-example", "11111111-2222-4333-8444-555555555555"
+NAME, UUID = "vm-example", "11111111-2222-4333-8444-555555555555"
 NETWORK_UUID, BRIDGE = "22222222-2222-4333-8444-555555555555", "virbr-example"
-TABLE, SUBNET = "cookscodeinc_agent_guard_virbr_example", "192.0.2.32/28"
-OTHER, OTHER_UUID = "agent-other", "33333333-2222-4333-8444-555555555555"
+TABLE, SUBNET = "cookscodeinc_guard_virbr_example", "192.0.2.32/28"
+OTHER, OTHER_UUID = "vm-other", "33333333-2222-4333-8444-555555555555"
 OTHER_NETWORK_UUID, OTHER_BRIDGE = "44444444-2222-4333-8444-555555555555", "virbr-other"
-OTHER_TABLE = "cookscodeinc_agent_guard_virbr_other"
+OTHER_TABLE = "cookscodeinc_guard_virbr_other"
 
 HOST = '''#!{python}
 """virsh and nft of the stand-in host (the name this file is called by decides which)."""
@@ -236,7 +236,7 @@ def guard_text(table: str, bridge: str, host: str, address: str) -> str:
 
 
 class Host:
-    """One host with two VMs: agent-example, which a test removes, and agent-other, which must never change."""
+    """One host with two VMs: vm-example, which a test removes, and vm-other, which must never change."""
 
     def __init__(self, directory: Path, *, nested: bool = False):
         self.dir = directory

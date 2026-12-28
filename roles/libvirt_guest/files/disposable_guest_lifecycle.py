@@ -132,10 +132,14 @@ def check_directory(directory: Path) -> set[str]:
     return names
 
 
+# The role passes libvirt_guest_name_prefix as --name-prefix.
+NAME_PREFIX = "vm-"
+
+
 def lifecycle(name: str, identity: str, host: str, teardown: bool) -> dict[str, object]:
     require(os.geteuid() == 0, "Require authorized privilege escalation")
     require(
-        re.fullmatch(r"agent-[a-z0-9][a-z0-9-]{0,35}", name) is not None
+        re.fullmatch(re.escape(NAME_PREFIX) + r"[a-z0-9][a-z0-9-]{0,35}", name) is not None
         and canonical(identity)
         and identity != host,
         "Invalid fixture identity",
@@ -889,6 +893,7 @@ def main() -> None:
     parser.add_argument("name")
     parser.add_argument("uuid")
     parser.add_argument("host_uuid")
+    parser.add_argument("--name-prefix", default="vm-")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--teardown", action="store_true")
     actions.add_argument("--boot", action="store_true")
@@ -899,6 +904,8 @@ def main() -> None:
     parser.add_argument("--shutdown-timeout", type=int, default=90)
     parser.add_argument("--worker-probe-nonce", default="")
     args = parser.parse_args()
+    global NAME_PREFIX
+    NAME_PREFIX = args.name_prefix
     try:
         if args.prepare_worker:
             require(os.geteuid() == 0, "Require authorized privilege escalation")

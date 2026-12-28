@@ -24,7 +24,7 @@ SPEC = importlib.util.spec_from_file_location("disposable_guest_lifecycle", PATH
 assert SPEC is not None and SPEC.loader is not None
 MOD: ModuleType = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MOD)
-NAME = "agent-fixture"
+NAME = "vm-fixture"
 IDENTITY = "11111111-1111-4111-8111-111111111111"
 HOST = "22222222-2222-4222-8222-222222222222"
 
@@ -177,9 +177,9 @@ def test_console_requires_both_evidence_markers() -> None:
     assert not evidence.ready
     evidence.feed(b"NoCloud [seed=/dev/sda]\n")
     assert not evidence.ready
-    evidence.feed(b"\r\nagent-other login:\r\n")
+    evidence.feed(b"\r\nvm-other login:\r\n")
     assert not evidence.ready
-    evidence.feed(b"\r\nagent-fixture log")
+    evidence.feed(b"\r\nvm-fixture log")
     evidence.feed(b"in: ")
     assert evidence.ready
     evidence.feed(b"x" * 100000)
@@ -319,7 +319,7 @@ def test_console_transport_uses_pty_and_no_login(
         f"assert sys.argv[1:] == ['-c', 'qemu:///system', 'start', '{IDENTITY}', '--console']\n"
         "assert os.isatty(0) and os.isatty(1)\n"
         "print('Cloud-init v. 25.1 finished at Tue. Datasource DataSourceNoCloud [seed=/dev/sda]', flush=True)\n"
-        "print('agent-fixture login:', flush=True)\n"
+        "print('vm-fixture login:', flush=True)\n"
         "time.sleep(60)\n"
     )
     # The test sandbox mounts temporary storage noexec. Execute the fixture
@@ -376,7 +376,7 @@ def test_worker_console_requires_exact_current_result() -> None:
     nonce = "a" * 64
     evidence = MOD.ConsoleEvidence(NAME, nonce)
     evidence.feed(b"Cloud-init v. 25.1 finished at Tue. Datasource DataSourceNoCloud\n")
-    evidence.feed(b"agent-fixture login:\n")
+    evidence.feed(b"vm-fixture login:\n")
     assert not evidence.ready
     evidence.feed(
         b"COOKSCODEINC_WORKER_PROBE_V1 " + b"b" * 64 + b" " + b"a" * 64 + b"\n"

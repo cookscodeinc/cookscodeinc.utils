@@ -1,0 +1,12 @@
+---
+breaking_changes:
+  - >-
+    egress_proxy - http on port 80 is refused unless the network has ``plain_http: true``. A guest that uses apt or Windows Update
+    needs it. Networks on record keep http until their own caller runs again.
+security_fixes:
+  - >-
+    egress_proxy - an allowed name that leads to a private, loopback or link-local address is refused. Ranges that are
+    allowed all the same go into the new setting ``egress_proxy_allowed_private_addresses``.
+minor_changes:
+  - >-
+    egress_proxy - new settings ``egress_proxy_max_connections`` (64 for each guest) and ``egress_proxy_idle_timeout`` (300 seconds).

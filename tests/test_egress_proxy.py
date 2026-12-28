@@ -4,6 +4,7 @@
 own listener, and refuses everything else."""
 
 import importlib.util
+import ipaddress
 import json
 import re
 import subprocess
@@ -23,25 +24,40 @@ NETWORKS = [
         "port": 3128,
         "clients": ["192.168.100.114/32"],
         "allowed_domains": [".windowsupdate.com", ".update.microsoft.com"],
+        "plain_http": True,
     },
     {
         "name": "other",
         "listen_address": "192.168.100.129",
         "clients": ["192.168.100.130/32"],
         "allowed_domains": ["example.org"],
+        "plain_http": False,
     },
 ]
+VARS = yaml.safe_load((ROLE / "vars/main.yml").read_text())
+DEFAULTS = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
 
 
-def config() -> list[str]:
-    env = Environment(undefined=StrictUndefined)
-    text = env.from_string((ROLE / "templates/squid.conf.j2").read_text()).render(
-        ansible_managed="managed",
-        egress_proxy_all_networks=NETWORKS,
-        egress_proxy_cache_dir="/var/spool/squid",
-        egress_proxy_cache_size_mb=20480,
+def written(networks: list[dict], **given: object) -> str:
+    """squid.conf as the role writes it, with its own defaults."""
+    values = {
+        name: value for name, value in DEFAULTS.items() if name != "egress_proxy_networks"
+    }
+    values["egress_proxy_private_addresses"] = VARS["egress_proxy_private_addresses"]
+    values |= {
+        "ansible_managed": "managed",
+        "egress_proxy_all_networks": networks,
+        "egress_proxy_cache_dir": "/var/spool/squid",
+    }
+    env = Environment(undefined=StrictUndefined, trim_blocks=True)
+    return env.from_string((ROLE / "templates/squid.conf.j2").read_text()).render(
+        **(values | given)
     )
-    return [line for line in text.splitlines() if line and not line.startswith("#")]
+
+
+def config(**given: object) -> list[str]:
+    lines = written(NETWORKS, **given).splitlines()
+    return [line for line in lines if line and not line.startswith("#")]
 
 
 def test_listens_only_on_each_bridge_address() -> None:
@@ -57,7 +73,7 @@ def test_each_network_reaches_only_its_domains_and_everything_else_is_refused() 
     allows = [line for line in lines if line.startswith("http_access allow")]
     assert allows == [
         "http_access allow agent_windows_port agent_windows_clients agent_windows_domains",
-        "http_access allow other_port other_clients other_domains",
+        "http_access allow CONNECT other_port other_clients other_domains",
     ]
     access = [line for line in lines if line.startswith("http_access")]
     assert access[:3] == [
@@ -73,13 +89,64 @@ def test_each_network_reaches_only_its_domains_and_everything_else_is_refused() 
     assert "acl SSL_ports port 443" in lines and "acl Safe_ports port 80 443" in lines
 
 
+def test_a_name_that_leads_to_a_private_address_is_refused_before_anything_is_allowed() -> None:
+    lines = config()
+    # Right before the network's own allow line, and behind its domains: a name that is not listed is never looked up.
+    for name in ("agent_windows", "other"):
+        who = f"{name}_port {name}_clients {name}_domains"
+        refused = lines.index(f"http_access deny {who} private_addresses")
+        assert lines[refused + 1] in (f"http_access allow {who}", f"http_access allow CONNECT {who}")
+    looked_up = [line for line in lines if line.startswith("http_access") and "private_addresses" in line]
+    assert len(looked_up) == 2
+    (listed,) = [line.split()[3:] for line in lines if line.startswith("acl private_addresses dst ")]
+    ranges = [ipaddress.ip_network(one) for one in listed]
+    for address in (
+        "127.0.0.1", "10.11.12.13", "172.31.255.1", "192.168.100.113", "169.254.169.254", "100.64.0.1", "0.0.0.0",
+        "::1", "fe80::1", "fd00::1", "64:ff9b::a0b:c0d", "224.0.0.1", "255.255.255.255",
+    ):  # fmt: skip
+        assert any(ipaddress.ip_address(address) in one for one in ranges if one.version == ipaddress.ip_address(address).version), address
+    for address in ("151.101.0.223", "185.125.190.36", "2a04:4e42::223"):
+        assert not any(ipaddress.ip_address(address) in one for one in ranges if one.version == ipaddress.ip_address(address).version), address
+
+
+def test_a_range_can_be_allowed_all_the_same() -> None:
+    lines = config(egress_proxy_allowed_private_addresses=["192.168.100.10/32", "10.1.0.0/16"])
+    assert "acl allowed_private_addresses dst 192.168.100.10/32 10.1.0.0/16" in lines
+    refused = [line for line in lines if line.startswith("http_access") and "private_addresses" in line]
+    assert len(refused) == 2
+    assert all(line.endswith("_domains private_addresses !allowed_private_addresses") for line in refused)
+    assert not any("allowed_private" in line for line in config())
+
+
+def test_the_limits_have_the_values_of_the_settings() -> None:
+    lines = config()
+    assert "acl too_many_connections maxconn 64" in lines and "read_timeout 300 seconds" in lines
+    first_allow = min(i for i, line in enumerate(lines) if line.startswith("http_access allow"))
+    assert lines.index("http_access deny too_many_connections") < first_allow
+    assert "read_timeout 20 seconds" in config(egress_proxy_idle_timeout=20)
+
+
+def test_http_on_port_80_only_where_a_network_asks_for_it(tmp_path) -> None:
+    plain = {key: value for key, value in NETWORKS[1].items() if key != "plain_http"}
+    # A caller that does not name it gets https only. A record from before the setting keeps http.
+    (new,) = record(tmp_path, [plain])["networks"]
+    assert new["plain_http"] is False
+    assert "http_access allow CONNECT other_port" in written([new])
+    assert "http_access allow other_port" in written([plain])
+
+
 def test_guest_addresses_are_not_passed_on() -> None:
     assert {"via off", "forwarded_for delete"} <= set(config())
 
 
 def test_inputs_are_checked_and_the_config_is_parsed_before_use() -> None:
     install = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())
-    rules = " ".join(install[0]["ansible.builtin.assert"]["that"])
+    limits, networks = (
+        " ".join(task["ansible.builtin.assert"]["that"]) for task in install[:2]
+    )
+    assert "egress_proxy_max_connections | int > 0" in limits
+    assert "egress_proxy_allowed_private_addresses" in limits
+    rules = networks
     assert "not in ['0.0.0.0', '127.0.0.1']" in rules and "| int > 1024" in rules
     template = next(t for t in install if "ansible.builtin.template" in t)
     assert template["ansible.builtin.template"]["validate"] == "squid -k parse -f %s"
@@ -195,15 +262,17 @@ def test_boot_service_reapplies_after_the_saved_guards() -> None:
     assert "virbr-windows 192.168.100.113 192.168.100.114 3128 apply" in text
 
 
-def _input_checks_pass(network: dict) -> bool:
-    """Evaluate the role's input assertion with Ansible's own match/search tests."""
-    task = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())[0]
+def _input_checks_pass(network: dict, **limits: object) -> bool:
+    """Evaluate the role's two input assertions with Ansible's own match/search tests."""
+    tasks = yaml.safe_load((ROLE / "tasks/state/install.yml").read_text())[:2]
     env = Environment(undefined=StrictUndefined)
     env.tests.update(TestModule().tests())
-    variables = {"egress_proxy_networks": [network], "egress_proxy_network": network}
+    given = {"egress_proxy_networks": [network], "egress_proxy_network": network}
+    variables = DEFAULTS | given | limits
     return all(
         env.from_string("{{ (" + condition + ") | string }}").render(variables)
         == "True"
+        for task in tasks
         for condition in task["ansible.builtin.assert"]["that"]
     )
 
@@ -220,6 +289,14 @@ def test_the_guarded_windows_network_passes_the_input_checks() -> None:
         "guard_table": "cookscodeinc_agent_guard_virbr_windows",
     }
     assert _input_checks_pass(network)
+    ranges = ["192.168.100.10/32", "fd00::/8"]
+    assert _input_checks_pass(network, egress_proxy_allowed_private_addresses=ranges)
+    for wrong in (
+        {"egress_proxy_max_connections": 0},
+        {"egress_proxy_idle_timeout": 0},
+        {"egress_proxy_allowed_private_addresses": ["mirror.example.org"]},
+    ):
+        assert not _input_checks_pass(network, **wrong)
     assert not _input_checks_pass({**network, "clients": ["192.168.100.112/28"]})
     assert not _input_checks_pass({**network, "listen_address": "0.0.0.0"})
 
@@ -300,12 +377,7 @@ def test_a_network_set_up_before_this_change_is_carried_over(tmp_path) -> None:
     env = Environment(undefined=StrictUndefined)
     env.filters["regex_replace"] = lambda value, pattern, repl="": re.sub(pattern, repl, value)
     (tmp_path / "squid.conf").write_text(
-        env.from_string((ROLE / "templates/squid.conf.j2").read_text()).render(
-            ansible_managed="managed",
-            egress_proxy_all_networks=[WINDOWS],
-            egress_proxy_cache_dir="/var/spool/squid",
-            egress_proxy_cache_size_mb=20480,
-        )
+        written([WINDOWS])
     )
     (tmp_path / "guards.service").write_text(
         env.from_string((ROLE / "templates/egress-proxy-guards.service.j2").read_text()).render(
@@ -316,7 +388,9 @@ def test_a_network_set_up_before_this_change_is_carried_over(tmp_path) -> None:
     )
     result = record(tmp_path, [UBUNTU])
     assert result["migrated"] == ["agent_windows"]
-    assert result["networks"] == [RECORD.clean(UBUNTU), RECORD.clean(WINDOWS)]
+    # The one that was carried over has no plain_http: it is from before the setting and keeps http.
+    carried = {key: value for key, value in RECORD.clean(WINDOWS).items() if key != "plain_http"}
+    assert result["networks"] == [{**RECORD.clean(UBUNTU), "plain_http": False}, carried]
     assert record(tmp_path, [UBUNTU])["migrated"] == []
 
 

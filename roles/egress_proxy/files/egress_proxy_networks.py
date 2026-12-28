@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 NAME = re.compile(r"[a-z0-9_]{1,32}")
-KEYS = {"name", "listen_address", "port", "clients", "allowed_domains", "bridge", "guard_table"}
+KEYS = {"name", "listen_address", "port", "clients", "allowed_domains", "plain_http", "bridge", "guard_table"}
 
 
 def require(value: object, message: str) -> None:
@@ -101,7 +101,8 @@ def main(argv: list[str], given: str) -> dict[str, Any]:
     for network in networks:
         path = directory / f"{network['name']}.json"
         if action == "record":
-            changed = write(path, network) or changed
+            # A record without the key is older than it and keeps plain http until its own caller comes again.
+            changed = write(path, {"plain_http": False, **network}) or changed
         elif path.is_file():
             path.unlink()
             changed = True

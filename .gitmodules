@@ -1,0 +1,5 @@
+[submodule "cspell-dictionary"]
+	path = vendor/cspell-dictionary
+	url = ../cspell-dictionary.git
+	branch = develop
+	ignore = all

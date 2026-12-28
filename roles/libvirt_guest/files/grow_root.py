@@ -103,8 +103,10 @@ def grow(disk, partition, wanted):
     if size(partition) // block > before:
         run("resize2fs", f"/dev/{partition.name}")
         after, block = file_system(partition)
+    # What lies before the root partition is not its room: Ubuntu 24.04 has a /boot of 1 GiB there.
+    room = wanted - number_in(partition / "start") * SECTOR
     # ext4 may leave a last piece smaller than one of its block groups unused.
-    for name, has, of in (("partition", size(partition), wanted), ("file system", after * block, size(partition))):
+    for name, has, of in (("partition", size(partition), room), ("file system", after * block, size(partition))):
         require(of - has < GIB // 4, f"The root {name} has {has} bytes of {of}")
     return size(partition) != old or after != before, before * block, after * block
 

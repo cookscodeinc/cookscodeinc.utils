@@ -398,7 +398,7 @@ def test_a_guest_with_snapshots_is_refused(host):
 class Inside:
     """The inside of a guest: a /sys and the four programs of its own, reached by a command of the host."""
 
-    def __init__(self, host, disk_gib=4, file_system="ext4"):
+    def __init__(self, host, disk_gib=4, file_system="ext4", start=227328):
         self.host, self.sys = host, host.dir / "guest/sys"
         self.vda = self.sys / "devices/vda"
         self.part = self.vda / "vda1"
@@ -409,10 +409,10 @@ class Inside:
             folder.mkdir(parents=True)
         (self.sys / "class/dmi/id/product_uuid").write_text(UUID.upper() + "\n")
         (self.sys / "dev/block/8:1").symlink_to(self.part)
-        self.start = 227328
-        for folder, number, start in ((self.part, 1, self.start), (boot, 14, 2048)):
+        self.start = start
+        for folder, number, begin in ((self.part, 1, self.start), (boot, 14, 2048)):
             (folder / "partition").write_text(f"{number}\n")
-            (folder / "start").write_text(f"{start}\n")
+            (folder / "start").write_text(f"{begin}\n")
         self.sees(disk_gib)
         sectors = disk_gib * GIB // 512 - self.start - 33
         (self.part / "size").write_text(str(sectors))
@@ -457,13 +457,18 @@ sys.exit(subprocess.run([sys.executable, "-I", "-B", "-", *sys.argv[5:]], input=
         return subprocess.run(argv, input=GROW_ROOT.read_text(), capture_output=True, text=True, check=False)
 
 
-def test_the_root_partition_and_file_system_grow_only_when_there_is_room(host):
-    guest = Inside(host)
+@pytest.mark.parametrize(
+    ("start", "before", "after"),
+    [(227328, 3.9, 5.9), (2099200, 3.0, 5.0)],
+    ids=["ubuntu-22.04", "ubuntu-24.04-with-boot-before-it"],
+)
+def test_the_root_partition_and_file_system_grow_only_when_there_is_room(host, start, before, after):
+    guest = Inside(host, start=start)
     assert guest.run("inspect").returncode == 0 and guest.called() == []
     guest.sees(6)
     done = guest.run()
     assert done.returncode == 0, done.stderr
-    assert json.loads(done.stdout) == {"changed": True, "before_gib": 3.9, "after_gib": 5.9}
+    assert json.loads(done.stdout) == {"changed": True, "before_gib": before, "after_gib": after}
     assert guest.called() == ["growpart /dev/vda 1", "resize2fs /dev/vda1"]
     again = guest.run()
     assert again.returncode == 0 and json.loads(again.stdout)["changed"] is False

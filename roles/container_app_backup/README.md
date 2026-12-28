@@ -22,7 +22,14 @@ The role holds nothing about one app: the role that deploys an app calls it with
 
 The host needs systemd 244 or newer, Python 3.9 or newer, Docker with Compose v2, and a backup disk with hard links and
 exact file times (ext4, xfs, btrfs). The role checks the versions of the first two, and refuses another engine than
-Docker, before it changes anything. The app's database is SQLite. The role installs rsync.
+Docker, before it changes anything. The app's database is SQLite, or a PostgreSQL data folder inside the app's
+container (`engine: "postgres"` in `container_app_backup_database`: the folder is copied whole while the app is
+stopped and checked only for `PG_VERSION` and `global/pg_control`; restore it with the same PostgreSQL major
+version). A source may name files that are never copied (`exclude`), for keys kept elsewhere, and
+`container_app_backup_expected_lines` makes sure by digest that those keys are the ones in use. With
+`container_app_backup_hold: "pause"` the container is frozen for the copy instead of stopped, so containers that
+share its network stay joined to it. A run that finds it paused by somebody else fails and leaves it so. The role
+installs rsync.
 
 ## Use
 
@@ -61,6 +68,8 @@ Docker, before it changes anything. The app's database is SQLite. The role insta
 | `container_app_backup_project` | path | Folder of the app's Compose file. | `""` |
 | `container_app_backup_service` | str | The app's service in that file (one container). | `""` |
 | `container_app_backup_answers_url` | str | Address that answers with a good status when the app runs. | `""` |
+| `container_app_backup_hold` | str | `stop`: the container is stopped and started. `pause`: its processes are frozen, its network and the containers that share it stay, and the run checks that they are joined. | `"stop"` |
+| `container_app_backup_expected_lines` | list | Lines the app's files must hold, as `path` and `sha256` of the line: keys kept elsewhere. Checked before installing and before every run. | `[]` |
 | `container_app_backup_stop_seconds` | int | Seconds the app gets to stop by itself. | `120` |
 | `container_app_backup_longest_stop_minutes` | int | Longest time a backup may keep the app stopped. After it the copy is ended, the app is started and the run fails. | `30` |
 | `container_app_backup_sources` | list | The folders the app writes: `name` (folder in the backup) and `path` or `volume` (a Docker volume). Copied while the app is stopped. | `[]` |

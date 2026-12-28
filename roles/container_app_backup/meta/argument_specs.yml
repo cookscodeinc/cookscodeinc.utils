@@ -59,6 +59,25 @@ argument_specs:
         type: "str"
         default: ""
         description: "Address that answers with a good status when the app runs."
+      container_app_backup_hold:
+        type: "str"
+        default: "stop"
+        choices: ["stop", "pause"]
+        description: "Stop the container for the copy, or freeze it so that its network and who shares it stay."
+      container_app_backup_expected_lines:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "Lines the app's files must hold, compared by digest before installing and before every run."
+        options:
+          path:
+            type: "str"
+            required: true
+            description: "Full path of the file."
+          sha256:
+            type: "str"
+            required: true
+            description: "SHA-256 of the line, without blanks around it."
       container_app_backup_stop_seconds:
         type: "int"
         default: 120
@@ -83,6 +102,11 @@ argument_specs:
           volume:
             type: "str"
             description: "Name of a Docker volume. Give this or path."
+          exclude:
+            type: "list"
+            elements: "str"
+            default: []
+            description: "Files or folders inside it that are never copied (no patterns), for example keys."
       container_app_backup_host_paths:
         type: "list"
         elements: "str"
@@ -96,7 +120,9 @@ argument_specs:
       container_app_backup_database:
         type: "dict"
         default: {}
-        description: "The app's SQLite database: source (name of a source), paths (inside it), table (one it has)."
+        description: >-
+          The app's database: source (name of a source), paths (inside it), engine ("sqlite", the default, or
+          "postgres" for a data folder of PostgreSQL), table (SQLite: one it has).
   prove_restore:
     short_description: "Make a backup now, restore it into a stand-in and let the app's own proof check it."
     description: >-

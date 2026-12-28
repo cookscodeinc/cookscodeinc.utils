@@ -31,6 +31,13 @@ container_app_backup_container_engine: "docker"
 container_app_backup_project: ""
 container_app_backup_service: ""
 container_app_backup_answers_url: ""
+# How the app is held still for the copy. stop: its container is stopped and started. pause: its processes are frozen,
+# so the container keeps its network, and containers that use it (network_mode container:) stay joined; a run checks it.
+# A database copied this way is as after a power cut.
+container_app_backup_hold: "stop"
+# Lines the app's files must hold, as {path: full path, sha256: of the line without blanks around it}: for keys that are
+# not in the backup and are kept elsewhere. Looked at before the backup is installed and before every run.
+container_app_backup_expected_lines: []
 # Seconds the app gets to stop by itself.
 container_app_backup_stop_seconds: 120
 # The longest time in minutes a backup may keep the app stopped. After it the copy is ended, the app is started and
@@ -38,7 +45,8 @@ container_app_backup_stop_seconds: 120
 container_app_backup_longest_stop_minutes: 30
 
 # The folders the app writes, copied while it is stopped: {name: folder in the backup, path: folder on this host} or
-# {name: ..., volume: name of a Docker volume}.
+# {name: ..., volume: name of a Docker volume}. A source may list files that are never copied, as exclude: [paths
+# inside it].
 container_app_backup_sources: []
 # Settings and state of the app's helpers on this host (paths or patterns), copied while the app runs.
 container_app_backup_host_paths: []
@@ -46,7 +54,8 @@ container_app_backup_host_paths: []
 # exactly as a run prints them. Every other such link makes the proof fail, because what is behind it is not in the
 # backup.
 container_app_backup_accepted_links: []
-# The app's SQLite database: {source: name of a source, paths: [where it may be inside it], table: one it must have}.
+# The app's database: {source: name of a source, paths: [where it may be inside it], table: one it must have}. With
+# engine: "postgres" a path is PostgreSQL's data folder and no table is named.
 container_app_backup_database: {}
 
 # Entry point prove_restore: the app's own proof, a task file in the tasks folder of the role that includes this one.

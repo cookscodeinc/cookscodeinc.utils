@@ -66,3 +66,17 @@ argument_specs:
         default: "~/.ssh/id_ed25519.pub"
         description: "The local controller file path tracking the active public key to copy to the
           target host for passwordless authentication."
+      user_reserved_check_names:
+        type: "list"
+        description: "Entry point reserved_names: the account names that would be provisioned."
+        default: []
+      user_reserved_names:
+        type: "list"
+        description: "Names that are not provisioned."
+        default: []
+      user_reserved_name_prefixes:
+        type: "list"
+        description: "Beginnings of names that are not provisioned."
+        default: []
+  reserved_names:
+    short_description: "Refuse reserved account names before any account is made."

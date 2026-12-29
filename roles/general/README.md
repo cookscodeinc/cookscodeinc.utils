@@ -5,7 +5,7 @@
 Gater facts from all hosts and tests if important packages have been installed.
 
 ``` shell
-$ ansible-playbook cookscodeinc.utils.general
+$ ansible-playbook package-facts-all.yml
 ```
 
 ## Ansible Examples

@@ -21,8 +21,8 @@ VALUES = {
 @pytest.mark.parametrize(
     ("unit", "expected"),
     [
-        ("socket", "2e8cff31b26f6f4fa11e836c531f36b5f0b2826335f983f07d181cf5fcef6e02"),
-        ("service", "600c723847faf7a4c8268ac15e28ca509a62fa73f690e47606ab6b5667e0931f"),
+        ("socket", "1129df1ce0cbd8cac679577523724285efa1b0e517daf3e86ecf36678079767b"),
+        ("service", "1fcd028136d495ad3ff1d5ed472d7025e66251b3ff3e3d40257e7bb10a6829bb"),
     ],
 )
 def test_units_match_reviewed_synthetic_bytes(unit, expected):

@@ -13,15 +13,11 @@ Windows update is fetched once. First user: the Windows agent VM (`cookscodeinc.
 | `egress_proxy_state` | str | `present`, `absent` (package removed) or `teardown` (cache and configuration deleted too). | `"present"` |
 | `egress_proxy_debug` | bool | Display the state and network names. | `false` |
 | `egress_proxy_networks` | list | One entry per guarded guest network (below). | `[]` |
-| `egress_proxy_allowed_private_addresses` | list | Private address ranges that an allowed domain may lead to all the same (below). | `[]` |
-| `egress_proxy_max_connections` | int | Connections one guest may have open at the same time; more are refused. | `64` |
-| `egress_proxy_idle_timeout` | int | Seconds without data after which a connection is closed. | `300` |
 | `egress_proxy_cache_size_mb` | int | Disk cache for downloads, in MB. | `20480` |
 
 Each network: `name` (a-z, 0-9, `_`), `listen_address` (the host's address on the bridge; never `0.0.0.0` or
 `127.0.0.1`), `port` (default 3128, above 1024), `clients` (address/prefix) and `allowed_domains` (a leading dot
-matches the domain and every subdomain); `plain_http: true` when the guest needs http on port 80 too, as apt and Windows
-Update do; for a guarded network also `bridge` and `guard_table` (below).
+matches the domain and every subdomain); for a guarded network also `bridge` and `guard_table` (below).
 
 ```yaml
 egress_proxy_networks:
@@ -36,7 +32,6 @@ egress_proxy_networks:
       - .download.microsoft.com
       - .wdcp.microsoft.com
       - .wd.microsoft.com
-    plain_http: true
 ```
 
 ## Several callers
@@ -48,15 +43,9 @@ network. `egress_proxy_state: absent` (or `teardown`) takes only the listed netw
 and the cache go only when no network is left. On the first run after an upgrade from a version without this
 record, the networks already in the role-written configuration are carried over.
 
-A network on record from a version without `plain_http` keeps http on port 80 until its own caller runs again.
-
 ## What the configuration allows
 
-- `CONNECT` to port 443, and http on port 80 only for a network with `plain_http: true`. The cache manager is refused.
-- An allowed name that leads to a private, loopback or link-local address is refused, so nobody who controls a name can
-  open this host, another guest or the local network with it. A mirror of your own on such an address goes into
-  `egress_proxy_allowed_private_addresses`. Squid looks the name up for this check and again, from its cache, for the
-  connection.
+- Only ports 80 and 443; `CONNECT` only to 443. The cache manager is refused.
 - Per network: its listener (`myportname`), its clients and its domains, all three together. A guest on one network
   cannot use another network's listener or domains.
 - `via off` and `forwarded_for delete`: the guest's address is not passed on.

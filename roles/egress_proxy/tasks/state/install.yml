@@ -1,17 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-- name: Require limits and private address ranges that Squid understands
-  ansible.builtin.assert:
-    that:
-      - egress_proxy_max_connections | int > 0
-      - egress_proxy_idle_timeout | int > 0
-      - egress_proxy_allowed_private_addresses
-        | reject('match', '^([0-9]{1,3}([.][0-9]{1,3}){3}/[0-9]{1,2}|[0-9a-f:]+/[0-9]{1,3})$') | list | length == 0
-    fail_msg: >-
-      egress_proxy_max_connections and egress_proxy_idle_timeout are above 0, and egress_proxy_allowed_private_addresses
-      lists ranges as address/prefix.
-
 - name: Require bounded egress proxy networks
   ansible.builtin.assert:
     that:

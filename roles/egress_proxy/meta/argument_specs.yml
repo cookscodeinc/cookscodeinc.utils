@@ -42,31 +42,12 @@ argument_specs:
             elements: "str"
             required: true
             description: "Domains these clients may reach; a leading dot also matches every subdomain."
-          plain_http:
-            type: "bool"
-            default: false
-            description: "Also allow http on port 80 to these domains (apt, Windows Update). Without it only https."
           bridge:
             type: "str"
             description: "Guarded network bridge (virbr-...), needed with guard_table."
           guard_table:
             type: "str"
             description: "Guard table of that network: two tagged rules let its one /32 client reach the proxy."
-      egress_proxy_allowed_private_addresses:
-        type: "list"
-        elements: "str"
-        default: []
-        description: >-
-          Address ranges that an allowed domain may lead to although they are private, for example a mirror of your own.
-          Every other private, loopback or link-local address is refused.
-      egress_proxy_max_connections:
-        type: "int"
-        default: 64
-        description: "Connections one guest may have open at the same time; more are refused."
-      egress_proxy_idle_timeout:
-        type: "int"
-        default: 300
-        description: "Seconds without data after which a connection is closed."
       egress_proxy_cache_size_mb:
         type: "int"
         default: 20480

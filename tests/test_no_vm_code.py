@@ -11,7 +11,8 @@ without their comments and guides, and there is no list of exceptions. What coun
   role may install one of them, set it up and ask it something;
 - a program, unit or task file that nothing but such code uses, or whose name such code puts together from parts.
 
-The building blocks for such code are roles of cookscodeinc.utils, known by their names (BLOCKS).
+The building blocks are roles of cookscodeinc.utils, and the roles of cookscodeinc.pkgs that install a program for
+virtual machines and make machines with it (BLOCKS).
 Code that runs inside a virtual machine is not meant: it stays in the role it belongs to.
 """
 
@@ -43,7 +44,10 @@ USES = re.compile(
     r"|(?i:\bvboxmanage\b)|\bvagrant\b|\bquickemu\b"
 )
 NAMED = re.compile(r"(^|[_-])vms?([_.-]|$)|^Vagrantfile")
-BLOCKS = {"utils": re.compile(r"libvirt_\w+|cloud_image")}
+BLOCKS = {
+    "utils": re.compile(r"libvirt_\w+|cloud_image"),
+    "pkgs": re.compile(r"vagrant|quickemu|virtualbox"),
+}
 PACKAGES = {"pkgs", "source", "flatpak", "snap"}
 # A role's folders that name a file without using it.
 SETTINGS = {"defaults", "vars", "meta"}
@@ -200,9 +204,9 @@ def test_the_check_finds_what_is_planted_in_every_collection(tmp_path: Path) -> 
         ("roles/app/files/run.py", 'import os\nos.system("virsh start example")\n'),
         ("roles/app/files/example.conf", "#!/usr/bin/quickemu --vm\n"),
         ("roles/app/templates/example.service.j2", "ExecStart=/usr/bin/quickemu x\n"),
-        ("roles/vagrant/templates/Vagrantfile.j2", "Vagrant.configure(2)\n"),
-        ("roles/vagrant/tasks/configure/vms/create.yml", "- debug:\n"),
-        ("roles/quickemu/tasks/configure/vm.yml", "- debug:\n"),
+        ("roles/app/templates/Vagrantfile.j2", "Vagrant.configure(2)\n"),
+        ("roles/app/tasks/configure/vms/create.yml", "- debug:\n"),
+        ("roles/app/tasks/configure/vm.yml", "- debug:\n"),
     ]
     for collection in ("docker", "utils", *sorted(PACKAGES)):
         for path, text in files:
@@ -249,6 +253,14 @@ def test_the_check_passes_what_is_no_such_code(tmp_path: Path) -> None:
         block = {f"roles/{role}/tasks/main.yml": START}
         assert planted(tmp_path, "utils", block) == set()
         assert planted(tmp_path, "docker", block) == set(block)
+    making = {
+        "roles/vagrant/templates/Vagrantfile.j2": "Vagrant.configure(2)\n",
+        "roles/vagrant/tasks/configure/vms/create.yml": COMMAND + "vagrant up\n",
+        "roles/quickemu/tasks/configure/vm.yml": "- debug:\n",
+        "roles/virtualbox/tasks/main.yml": COMMAND + "VBoxManage startvm x\n",
+    }
+    assert planted(tmp_path, "pkgs", making) == set()
+    assert planted(tmp_path, "docker", making) == set(making)
     # Installing the programs, setting them up and asking them something, where programs are installed.
     install = {
         "roles/libvirt/vars/main.yml": "a: [libvirt-daemon-system, qemu-kvm, qemu-system-x86, virtinst]\n",

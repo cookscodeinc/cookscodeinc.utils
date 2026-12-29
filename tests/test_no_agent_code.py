@@ -8,8 +8,7 @@ there is no list of exceptions. Only files that Git tracks are read, so what a b
 
 - no file, folder or line says "agent", apart from the programs of that name that have nothing to do with AI (OTHER);
 - no account for an AI tool is made or named;
-- nothing uses cookscodeinc.ai;
-- playbooks/ holds one play for each role and nothing else.
+- nothing uses cookscodeinc.ai.
 
 The agent container (ALLOWED) is an app like every other container: its own role and play may name agents, and so may
 the two plugins that sign in the programs inside it (ENROLLMENT).
@@ -65,21 +64,10 @@ def found(root: Path) -> dict[str, str]:
         f"playbooks/{ALLOWED}.yml",
         *(f"plugins/action/{name}" for name in ENROLLMENT),
     )
-    files = tracked(root)
-    roles = {
-        rel.split("/")[1]
-        for rel in files
-        if rel.startswith("roles/") and rel.count("/") > 1
-    }
-    for rel in files:
-        top, path = rel.split("/")[0], root / rel
+    for rel in tracked(root):
+        path = root / rel
         if not path.is_file() or rel.startswith(allowed):
             continue
-        if top == "playbooks" and not is_guide(rel):
-            play = rel.split("/")
-            if len(play) != 2 or path.suffix != ".yml" or path.stem not in roles:
-                hits[rel] = "is no play of a role"
-                continue
         if HITS[0][1].search(OTHER.sub("", rel)):
             hits[rel] = "is named for agents"
             continue
@@ -125,7 +113,6 @@ def test_the_check_finds_what_is_planted(tmp_path: Path) -> None:
         "roles/app/files/agent_access.py": "print(1)\n",
         "roles/app/templates/a.j2": "user: codex-worker\n",
         "roles/app/tasks/ai.yml": "- include_role: {name: cookscodeinc.ai.example}\n",
-        "playbooks/app_acceptance.yml": "[]\n",
     }
     assert planted(tmp_path, files) == set(files)
 

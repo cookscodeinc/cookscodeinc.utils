@@ -13,22 +13,12 @@ egress_proxy_debug: false
 #     port: 3128
 #     clients: ["192.168.100.114/32"]
 #     allowed_domains: [".windowsupdate.com", ".update.microsoft.com"]
-#     plain_http: true                    also http on port 80 (apt, Windows Update); without it only https
 #     bridge: virbr-windows                guarded network (cookscodeinc.utils.libvirt_network): with guard_table,
 #     guard_table: cookscodeinc_guard_virbr_windows   the role adds the two tagged rules that let the one
 #                                         client reach listen_address:port through the guard, and re-adds them at
 #                                         boot; the network's libvirt_network_guard_extra_comments must list
 #                                         egress-proxy-<name>-request and egress-proxy-<name>-reply
 egress_proxy_networks: []
-
-# An allowed domain that leads to a private, loopback or link-local address is refused, so a name can never open this
-# host, another guest or the local network. Address ranges that are allowed all the same, for example a mirror of your
-# own: ["192.168.100.10/32"].
-egress_proxy_allowed_private_addresses: []
-# Connections one guest may have open at the same time; more are refused.
-egress_proxy_max_connections: 64
-# Seconds without data after which a connection is closed.
-egress_proxy_idle_timeout: 300
 
 # Disk cache for downloads (updates are fetched once), in MB.
 egress_proxy_cache_size_mb: 20480

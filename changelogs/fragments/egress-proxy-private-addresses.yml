@@ -1,0 +1,5 @@
+---
+security_fixes:
+  - >-
+    egress_proxy - an allowed name that leads to a private, loopback or link-local address is refused. Ranges that are
+    allowed all the same go into the new setting ``egress_proxy_allowed_private_addresses``.

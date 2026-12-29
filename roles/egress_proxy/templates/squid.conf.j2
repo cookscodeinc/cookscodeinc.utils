@@ -8,6 +8,10 @@ acl CONNECT method CONNECT
 http_access deny !Safe_ports
 http_access deny CONNECT !SSL_ports
 http_access deny manager
+acl private_addresses dst {{ egress_proxy_private_addresses | join(' ') }}
+{% if egress_proxy_allowed_private_addresses | length > 0 %}
+acl allowed_private_addresses dst {{ egress_proxy_allowed_private_addresses | join(' ') }}
+{% endif %}
 
 {% for network in egress_proxy_all_networks %}
 # {{ network.name }}
@@ -15,6 +19,9 @@ http_port {{ network.listen_address }}:{{ network.port | default(3128) }} name={
 acl {{ network.name }}_port myportname {{ network.name }}
 acl {{ network.name }}_clients src {{ network.clients | join(' ') }}
 acl {{ network.name }}_domains dstdomain {{ network.allowed_domains | join(' ') }}
+# A listed name must not lead back to this host, to another guest or into the local network. Its domain is checked first,
+# so a name that is not on the list is never looked up.
+http_access deny {{ network.name }}_port {{ network.name }}_clients {{ network.name }}_domains private_addresses{{ ' !allowed_private_addresses' if egress_proxy_allowed_private_addresses | length > 0 else '' }}
 http_access allow {{ network.name }}_port {{ network.name }}_clients {{ network.name }}_domains
 
 {% endfor %}

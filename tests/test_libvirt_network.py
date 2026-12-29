@@ -56,9 +56,9 @@ def test_temporary_network_and_guard_order() -> None:
 def test_network_templates_do_not_enable_egress() -> None:
     env = Environment(undefined=StrictUndefined, autoescape=False)
     values = {
-        "libvirt_network_name": "agent-fixture",
-        "libvirt_network_bridge": "virbr-agent",
-        "libvirt_network_guard_table": "cookscodeinc_agent_guard",
+        "libvirt_network_name": "vm-fixture",
+        "libvirt_network_bridge": "virbr-vm",
+        "libvirt_network_guard_table": "cookscodeinc_guard",
         "libvirt_network_addresses": {
             "host": "192.168.100.1",
             "guest": "192.168.100.2",
@@ -78,10 +78,10 @@ def test_network_templates_do_not_enable_egress() -> None:
         values
     )
     assert "flush" not in guard
-    assert 'forward iifname "virbr-agent" drop' in guard
-    assert 'forward oifname "virbr-agent" drop' in guard
-    assert 'input iifname "virbr-agent" drop' in guard
-    assert 'output oifname "virbr-agent" drop' in guard
+    assert 'forward iifname "virbr-vm" drop' in guard
+    assert 'forward oifname "virbr-vm" drop' in guard
+    assert 'input iifname "virbr-vm" drop' in guard
+    assert 'output oifname "virbr-vm" drop' in guard
     assert "tcp sport 22 ct state established ct direction reply accept" in guard
     assert (
         "tcp dport 22 ct state { new, established } ct direction original accept"
@@ -171,15 +171,15 @@ def test_actual_collision_preflight(
     source = tasks[1]["ansible.builtin.command"]["argv"][2]
     subnet = "8.8.8.0/28" if scenario == "public" else "192.168.100.0/28"
 
-    name = "agent-sandbox" if scenario == "reserved-network" else "default"
-    bridge = "virbr-agent" if scenario == "reserved-bridge" else "virbr0"
+    name = "vm-sandbox" if scenario == "reserved-network" else "default"
+    bridge = "virbr-vm" if scenario == "reserved-bridge" else "virbr0"
     ip = "192.168.100.1" if scenario == "reserved-subnet" else "192.168.122.1"
-    network = "agent-sandbox" if scenario == "guest-network" else "default"
+    network = "vm-sandbox" if scenario == "guest-network" else "default"
     mac = "52:54:00:00:00:02" if scenario == "guest-mac" else "52:54:00:00:00:01"
     virsh = ("virsh", "-c", "qemu:///system")
     responses = {
         ("ip", "-j", "link", "show"): json.dumps(
-            [{"ifname": "virbr-agent"}]
+            [{"ifname": "virbr-vm"}]
             if scenario in ("bridge", "reuse-bridge")
             else []
         ),
@@ -211,7 +211,7 @@ def test_actual_collision_preflight(
         ),
         (*virsh, "dumpxml", "fixture", "--inactive"): (
             '<domain><devices><interface><source network="'
-            + ("agent-sandbox" if scenario == "reuse-inactive" else "default")
+            + ("vm-sandbox" if scenario == "reuse-inactive" else "default")
             + '"/><mac address="'
             + (
                 "52:54:00:00:00:02"
@@ -231,9 +231,9 @@ def test_actual_collision_preflight(
                         {
                             "table": {
                                 "name": (
-                                    "cookscodeinc_agent_guard_virbr_agent"
+                                    "cookscodeinc_guard_virbr_vm"
                                     if scenario == "bridge-scope-collision"
-                                    else "cookscodeinc_agent_guard"
+                                    else "cookscodeinc_guard"
                                 ),
                                 "family": (
                                     "ip" if scenario == "reuse-family" else "inet"
@@ -268,14 +268,14 @@ def test_actual_collision_preflight(
         "argv",
         [
             "fixture",
-            "agent-sandbox",
-            "virbr-agent",
+            "vm-sandbox",
+            "virbr-vm",
             subnet,
             "52:54:00:00:00:02",
             (
-                "cookscodeinc_agent_guard_virbr_agent"
+                "cookscodeinc_guard_virbr_vm"
                 if scenario.startswith("bridge-scope")
-                else "cookscodeinc_agent_guard"
+                else "cookscodeinc_guard"
             ),
             "true" if scenario.startswith("reuse") else "false",
         ],
@@ -327,8 +327,8 @@ def test_reuse_never_writes_guard_and_rechecks_before_guest() -> None:
 def test_guard_listing_and_creation_policy_match() -> None:
     env = Environment(undefined=StrictUndefined, autoescape=False)
     values = {
-        "libvirt_network_guard_table": "cookscodeinc_agent_guard",
-        "libvirt_network_bridge": "virbr-agent",
+        "libvirt_network_guard_table": "cookscodeinc_guard",
+        "libvirt_network_bridge": "virbr-vm",
         "libvirt_network_addresses": {
             "guest": "192.168.100.2",
             "host": "192.168.100.1",
@@ -340,7 +340,7 @@ def test_guard_listing_and_creation_policy_match() -> None:
     listing = env.from_string(
         (NETWORK / "templates/guard-list.nft.j2").read_text()
     ).render(values)
-    prefix = "add rule inet cookscodeinc_agent_guard "
+    prefix = "add rule inet cookscodeinc_guard "
     expected: dict[str, list[str]] = {}
     for line in creation.splitlines():
         if line.startswith(prefix):
@@ -370,8 +370,8 @@ def test_actual_guard_listing_comparison(change: str) -> None:
     # Execute the same assertion expression in Jinja, with Ansible's equalto test.
     env = Environment(undefined=StrictUndefined, autoescape=False)
     values = {
-        "libvirt_network_guard_table": "cookscodeinc_agent_guard",
-        "libvirt_network_bridge": "virbr-agent",
+        "libvirt_network_guard_table": "cookscodeinc_guard",
+        "libvirt_network_bridge": "virbr-vm",
         "libvirt_network_addresses": {
             "guest": "192.168.100.2",
             "host": "192.168.100.1",
@@ -391,7 +391,7 @@ def test_actual_guard_listing_comparison(change: str) -> None:
         actual = actual.replace("chain forward {", "chain extra { }\nchain forward {")
     elif change == "drop":
         actual = actual.replace(
-            'iifname "virbr-agent" drop', 'iifname "virbr-agent" accept', 1
+            'iifname "virbr-vm" drop', 'iifname "virbr-vm" accept', 1
         )
     elif change == "priority":
         actual = actual.replace("priority filter - 5", "priority filter + 5", 1)
@@ -417,17 +417,19 @@ def test_actual_guard_listing_comparison(change: str) -> None:
 @pytest.mark.parametrize(
     ("scope", "bridge", "expected"),
     [
-        ("legacy", "virbr-agent", "cookscodeinc_agent_guard"),
-        ("bridge", "virbr-kube", "cookscodeinc_agent_guard_virbr_kube"),
-        ("bridge", "virbr-agent", "cookscodeinc_agent_guard_virbr_agent"),
+        ("legacy", "virbr-vm", "cookscodeinc_guard"),
+        ("bridge", "virbr-kube", "cookscodeinc_guard_virbr_kube"),
+        ("bridge", "virbr-vm", "cookscodeinc_guard_virbr_vm"),
     ],
 )
 def test_guard_scope_identity(scope: str, bridge: str, expected: str) -> None:
     values = yaml.safe_load((NETWORK / "vars/main.yml").read_text())
     env = Environment(undefined=StrictUndefined, autoescape=False)
+    base = env.from_string(values["libvirt_network_guard_base"]).render(libvirt_network_guard_label="")
     result = (
         env.from_string(values["libvirt_network_guard_table"])
         .render(
+            libvirt_network_guard_base=base,
             libvirt_network_guard_scope=scope,
             libvirt_network_bridge=bridge,
         )
@@ -449,11 +451,11 @@ def test_guard_scope_identity(scope: str, bridge: str, expected: str) -> None:
     ("table", "expected"),
     [
         (None, True),
-        ("cookscodeinc_agent_guard", True),
-        ("cookscodeinc_agent_guard_virbr_kube", True),
-        ("cookscodeinc_agent_guard_virbr_agent", False),
+        ("cookscodeinc_guard", True),
+        ("cookscodeinc_guard_virbr_kube", True),
+        ("cookscodeinc_guard_virbr_vm", False),
         ("unrelated", False),
-        ("cookscodeinc_agent_guard; flush ruleset", False),
+        ("cookscodeinc_guard; flush ruleset", False),
     ],
 )
 def test_guest_checks_exact_guard_identity(table: str | None, expected: bool) -> None:
@@ -465,6 +467,7 @@ def test_guest_checks_exact_guard_identity(table: str | None, expected: bool) ->
     )
     task = tasks[index]
     env = Environment(undefined=StrictUndefined, autoescape=False)
+    env.tests["match"] = lambda value, pattern: re.match(pattern, value) is not None
     evidence = {"bridge": "virbr-kube"}
     if table is not None:
         evidence["guard_table"] = table
@@ -473,7 +476,7 @@ def test_guest_checks_exact_guard_identity(table: str | None, expected: bool) ->
     )
     assert result is expected
     assert tasks[index + 1]["ansible.builtin.command"]["argv"][-1] == (
-        "{{ libvirt_network_verified.guard_table | default('cookscodeinc_agent_guard') }}"
+        "{{ libvirt_network_verified.guard_table | default('cookscodeinc_guard') }}"
     )
 
 
@@ -502,7 +505,7 @@ def test_scoped_guard_verified_before_evidence() -> None:
 
 
 GUARD_VALUES = {
-    "libvirt_network_guard_table": "cookscodeinc_agent_guard_virbr_forgejoci",
+    "libvirt_network_guard_table": "cookscodeinc_guard_virbr_forgejoci",
     "libvirt_network_bridge": "virbr-forgejoci",
     "libvirt_network_addresses": {"guest": "192.168.100.66", "host": "192.168.100.65"},
 }
@@ -548,7 +551,7 @@ def fake_virsh(monkeypatch: pytest.MonkeyPatch, lists: dict[tuple[str, ...], str
     def virsh(*args: str) -> str:
         if args[0] == "net-dumpxml":
             return (
-                "<network><name>agent-ci</name><uuid>u</uuid>"
+                "<network><name>vm-ci</name><uuid>u</uuid>"
                 '<bridge name="virbr-ci" stp="off" delay="0"/><dns enable="no"/>'
                 '<ip address="192.168.100.65" prefix="28"/></network>'
             )
@@ -561,11 +564,11 @@ def fake_virsh(monkeypatch: pytest.MonkeyPatch, lists: dict[tuple[str, ...], str
     "case",
     [
         # active, persistent, mode, expected (present, defined) or None for refusal
-        ("agent-ci", "", "transient", (True, False)),
-        ("agent-ci", "agent-ci", "transient", None),
-        ("agent-ci", "agent-ci", "persistent", (True, True)),
-        ("", "agent-ci", "persistent", (False, True)),
-        ("agent-ci", "", "persistent", (True, False)),
+        ("vm-ci", "", "transient", (True, False)),
+        ("vm-ci", "vm-ci", "transient", None),
+        ("vm-ci", "vm-ci", "persistent", (True, True)),
+        ("", "vm-ci", "persistent", (False, True)),
+        ("vm-ci", "", "persistent", (True, False)),
     ],
 )
 def test_probe_network_modes(
@@ -582,7 +585,7 @@ def test_probe_network_modes(
         },
     )
     arguments = (
-        ("agent-ci", "virbr-ci", "u"),
+        ("vm-ci", "virbr-ci", "u"),
         ipaddress.IPv4Network("192.168.100.64/28"),
         "192.168.100.65",
         mode,
@@ -596,12 +599,12 @@ def test_probe_network_modes(
 
 def test_persistence_files_keep_guard_first() -> None:
     env = Environment(undefined=StrictUndefined, autoescape=False)
-    values = {"libvirt_network_guard_dir": "/etc/cookscodeinc-agent-guards"}
+    values = {"libvirt_network_guard_dir": "/etc/cookscodeinc-guards", "libvirt_network_guard_label": "", "libvirt_network_guards": "cookscodeinc-guards"}
     loader = env.from_string((NETWORK / "templates/guard-loader.service.j2").read_text()).render(values)
     order = env.from_string((NETWORK / "templates/libvirt-guard-order.conf.j2").read_text()).render(values)
     hook = env.from_string((NETWORK / "templates/network-hook.py.j2").read_text()).render(values)
     assert "Before=libvirtd.service" in loader and "WantedBy=sysinit.target" in loader
-    assert "After=cookscodeinc-agent-guards.service" in order
+    assert "After=cookscodeinc-guards.service" in order
     assert '("start", "begin")' in hook and "refusing to start" in hook
     assert "disable_ipv6=1" in hook
     compile(hook, "hook", "exec")

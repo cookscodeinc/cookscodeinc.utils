@@ -1,10 +1,13 @@
 # {{ ansible_managed }}
-# Re-add the egress proxy's tagged exceptions to the agent VM guards after they are loaded at boot
+{% set guarded = egress_proxy_all_networks | selectattr('guard_table', 'defined') | list %}
+{% set table = guarded[0].guard_table if guarded else 'cookscodeinc_guard' %}
+{% set label = table | regex_replace('^cookscodeinc_(?:([a-z]+)_)?guard.*$', '\\1') %}
+# Re-add the egress proxy's tagged exceptions to the {{ [label, 'VM'] | select | join(' ') }} guards after they are loaded at boot
 # (role cookscodeinc.utils.egress_proxy).
 [Unit]
 Description=Let guarded guests reach the cookscodeinc egress proxy
-After=cookscodeinc-agent-guards.service
-Requires=cookscodeinc-agent-guards.service
+After={{ ['cookscodeinc', label, 'guards'] | select | join('-') }}.service
+Requires={{ ['cookscodeinc', label, 'guards'] | select | join('-') }}.service
 Before=libvirtd.service
 
 [Service]

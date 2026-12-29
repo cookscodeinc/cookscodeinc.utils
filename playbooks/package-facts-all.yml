@@ -8,5 +8,6 @@
   tasks:
     - name: Get package facts
       ansible.builtin.include_role:
-        name: pkg_install
-        tasks_from: package_facts
+        name: cookscodeinc.utils.general
+      vars:
+        general_task_action: "package_facts"

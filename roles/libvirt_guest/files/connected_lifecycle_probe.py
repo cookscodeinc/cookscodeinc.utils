@@ -175,15 +175,16 @@ def inspect_disk(path, size):
 
 
 def inspect(argv):
-    name, identity, host_uuid, network, size = argv
+    name, identity, host_uuid, network, size = argv[:5]
+    name_prefix, network_prefix = argv[5:] or ("vm-", "vm-")
     require(
         all(str(uuid.UUID(value)) == value for value in (identity, host_uuid)),
         "Noncanonical UUID",
     )
     require(
         all(
-            re.fullmatch(r"agent-[a-z0-9][a-z0-9-]{0,35}", value)
-            for value in (name, network)
+            re.fullmatch(re.escape(prefix) + r"[a-z0-9][a-z0-9-]{0,35}", value)
+            for prefix, value in ((name_prefix, name), (network_prefix, network))
         )
         and 16 <= int(size) <= 128,
         "Invalid connected guest scope",

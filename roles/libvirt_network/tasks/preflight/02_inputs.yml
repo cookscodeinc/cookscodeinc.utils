@@ -6,7 +6,7 @@
     that:
       - ansible_facts["distribution"] == "Ubuntu"
       - ansible_facts["distribution_version"] in ["22.04", "24.04"]
-      - libvirt_network_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - libvirt_network_name is match("^" ~ libvirt_network_name_prefix | regex_escape ~ "[a-z0-9][a-z0-9-]{0,35}$")
       - libvirt_network_uuid == "" or libvirt_network_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
       - libvirt_network_bridge is match("^virbr-[a-z0-9][a-z0-9-]{0,8}$")
       - libvirt_network_mac is match("^52:54:00(:[0-9a-f]{2}){3}$")
@@ -15,8 +15,11 @@
       - libvirt_network_guard_scope in ["legacy", "bridge"]
       - >-
         libvirt_network_guard_table ==
-        ("cookscodeinc_agent_guard_" ~ (libvirt_network_bridge | replace("-", "_"))
-        if libvirt_network_guard_scope == "bridge" else "cookscodeinc_agent_guard")
+        (libvirt_network_guard_base ~ "_" ~ (libvirt_network_bridge | replace("-", "_"))
+        if libvirt_network_guard_scope == "bridge" else libvirt_network_guard_base)
+    fail_msg: >-
+      These network settings cannot be used. libvirt_network_name ({{ libvirt_network_name }}) must begin with
+      libvirt_network_name_prefix ("{{ libvirt_network_name_prefix }}"); the other rules are in the role's README.
 
 - name: "Check private subnet and all host network collisions"
   ansible.builtin.command:

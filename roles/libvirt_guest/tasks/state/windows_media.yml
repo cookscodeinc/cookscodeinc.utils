@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # A Windows guest's installation media in its own directory: a blank disk and the unattended answer file ISO (answer
-# file, first-logon script, the pinned OpenSSH installer and the agent key). Used to create a guest
+# file, first-logon script, the pinned OpenSSH installer and the extra keys). Used to create a guest
 # (state/install_windows.yml) and to reinstall one from scratch (state/windows_reinstall.yml). Existing files are kept.
 - name: "Create the blank guest disk"
   ansible.builtin.command:
@@ -77,7 +77,7 @@
     fail_msg: "libvirt_guest_windows_extra_public_keys must be a list of ssh-ed25519 public keys, one per entry."
     quiet: true
 
-# The SSH session cannot write administrators_authorized_keys later (owner 2026-12-18: "Access ... is denied"), so
+# The SSH session cannot write administrators_authorized_keys later (seen 2026-12-18: "Access ... is denied"), so
 # every key that should log in as Administrator goes in here, at the elevated first logon.
 - name: "Write the keys for the Administrator's SSH login"
   ansible.builtin.copy:

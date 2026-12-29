@@ -12,7 +12,6 @@ ROLES = (
     "egress_proxy",
     "downloader",
     "storage_layout",
-    "agent_sandbox",
     "libvirt_guest",
     "cloud_image",
     "libvirt_network",

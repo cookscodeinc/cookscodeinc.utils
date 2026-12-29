@@ -4,7 +4,7 @@
 - name: "Reserve private recovery configuration directory"
   ansible.builtin.tempfile:
     state: directory
-    prefix: agent-network-recovery-
+    prefix: "{{ [libvirt_network_guard_label, 'network', 'recovery'] | select | join('-') }}-"
   register: libvirt_network_recovery_temp
   become: true
   changed_when: false

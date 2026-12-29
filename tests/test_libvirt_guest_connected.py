@@ -12,7 +12,7 @@ ROLE = Path(__file__).parents[1] / "roles/libvirt_guest"
 VERIFY = runpy.run_path(str(ROLE / "files/connected_lifecycle_probe.py"))[
     "verify_domain"
 ]
-NAME = "agent-proof"
+NAME = "vm-proof"
 UUID = "492801b9-3b9f-409e-8655-aa136b91e05e"
 DISK = Path("/var/lib/libvirt/images") / NAME / "disk.qcow2"
 XML = f"""
@@ -37,7 +37,7 @@ def test_accepts_enrolled_disk_and_connected_domain():
         ("destroy", "restart", "stop-on-reboot"),
         ("</devices>", "<hostdev/></devices>", "host attachment"),
         ('interface type="network"', 'interface type="bridge"', "interface"),
-        (f'network="{NAME}"', 'network="agent-other"', "network"),
+        (f'network="{NAME}"', 'network="vm-other"', "network"),
         (str(DISK), "/tmp/other.qcow2", "disk source changed"),
         ("<backingStore/>", '<backingStore type="file"/>', "backing"),
         (

@@ -3,8 +3,7 @@
 """storage_layout runs end to end against stand-ins: findmnt, df, fuser and sudo are scripts, and ansible.posix.mount
 is a recording module, so every decision of the role is exercised without touching the machine's mounts.
 
-Every refusal must change nothing: no mount call, no fstab change. (decided: "This is not something that we
-can afford for it to fail on any part of the run".)
+Every refusal must change nothing: no mount call, no fstab change. A run must not fail halfway.
 """
 
 import json
@@ -290,7 +289,7 @@ def test_low_free_space_is_reported_and_only_stops_when_asked(tmp_path: Path) ->
 
 
 def test_defaults_hold_no_paths_or_disks() -> None:
-    """A host's layout is private and belongs in its host_vars (decided)."""
+    """A host's layout is private and belongs in its host_vars."""
     defaults = yaml.safe_load((ROOT / "roles/storage_layout/defaults/main.yml").read_text())
     assert defaults["storage_layout_mounts"] == [] and defaults["storage_layout_watch_paths"] == []
     text = (ROOT / "roles/storage_layout/README.md").read_text()
@@ -298,7 +297,7 @@ def test_defaults_hold_no_paths_or_disks() -> None:
         assert private not in text
 
 
-# --- move: true (decided: the VM move to the new drive automated once the drive is set up) ---
+# --- move: true (the VM disks move once the new drive is set up) ---
 
 def vm_folder(tmp: Path) -> Path:
     """A folder like /var/lib/libvirt/images: a sparse disk, a small file, a nested folder and a hard link."""

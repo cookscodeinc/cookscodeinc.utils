@@ -23,8 +23,8 @@ argument_specs:
         description: "UUID of a new Ubuntu guest; empty lets libvirt pick one."
       libvirt_guest_name:
         type: "str"
-        default: "agent-sandbox-test"
-        description: "Unique guest name beginning with agent-."
+        default: "vm-sandbox-test"
+        description: "Unique guest name beginning with libvirt_guest_name_prefix."
       libvirt_guest_image_path:
         type: "str"
         default: ""
@@ -60,8 +60,16 @@ argument_specs:
         description: "Ubuntu LTS variant matching the verified source image; 26.04 only on a network of the caller."
       libvirt_guest_name_prefix:
         type: "str"
-        default: "agent-"
+        default: "vm-"
         description: "What the guest's name must begin with; may be empty."
+      libvirt_guest_network_prefix:
+        type: "str"
+        default: "vm-"
+        description: "What the name of a libvirt_network network must begin with; may be empty."
+      libvirt_guest_guard_label:
+        type: "str"
+        default: ""
+        description: "A word for the comments in a Windows guest's setup script."
       libvirt_guest_max_vcpus:
         type: "int"
         default: 8

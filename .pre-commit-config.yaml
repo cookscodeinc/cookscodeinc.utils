@@ -67,6 +67,17 @@ repos:
         always_run: true
         pass_filenames: false
 
+  # The shared dictionary follows cookscodeinc/cspell-dictionary by itself: nobody raises it here.
+  - repo: local
+    hooks:
+      - id: newest-spelling-dictionary
+        name: Fetch the newest shared spelling dictionary
+        entry: bash -c 'git submodule update --init --remote vendor/cspell-dictionary || test -f vendor/cspell-dictionary/cspell.json'
+        language: system
+        always_run: true
+        pass_filenames: false
+        stages: [commit-msg]
+
   - repo: https://github.com/streetsidesoftware/cspell-cli
     rev: v10.5.0
     hooks:

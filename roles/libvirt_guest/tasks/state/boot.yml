@@ -8,7 +8,7 @@
       - not libvirt_guest_nested_virtualization | bool
       - libvirt_guest_expected_uuid is match("^[0-9a-f-]{36}$")
       - libvirt_guest_expected_host_uuid is match("^[0-9a-f-]{36}$")
-      - libvirt_guest_name is match("^agent-[a-z0-9][a-z0-9-]{0,35}$")
+      - libvirt_guest_name is match("^" ~ libvirt_guest_name_prefix | regex_escape ~ "[a-z0-9][a-z0-9-]{0,35}$")
       - libvirt_guest_boot_approved is boolean
       - libvirt_guest_worker_probe_approved is boolean
       - >-
@@ -57,6 +57,7 @@
       - "{{ libvirt_guest_name }}"
       - "{{ libvirt_guest_expected_uuid }}"
       - "{{ libvirt_guest_expected_host_uuid }}"
+      - "--name-prefix={{ libvirt_guest_name_prefix }}"
       - "--boot"
       - "--reviewed-definition-sha256"
       - "{{ libvirt_guest_boot_xml.stdout | trim | hash('sha256') }}"

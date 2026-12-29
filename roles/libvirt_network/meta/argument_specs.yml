@@ -17,13 +17,23 @@ argument_specs:
         type: "str"
         default: ""
         description: "UUID of a new network; empty lets libvirt pick one."
+      libvirt_network_name_prefix:
+        type: "str"
+        default: "vm-"
+        description: "What a network's name must begin with; may be empty."
+      libvirt_network_guard_label:
+        type: "str"
+        default: ""
+        description: >-
+          A word for the names of the guard tables, unit and folder on the host (a-z, at most 12). The role stops when
+          the host has saved guards under another word.
       libvirt_network_name:
         type: "str"
-        default: "agent-sandbox"
+        default: "vm-sandbox"
         description: "Dedicated test network name."
       libvirt_network_bridge:
         type: "str"
-        default: "virbr-agent"
+        default: "virbr-vm"
         description: "Dedicated bridge name."
       libvirt_network_subnet:
         type: "str"

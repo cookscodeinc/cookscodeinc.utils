@@ -1,0 +1,3 @@
+---
+trivial:
+  - The shared spelling dictionary is the Git submodule vendor/cspell-dictionary and follows its own repository.

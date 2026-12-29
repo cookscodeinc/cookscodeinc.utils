@@ -56,7 +56,7 @@
   changed_when: true
   become: true
 
-# Windows Setup has to be booted from the ISO without anyone at the console (decided).
+# Windows Setup has to be booted from the ISO without anyone at the console.
 - name: "Boot the Windows installer unattended"
   ansible.builtin.include_tasks: "state/windows_installer_boot.yml"
   vars:

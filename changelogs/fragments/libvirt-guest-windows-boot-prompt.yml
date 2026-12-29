@@ -2,7 +2,7 @@
 bugfixes:
   - >-
     libvirt_guest - a new Windows guest stopped at "BdsDxe: No bootable option": the ISO's UEFI "Press any key to boot
-    from CD or DVD" prompt timed out with nobody at the console (example-vm, 2026-12-16). The role now presses
+    from CD or DVD" prompt timed out with nobody at the console . The role now presses
     Enter in the guest for ``libvirt_guest_windows_boot_keys`` seconds after creating it, and
     ``state/windows_installer_boot.yml`` (also used by callers for an existing guest) resets and boots a guest whose
     Setup never started (disk below ``libvirt_guest_windows_unstarted_bytes``). A guest with Windows installed is never

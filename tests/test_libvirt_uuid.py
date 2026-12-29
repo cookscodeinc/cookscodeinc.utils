@@ -22,7 +22,7 @@ def test_network_uuid(chosen, count):
     text = (ROLES / "libvirt_network/templates/network.xml.j2").read_text()
     xml = render(
         text,
-        libvirt_network_name="agent-example",
+        libvirt_network_name="vm-example",
         libvirt_network_uuid=chosen,
         libvirt_network_bridge="virbr-example",
         libvirt_network_addresses={"host": "192.0.2.1", "prefix": 28},

@@ -20,6 +20,7 @@
       subnet: "{{ libvirt_network_subnet }}"
       table: "{{ libvirt_network_guard_table }}"
       guard_dir: "{{ libvirt_network_guard_dir }}"
+      name_prefix: "{{ libvirt_network_name_prefix }}"
   register: libvirt_network_teardown_probe
   changed_when: false
   check_mode: false

@@ -23,7 +23,7 @@ releases:
           and Meson build pipelines.
         - Resolve the build account through passwd and preserve legacy source build
           inputs.
-        - Use the shared Cook's Code spelling dictionary and align development dependencies
+        - Use the shared Cook's Code, Inc. spelling dictionary and align development dependencies
           with the collection template.
       release_summary: This is the initial release of the cookscodeinc.utils collection.
         Ansible utilities for assisting automation processes.

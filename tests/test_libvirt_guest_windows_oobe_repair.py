@@ -3,7 +3,7 @@
 """libvirt_guest's out-of-box repair of a Windows guest, run end to end through ansible-playbook.
 
 virsh and the libguestfs Python bindings are stand-ins: virsh keeps the guest's state in a file and records every
-call; guestfs serves a folder as the guest's C: drive. The owner's example-vm
+call; guestfs serves a folder as the guest's C: drive. The owner's win-guest
 (2026-12-17) installed Windows and then waited at "Is this the right country or region?" forever.
 """
 
@@ -100,8 +100,8 @@ def _run(tmp: Path, *, blkinfo: str = INSTALLED, answer: str | None = BROKEN, po
     (tmp / "state").write_text(settings.pop("state", "running") + "\n")
     variables = {
         "libvirt_guest_uri": "qemu:///system",
-        "libvirt_guest_name": "example-vm",
-        "libvirt_guest_disk": "/var/lib/libvirt/images/example-vm/disk.qcow2",
+        "libvirt_guest_name": "win-guest",
+        "libvirt_guest_disk": "/var/lib/libvirt/images/win-guest/disk.qcow2",
         "libvirt_guest_windows_unstarted_bytes": 268435456,
         "libvirt_guest_windows_ssh_host": "127.0.0.1",
         "libvirt_guest_windows_ssh_probe_seconds": 1,
@@ -222,7 +222,7 @@ def test_the_byte_order_mark_of_the_saved_file_is_kept(tmp_path: Path) -> None:
 
 
 def test_a_switched_off_guest_is_left_alone(tmp_path: Path) -> None:
-    """Owner 2026-12-18: example-vm had switched itself off (Windows slept), and the repair ran on it and failed the
+    """Owner 2026-12-18: win-guest had switched itself off (Windows slept), and the repair ran on it and failed the
     play. A guest that is not running is not stuck; it starts on request."""
     rc, out, log, saved = _run(tmp_path, state="shut off")
     assert rc == 0, out[-3000:]

@@ -3,7 +3,7 @@
 ---
 # Make an existing, verified fixture survive host reboots, without changing its identity:
 #  - its exact live guard (base rules plus approved tagged extras) is saved under
-#    /etc/cookscodeinc-agent-guards/ and loaded by cookscodeinc-agent-guards.service before libvirt;
+#    libvirt_network_guard_dir and loaded by the unit {{ libvirt_network_guards }}.service before libvirt;
 #  - a libvirt network hook refuses to start the network unless its guard is loaded, and
 #    disables IPv6 on the bridge once it is up (guard first, as for the transient network);
 #  - the network gets a persistent definition with the same UUID and libvirt autostart;
@@ -83,11 +83,12 @@
     mode: "{{ item.mode }}"
     content: "{{ lookup('ansible.builtin.template', item.src) }}"
   loop:
-    - {src: "guard-loader.service.j2", dest: "/etc/systemd/system/cookscodeinc-agent-guards.service", mode: "0644"}
+    - {src: "guard-loader.service.j2", dest: "/etc/systemd/system/{{ libvirt_network_guards }}.service",
+       mode: "0644"}
     - src: "libvirt-guard-order.conf.j2"
-      dest: "/etc/systemd/system/libvirtd.service.d/cookscodeinc-agent-guards.conf"
+      dest: "/etc/systemd/system/libvirtd.service.d/{{ libvirt_network_guards }}.conf"
       mode: "0644"
-    - {src: "network-hook.py.j2", dest: "/etc/libvirt/hooks/network.d/cookscodeinc-agent-guards", mode: "0755"}
+    - {src: "network-hook.py.j2", dest: "/etc/libvirt/hooks/network.d/{{ libvirt_network_guards }}", mode: "0755"}
   loop_control:
     label: "{{ item.dest }}"
   register: libvirt_network_persist_units
@@ -95,7 +96,7 @@
 
 - name: "Enable the guard loader for every boot"
   ansible.builtin.systemd_service:
-    name: "cookscodeinc-agent-guards.service"
+    name: "{{ libvirt_network_guards }}.service"
     enabled: true
     daemon_reload: "{{ libvirt_network_persist_units.changed }}"
   become: true

@@ -1,105 +1,155 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""AI management lives in cookscodeinc.ai, never in this collection (decided).
+"""AI management lives in cookscodeinc.ai, never in this collection.
 
-Someone with no AI setup must be able to use this collection unchanged. So no role variable, entry point, file or
-playbook here is about agents, and no task, setting, template, file or playbook uses cookscodeinc.ai (a README or
-guide may point to it). What was already here when this check was added is listed, with the reason, in
-tests/data/agent_code_exceptions.txt; that list only shrinks. New agent code goes in cookscodeinc.ai, for example a
-<service>_agent_access role.
+Someone with no AI setup must be able to use this collection unchanged. This file is the same in every collection
+that has it. It reads the names and the text of everything in roles, playbooks and plugins, guides left out, and
+there is no list of exceptions. Only files that Git tracks are read, so what a build leaves behind is not:
+
+- no file, folder or line says "agent", apart from the programs of that name that have nothing to do with AI (OTHER);
+- no account for an AI tool is made or named;
+- nothing uses cookscodeinc.ai.
+
+The agent container (ALLOWED) is an app like every other container: its own role and play may name agents, and so may
+the two plugins that sign in the programs inside it (ENROLLMENT).
 """
 
+import re
+import subprocess
 from pathlib import Path
 
-import yaml
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-EXCEPTIONS = ROOT / "tests" / "data" / "agent_code_exceptions.txt"
-WORD = "agent"
+ALLOWED = "desktop_commander"
+ENROLLMENT = ("claude_code_enrollment.py", "codex_device_enrollment.py")
+# Programs and terms that say "agent" and are no AI agent.
+OTHER = re.compile(
+    r"(?i)\b(ssh|gpg|user|ctrl|control)[-_ ]?agents?(?![a-z])|\bheadplane[-_ ]agent\b|user_agent|cilium[-_](config[-_])?agent"
+)
+HITS = (
+    ("says agent", re.compile(r"(?i)(?<![a-z])agents?(?![a-z])")),
+    (
+        "names an account for an AI tool",
+        re.compile(r"(?i)\b(claude|codex)[-_ ](worker|user|account)\b"),
+    ),
+    ("uses cookscodeinc.ai", re.compile(r"\bcookscodeinc\.ai\b(?!/)")),
+)
 
 
-def keys(path: Path) -> list[str]:
-    if not path.is_file():
-        return []
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return [str(key) for key in data] if isinstance(data, dict) else []
+def tracked(root: Path) -> list[str]:
+    """What Git tracks below roles, playbooks and plugins. Without such a list nothing is checked, so that fails."""
+    git = ["git", "-c", "safe.directory=*", "ls-files", "-z", "--"]
+    run = subprocess.run(
+        [*git, "roles", "playbooks", "plugins"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    listed = [path for path in run.stdout.split("\0") if path]
+    assert run.returncode == 0 and listed, f"Git lists no files in {root}: {run.stderr}"
+    return sorted(listed)
 
 
-def is_guide(path: Path) -> bool:
-    return path.suffix == ".md" or "docs" in path.relative_to(ROOT).parts
+def is_guide(rel: str) -> bool:
+    return rel.endswith(".md") or "docs" in rel.split("/")
 
 
-def found() -> set[str]:
-    """Every agent name and every use of cookscodeinc.ai in roles, playbooks and plugins."""
-    hits: set[str] = set()
-    for role in sorted(p for p in (ROOT / "roles").glob("*") if p.is_dir()):
-        names = keys(role / "defaults/main.yml") + keys(role / "vars/main.yml")
-        spec = role / "meta/argument_specs.yml"
-        if spec.is_file():
-            specs = (yaml.safe_load(spec.read_text(encoding="utf-8")) or {}).get(
-                "argument_specs"
-            ) or {}
-            for entry, body in specs.items():
-                if WORD in str(entry).lower():
-                    hits.add(f"entry point: {role.name}.{entry}")
-                names += [str(name) for name in ((body or {}).get("options") or {})]
-        hits |= {
-            f"variable: {role.name}.{name}" for name in names if WORD in name.lower()
-        }
-    for top in ("roles", "playbooks", "plugins"):
-        for path in sorted((ROOT / top).rglob("*")):
-            rel = path.relative_to(ROOT).as_posix()
-            if WORD in path.name.lower():
-                hits.add(f"path: {rel}")
-            if path.is_file() and not is_guide(path):
-                try:
-                    text = path.read_text(encoding="utf-8")
-                except (UnicodeDecodeError, OSError):
-                    continue
-                if "cookscodeinc.ai" in text:
-                    hits.add(f"uses cookscodeinc.ai: {rel}")
+def found(root: Path) -> dict[str, str]:
+    """Every name and every file that is about AI agents, with the reason."""
+    hits: dict[str, str] = {}
+    allowed = (
+        f"roles/{ALLOWED}/",
+        f"playbooks/{ALLOWED}.yml",
+        *(f"plugins/action/{name}" for name in ENROLLMENT),
+    )
+    for rel in tracked(root):
+        path = root / rel
+        if not path.is_file() or rel.startswith(allowed):
+            continue
+        if HITS[0][1].search(OTHER.sub("", rel)):
+            hits[rel] = "is named for agents"
+            continue
+        if is_guide(rel):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        for number, line in enumerate(text.splitlines(), 1):
+            # The play that includes the agent container names it.
+            said = OTHER.sub("", line)
+            for why, pattern in HITS:
+                if match := pattern.search(said):
+                    hits[rel] = f"line {number} {why}: {match.group(0)}"
+                    break
+            if rel in hits:
+                break
     return hits
 
 
-def listed() -> set[str]:
-    """The exceptions: one per line, `finding  # reason`; blank lines and lines starting with # are notes."""
-    lines = (
-        EXCEPTIONS.read_text(encoding="utf-8").splitlines()
-        if EXCEPTIONS.is_file()
-        else []
+def test_no_agent_code() -> None:
+    hits = found(ROOT)
+    assert not hits, (
+        "Agent code belongs in cookscodeinc.ai, not in this collection. Move it there:\n"
+        + "\n".join(f"  {path}: {why}" for path, why in sorted(hits.items()))
     )
-    entries = {
-        line.split("  #", 1)[0].strip()
-        for line in lines
-        if line.strip() and not line.startswith("#")
+
+
+def planted(tmp_path: Path, files: dict[str, str]) -> set[str]:
+    for path, text in {"roles/app/tasks/main.yml": "[]\n", **files}.items():
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(text, encoding="utf-8")
+    for command in (["init", "-q"], ["add", "--all", "--force"]):
+        subprocess.run(["git", *command], cwd=tmp_path, check=True)
+    return set(found(tmp_path))
+
+
+def test_the_check_finds_what_is_planted(tmp_path: Path) -> None:
+    files = {
+        "roles/app/defaults/main.yml": "app_agent_home: /x\n",
+        "roles/app/vars/main.yml": "a: /home/agent/workbench\n",
+        "roles/app/files/agent_access.py": "print(1)\n",
+        "roles/app/templates/a.j2": "user: codex-worker\n",
+        "roles/app/tasks/ai.yml": "- include_role: {name: cookscodeinc.ai.example}\n",
     }
-    return entries
+    assert planted(tmp_path, files) == set(files)
 
 
-def test_no_new_agent_code() -> None:
-    new = sorted(found() - listed())
-    assert not new, (
-        "Agent code belongs in cookscodeinc.ai, not in this collection (~/PRODUCT_LINE.md, owner 2026-12-12). "
-        f"Move it there: {new}"
-    )
+def test_the_check_passes_what_is_no_agent_code(tmp_path: Path) -> None:
+    files = {
+        "roles/app/tasks/more.yml": "a: ssh-agent gpg-agent User-Agent kea-ctrl-agent\n",
+        "roles/app/templates/kea-ctrl-agent.conf.j2": "{}\n",
+        "roles/app/README.md": "For agents: see cookscodeinc.ai.\n",
+        "roles/app/meta/main.yml": "issues: https://example.org/cookscodeinc.ai/issues\n",
+        f"roles/{ALLOWED}/defaults/main.yml": "desktop_commander_agent_tools: []\n",
+        "playbooks/app.yml": "- hosts: all\n  roles: [app]\n",
+        f"plugins/action/{ENROLLMENT[0]}": "# signs in the agent container's program\n",
+        "playbooks/README.md": "words\n",
+    }
+    assert planted(tmp_path, files) == set()
 
 
-def test_the_exception_list_only_names_what_is_still_here() -> None:
-    gone = sorted(listed() - found())
-    assert (
-        not gone
-    ), f"Remove these lines from tests/data/agent_code_exceptions.txt, they are fixed: {gone}"
+def test_only_what_git_tracks_is_read(tmp_path: Path) -> None:
+    root = tmp_path / "collection"
+    assert planted(root, {}) == set()
+    built = root / "plugins/example.egg-info/SOURCES.txt"
+    built.parent.mkdir(parents=True)
+    built.write_text("line about an agent\n", encoding="utf-8")
+    assert found(root) == {}
+    subprocess.run(["git", "add", "--force", "plugins"], cwd=root, check=True)
+    assert set(found(root)) == {"plugins/example.egg-info/SOURCES.txt"}
 
 
-def test_every_exception_gives_its_reason() -> None:
-    lines = (
-        EXCEPTIONS.read_text(encoding="utf-8").splitlines()
-        if EXCEPTIONS.is_file()
-        else []
-    )
-    bare = [
-        line
-        for line in lines
-        if line.strip() and not line.startswith("#") and "  # " not in line
-    ]
-    assert not bare, f"Give each exception its reason after '  # ': {bare}"
+def test_no_list_from_git_is_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    (tmp_path / "roles/app/tasks").mkdir(parents=True)
+    (tmp_path / "roles/app/tasks/main.yml").write_text("[]\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="Git lists no files"):
+        found(tmp_path)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    with pytest.raises(AssertionError, match="Git lists no files"):
+        found(tmp_path)

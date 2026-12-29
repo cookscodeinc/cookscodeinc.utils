@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # Managed by cookscodeinc.utils.libvirt_network (persist).
-# libvirt network hook: never start a guarded agent network without its loaded guard,
+# libvirt network hook: never start a guarded {{ [libvirt_network_guard_label, 'network'] | select | join(' ') }} without its loaded guard,
 # and disable IPv6 on its bridge as soon as it is up.
 import json
 import subprocess

@@ -48,6 +48,7 @@ build_ignore:
   - "*.tar.gz"
   - ".gitignore"
   - ".gitattributes"
+  - ".gitmodules"
   - ".git"
   - ".github"
   - ".ansible-lint*"

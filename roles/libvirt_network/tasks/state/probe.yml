@@ -16,6 +16,7 @@
       - "{{ libvirt_network_expected_guest_uuid }}"
       - "{{ libvirt_network_guard_table }}"
       - "{{ 'persistent' if libvirt_network_persistent | bool else 'transient' }}"
+      - "{{ libvirt_network_name_prefix }}"
   register: libvirt_network_lifecycle_probe
   changed_when: false
   check_mode: false

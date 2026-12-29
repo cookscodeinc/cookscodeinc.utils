@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
-# Reinstalls Windows on an existing guest from scratch (decided: example-vm stuck in out-of-box setup on a
+# Reinstalls Windows on an existing guest from scratch (for a guest stuck in out-of-box setup on a
 # disk the host could not read). Only with libvirt_guest_windows_reinstall_approved, only for the guest whose UUID is
 # libvirt_guest_expected_uuid, and only while its SSH does not answer: a working Windows is never deleted.
 #

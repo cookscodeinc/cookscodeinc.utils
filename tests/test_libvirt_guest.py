@@ -194,7 +194,7 @@ def test_define_only_preserves_existing_start_contract() -> None:
 
 
 DEFINITION_XML = """<domain type="kvm">
-  <name>agent-inner-boot-test</name>
+  <name>vm-inner-boot-test</name>
   <uuid>8ce013ef-9220-47d2-9c9b-2a3268ed1188</uuid>
   <memory unit="KiB">2097152</memory>
   <currentMemory unit="KiB">2097152</currentMemory>
@@ -205,12 +205,12 @@ DEFINITION_XML = """<domain type="kvm">
     <emulator>/usr/bin/qemu-system-x86_64</emulator>
     <disk type="file" device="disk">
       <driver name="qemu" type="qcow2"/>
-      <source file="/var/lib/libvirt/images/agent-inner-boot-test/disk.qcow2"/>
+      <source file="/var/lib/libvirt/images/vm-inner-boot-test/disk.qcow2"/>
       <target dev="vda" bus="virtio"/><backingStore/>
     </disk>
     <disk type="file" device="cdrom">
       <driver name="qemu" type="raw"/>
-      <source file="/var/lib/libvirt/images/agent-inner-boot-test/seed.iso"/>
+      <source file="/var/lib/libvirt/images/vm-inner-boot-test/seed.iso"/>
       <target dev="sda" bus="sata"/><readonly/>
     </disk>
     <serial type="pty"><target port="0"/></serial>
@@ -234,7 +234,7 @@ DEFINITION_XML = """<domain type="kvm">
             "<backingStore/>",
             '<backingStore type="file"><source file="/tmp/other"/></backingStore>',
         ),
-        ("/agent-inner-boot-test/disk.qcow2", "/other/disk.qcow2"),
+        ("/vm-inner-boot-test/disk.qcow2", "/other/disk.qcow2"),
         ("<readonly/>", ""),
         ('type="qcow2"', 'type="raw"'),
         ('bus="virtio"', 'bus="sata"'),
@@ -244,7 +244,7 @@ DEFINITION_XML = """<domain type="kvm">
         ("/dev/urandom", "/tmp/random"),
         ('<console type="pty">', '<console type="tcp">'),
         ('<boot dev="hd"/>', "<kernel>/tmp/kernel</kernel>"),
-        ("<name>agent-inner-boot-test", "<name>agent-other"),
+        ("<name>vm-inner-boot-test", "<name>vm-other"),
         (
             "</domain>",
             '<qemu:commandline xmlns:qemu="http://libvirt.org/schemas/domain/qemu/1.0"/></domain>',
@@ -256,9 +256,9 @@ def test_networkless_definition_rejects_unreviewed_devices(
 ) -> None:
     module = runpy.run_path(str(ROLE / "files/validate_networkless_domain.py"))
     spec = module["Definition"](
-        "agent-inner-boot-test",
-        "/var/lib/libvirt/images/agent-inner-boot-test/disk.qcow2",
-        "/var/lib/libvirt/images/agent-inner-boot-test/seed.iso",
+        "vm-inner-boot-test",
+        "/var/lib/libvirt/images/vm-inner-boot-test/disk.qcow2",
+        "/var/lib/libvirt/images/vm-inner-boot-test/seed.iso",
         2,
         2048,
         "host-passthrough,disable=svm",
@@ -344,9 +344,9 @@ def test_missing_definition_schema_rejected() -> None:
 def test_only_disabled_audio_backend_accepted(audio: str, allowed: bool) -> None:
     module = runpy.run_path(str(ROLE / "files/validate_networkless_domain.py"))
     spec = module["Definition"](
-        "agent-inner-boot-test",
-        "/var/lib/libvirt/images/agent-inner-boot-test/disk.qcow2",
-        "/var/lib/libvirt/images/agent-inner-boot-test/seed.iso",
+        "vm-inner-boot-test",
+        "/var/lib/libvirt/images/vm-inner-boot-test/disk.qcow2",
+        "/var/lib/libvirt/images/vm-inner-boot-test/seed.iso",
         2,
         2048,
         "host-passthrough,disable=svm",

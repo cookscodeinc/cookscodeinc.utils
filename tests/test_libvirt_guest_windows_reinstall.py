@@ -3,7 +3,7 @@
 """libvirt_guest's reinstall of a Windows guest from scratch, run end to end through ansible-playbook.
 
 virsh, qemu-img and xorriso are stand-ins that record every call; virsh keeps the guest's state in a file. The owner's
-example-vm (2026-12-17) was stuck in out-of-box setup on a disk the host could not read; he chose to reinstall it.
+win-guest (2026-12-17) was stuck in out-of-box setup on a disk the host could not read; he chose to reinstall it.
 """
 
 import hashlib
@@ -32,7 +32,7 @@ while [ $# -gt 0 ]; do [ "$1" = -o ] && echo iso > "$2"; shift; done
 """
 MSI = b"pinned OpenSSH installer"
 ROOT_KEY = "ssh-ed25519 " + "A" * 68
-AGENT_KEY = "ssh-ed25519 " + "B" * 68 + " agent@example-vm"
+AGENT_KEY = "ssh-ed25519 " + "B" * 68 + " agent@win-guest"
 
 
 def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: str = "running",
@@ -50,7 +50,7 @@ def _run(tmp: Path, *, port: int | None = None, env: dict | None = None, state: 
     (tmp / "state").write_text(state + "\n")
     variables = {
         "libvirt_guest_uri": "qemu:///system",
-        "libvirt_guest_name": "example-vm",
+        "libvirt_guest_name": "win-guest",
         "libvirt_guest_directory": str(guest),
         "libvirt_guest_disk_gib": 80,
         "libvirt_guest_expected_uuid": UUID,

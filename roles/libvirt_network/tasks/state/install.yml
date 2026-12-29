@@ -4,7 +4,7 @@
 - name: "Reserve temporary configuration directory"
   ansible.builtin.tempfile:
     state: "directory"
-    prefix: "agent-network-"
+    prefix: "{{ [libvirt_network_guard_label, 'network'] | select | join('-') }}-"
   register: libvirt_network_temp
   become: true
   changed_when: false

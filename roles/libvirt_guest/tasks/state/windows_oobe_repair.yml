@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 ---
 # Repairs an existing Windows guest whose install finished but whose out-of-box setup (OOBE) waits for someone at the
-# console (decided: no one-off commands, no clicking). Answer files made before the oobeSystem pass carried
+# console (no one-off commands, no clicking). Answer files made before the oobeSystem pass carried
 # Microsoft-Windows-International-Core stop OOBE at "Is this the right country or region?", so the first logon, and
 # with it OpenSSH, never happens.
 #
@@ -42,7 +42,7 @@
     quiet: true
 
 # A switched-off guest is not stuck: it was shut down (or slept) and starts on request. Only a running guest whose SSH
-# does not answer is checked (owner 2026-12-18: the repair ran on a switched-off example-vm and failed the play).
+# does not answer is checked (a repair run on a switched-off guest failed the play).
 - name: "Read whether the guest is running (repair check)"
   ansible.builtin.command:
     argv: ["virsh", "--connect", "{{ libvirt_guest_uri }}", "domstate", "{{ libvirt_guest_name }}"]

@@ -1,0 +1,3 @@
+---
+breaking_changes:
+  - "agent_sandbox - the role is no longer part of this collection."

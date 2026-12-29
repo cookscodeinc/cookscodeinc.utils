@@ -48,6 +48,13 @@ argument_specs:
           guard_table:
             type: "str"
             description: "Guard table of that network: two tagged rules let its one /32 client reach the proxy."
+      egress_proxy_allowed_private_addresses:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Address ranges that an allowed domain may lead to although they are private, for example a mirror of your own.
+          Every other private, loopback or link-local address is refused.
       egress_proxy_cache_size_mb:
         type: "int"
         default: 20480

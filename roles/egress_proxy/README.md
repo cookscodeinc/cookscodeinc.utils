@@ -13,6 +13,7 @@ Windows update is fetched once. First user: the Windows agent VM (`cookscodeinc.
 | `egress_proxy_state` | str | `present`, `absent` (package removed) or `teardown` (cache and configuration deleted too). | `"present"` |
 | `egress_proxy_debug` | bool | Display the state and network names. | `false` |
 | `egress_proxy_networks` | list | One entry per guarded guest network (below). | `[]` |
+| `egress_proxy_allowed_private_addresses` | list | Private address ranges that an allowed domain may lead to all the same (below). | `[]` |
 | `egress_proxy_cache_size_mb` | int | Disk cache for downloads, in MB. | `20480` |
 
 Each network: `name` (a-z, 0-9, `_`), `listen_address` (the host's address on the bridge; never `0.0.0.0` or
@@ -46,6 +47,10 @@ record, the networks already in the role-written configuration are carried over.
 ## What the configuration allows
 
 - Only ports 80 and 443; `CONNECT` only to 443. The cache manager is refused.
+- An allowed name that leads to a private, loopback or link-local address is refused, so nobody who controls a name can
+  open this host, another guest or the local network with it. A mirror of your own on such an address goes into
+  `egress_proxy_allowed_private_addresses`. Squid looks the name up for this check and again, from its cache, for the
+  connection.
 - Per network: its listener (`myportname`), its clients and its domains, all three together. A guest on one network
   cannot use another network's listener or domains.
 - `via off` and `forwarded_for delete`: the guest's address is not passed on.

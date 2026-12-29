@@ -20,5 +20,10 @@ egress_proxy_debug: false
 #                                         egress-proxy-<name>-request and egress-proxy-<name>-reply
 egress_proxy_networks: []
 
+# An allowed domain that leads to a private, loopback or link-local address is refused, so a name can never open this
+# host, another guest or the local network. Address ranges that are allowed all the same, for example a mirror of your
+# own: ["192.168.100.10/32"].
+egress_proxy_allowed_private_addresses: []
+
 # Disk cache for downloads (updates are fetched once), in MB.
 egress_proxy_cache_size_mb: 20480

@@ -52,7 +52,7 @@ def test_agreement_matches_workflow() -> None:
         "github-actions[bot]",
         "dependabot[bot]",
     }
-    assert (ROOT / "cla/v1/signatures.json").is_file()
+    assert not list((ROOT / "cla").rglob("signatures.json"))
 
 
 @pytest.mark.parametrize(

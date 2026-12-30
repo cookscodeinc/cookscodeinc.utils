@@ -59,7 +59,7 @@ dev = [
   "galaxy-importer>=0.4",
 ]
 tools = [
-  "molecule==26.11.1",
+  "molecule==26.12.0",
   "molecule-plugins[docker]>=26.8,<27",
   "antsibull-changelog>=0.34",
   "bump-my-version>=1.2",

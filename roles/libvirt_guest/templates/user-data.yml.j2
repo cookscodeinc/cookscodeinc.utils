@@ -1,0 +1,49 @@
+#cloud-config
+{% if libvirt_guest_network_from_caller | default(false) %}
+hostname: {{ libvirt_guest_name }}
+{% endif %}
+users:
+  - name: {{ libvirt_guest_user | default('fixture-admin') }}
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - {{ libvirt_guest_ssh_public_key | to_json }}
+ssh_pwauth: false
+disable_root: true
+package_update: false
+package_upgrade: false
+{% if libvirt_guest_proxy | default("") | length > 0 %}
+write_files:
+  - path: /etc/apt/apt.conf.d/90cookscodeinc-proxy
+    owner: "root:root"
+    permissions: "0644"
+    content: |
+      Acquire::http::Proxy "{{ libvirt_guest_proxy }}";
+      Acquire::https::Proxy "{{ libvirt_guest_proxy }}";
+  - path: /etc/environment
+    append: true
+    content: |
+{% for name in ["http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY"] %}
+      {{ name }}="{{ libvirt_guest_proxy }}"
+{% endfor %}
+      no_proxy="localhost,127.0.0.1,::1"
+      NO_PROXY="localhost,127.0.0.1,::1"
+{% endif %}
+{% if libvirt_guest_worker_probe_nonce | default("") | length > 0 %}
+# cookscodeinc-worker-probe: {{ libvirt_guest_worker_probe_nonce }}
+write_files:
+  - path: /usr/local/lib/cookscodeinc-worker-probe.py
+    owner: "root:root"
+    permissions: "0444"
+    encoding: "b64"
+    content: {{ lookup("ansible.builtin.file", role_path + "/files/worker_probe.py") | b64encode | to_json }}
+  - path: /usr/local/lib/cookscodeinc-worker-probe-report.py
+    owner: "root:root"
+    permissions: "0400"
+    encoding: "b64"
+    content: {{ lookup("ansible.builtin.file", role_path + "/files/worker_probe_report.py") | b64encode | to_json }}
+runcmd:
+  - ["/usr/bin/python3", "-I", "/usr/local/lib/cookscodeinc-worker-probe-report.py",
+     {{ libvirt_guest_worker_probe_nonce | to_json }}]
+{% endif %}

@@ -1,0 +1,142 @@
+# utils — generated Jekyll configuration
+---
+
+# -----------------------------------------------------------------------------
+# Common site metadata and GitHub Pages routing
+# -----------------------------------------------------------------------------
+title: "utils"
+description: "Ansible utilities for assisting automation processes."
+author: "Jared W. Cook"
+company: "Cook's Code, Inc."
+email: "contact@cookscodeinc.com"
+version: "1.0.0"
+license: "AGPL-3.0-or-later"
+copyright: "Copyright (c) 2025-2026, Jared W. Cook"
+timezone: "America/Los_Angeles"
+site_type: "documentation"
+url: "https://cookscodeinc.github.io"
+baseurl: "/cookscodeinc.utils"
+
+repository: "cookscodeinc/cookscodeinc.utils"
+repo_url: "https://github.com/cookscodeinc/cookscodeinc.utils"
+repo_blob: "https://github.com/cookscodeinc/cookscodeinc.utils/blob/main"
+github_io_url: "https://cookscodeinc.github.io/cookscodeinc.utils"
+github_username: "jcook3701"
+linkedin_usercode: "jared-cook-b3585a114"
+buymeacoffee_username: "jcook3701"
+
+# -----------------------------------------------------------------------------
+# Theme selection
+# -----------------------------------------------------------------------------
+theme_family: "just_the_docs"
+theme_supported: true
+site_type_supported: true
+selection_supported: true
+remote_theme: "just-the-docs/just-the-docs@v0.11.0"
+
+# -----------------------------------------------------------------------------
+# Collections
+# -----------------------------------------------------------------------------
+collections:
+  manual:
+    output: true
+    permalink: "/:collection/:path"
+  resources:
+    output: true
+    permalink: "/:collection/:path"
+
+# -----------------------------------------------------------------------------
+# Jekyll plugins
+# -----------------------------------------------------------------------------
+plugins:
+  - jekyll-redirect-from
+  - jekyll-seo-tag
+  - jekyll-github-metadata
+  - jekyll-include-cache
+  - jekyll-sitemap
+  - jekyll-remote-theme
+
+# -----------------------------------------------------------------------------
+# Theme-specific configuration
+# -----------------------------------------------------------------------------
+# Just the Docs
+just_the_docs:
+  collections:
+    manual:
+      name: Manual
+      nav_fold: true
+      nav_exclude: false
+    resources:
+      name: External Links
+      nav_fold: false
+      nav_exclude: false
+ga_tracking: "G-C7PWLWSHB9"
+search_enabled: true
+enable_copy_code_button: true
+mermaid:
+  version: "9.1.6"
+heading_anchors: true
+aux_links:
+  "utils on GitHub":
+    - "https://github.com/cookscodeinc/cookscodeinc.utils"
+aux_links_new_tab: false
+nav_enabled: true
+back_to_top: true
+back_to_top_text: "Back to top"
+footer_content: >-
+  Copyright (c) 2025-2026, Jared W. Cook. Distributed under the
+  <a href="https://github.com/cookscodeinc/cookscodeinc.utils/blob/main/LICENSE.md">AGPL-3.0-or-later license</a>.
+last_edit_timestamp: true
+last_edit_time_format: "%b %e %Y at %I:%M %p"
+gh_edit_link: true
+gh_edit_link_text: "Edit this page on GitHub"
+gh_edit_repository: "https://github.com/cookscodeinc/cookscodeinc.utils"
+gh_edit_branch: "main"
+# Pages are currently stored at the generated repository root.
+gh_edit_view_mode: "tree"
+callouts_level: quiet
+callouts:
+  highlight:
+    color: yellow
+  important:
+    title: Important
+    color: blue
+  new:
+    title: New
+    color: green
+  note:
+    title: Note
+    color: purple
+  warning:
+    title: Warning
+    color: red
+
+# -----------------------------------------------------------------------------
+# Shared Jekyll options
+# -----------------------------------------------------------------------------
+markdown: kramdown
+kramdown:
+  auto_ids: true
+include:
+  - .well-known
+exclude:
+  - compose.yml
+  - docker
+  - node_modules
+  - .DS_Store
+  - Makefile
+  - Gemfile
+  - Gemfile.lock
+  - README.md
+  - THIRD_PARTY_NOTICES.md
+  - docs
+  - cla
+  - .cookiecutter-site.json
+  - _site_resources
+  - _theme_resources
+  - vendor
+
+# Additional site metadata. Jekyll SEO Tag principally uses top-level fields.
+seo:
+  title: "utils Documentation"
+  description: "Ansible utilities for assisting automation processes."

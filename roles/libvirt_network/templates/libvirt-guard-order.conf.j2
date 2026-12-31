@@ -1,0 +1,4 @@
+# Managed by cookscodeinc.utils.libvirt_network (persist): guards load before libvirt.
+[Unit]
+Wants={{ libvirt_network_guards }}.service
+After={{ libvirt_network_guards }}.service

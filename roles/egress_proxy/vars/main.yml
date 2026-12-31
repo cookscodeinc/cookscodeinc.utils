@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+egress_proxy_pkg_names: >-
+  {{
+    _egress_proxy_pkg_names_override
+      | default(egress_proxy_os_pkg_names | default(['squid']), true)
+  }}
+egress_proxy_service: "{{ egress_proxy_os_service | default('squid') }}"
+egress_proxy_user: "{{ egress_proxy_os_user | default('squid') }}"
+egress_proxy_config: "{{ egress_proxy_os_config | default('/etc/squid/squid.conf') }}"
+egress_proxy_cache_dir: "{{ egress_proxy_os_cache_dir | default('/var/spool/squid') }}"
+# Every range that is not public: this host, private and shared networks, link-local, test, multicast and reserved
+# ones, and the IPv6 forms that hold an IPv4 address.
+egress_proxy_private_addresses:
+  - "0.0.0.0/8"
+  - "10.0.0.0/8"
+  - "100.64.0.0/10"
+  - "127.0.0.0/8"
+  - "169.254.0.0/16"
+  - "172.16.0.0/12"
+  - "192.0.0.0/24"
+  - "192.0.2.0/24"
+  - "192.168.0.0/16"
+  - "198.18.0.0/15"
+  - "198.51.100.0/24"
+  - "203.0.113.0/24"
+  - "224.0.0.0/4"
+  - "240.0.0.0/4"
+  - "::/128"
+  - "::1/128"
+  - "64:ff9b::/96"
+  - "fc00::/7"
+  - "fe80::/10"
+  - "ff00::/8"
+egress_proxy_guard_helper: "/usr/local/libexec/cookscodeinc/egress_proxy_guard.py"
+egress_proxy_networks_helper: "/usr/local/libexec/cookscodeinc/egress_proxy_networks.py"
+egress_proxy_networks_dir: "/etc/cookscodeinc-egress-proxy/networks.d"
+egress_proxy_guards_unit: "/etc/systemd/system/cookscodeinc-egress-proxy-guards.service"
+egress_proxy_listeners_unit: "/etc/systemd/system/cookscodeinc-egress-proxy-listeners.service"

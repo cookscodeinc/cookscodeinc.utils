@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+repo_add_deb_architecture:
+  armv6l: "armhf"
+  armv7l: "armhf"
+  aarch64: "arm64"
+  x86_64: "amd64"
+  i386: "i386"
+
+repo_add_debian_arch: "{{ repo_add_deb_architecture[ansible_architecture] | default(ansible_architecture) }}"
+repo_add_debian_types: "deb"
+repo_add_debian_uris: "https://example.com"
+repo_add_debian_suites: "stable" # e.g., bookworm, trixie, focal (Codename)
+repo_add_debian_components: "main" # e.g., stable, testing, main, contrib
+repo_add_debian_signed_by: "https://example.com"
+
+repo_add_os_pkg_names:
+  - apt-transport-https
+  - ca-certificates
+  - curl
+  - gnupg
+  - lsb-release
+
+# One line for each entry before Debian 11 and Ubuntu 20, the deb822 form from there on.
+repo_add_is_legacy_apt: >-
+  {{
+    (repo_add_debian_legacy_apt | bool)
+    if repo_add_debian_legacy_apt is not none
+    else (
+      (ansible_distribution == 'Ubuntu'
+        and ansible_distribution_major_version | int < 20)
+      or
+      (ansible_distribution == 'Debian'
+        and ansible_distribution_major_version | int < 11)
+    )
+  }}
+
+# For messages: an address can carry a user and a password.
+repo_add_debian_shown: "{{ repo_add_debian_uris | regex_replace('//[^/@ ]*@', '//') }} {{ repo_add_debian_suites }}"
+
+repo_add_directory:
+  keyrings: "/etc/apt/keyrings"
+  sources: "/etc/apt/sources.list.d"
+  lists: "/var/lib/apt/lists"
+
+repo_add_file:
+  tmp_key: "/tmp/{{ repo_add_id }}.tmpkey"
+  asc: "{{ repo_add_directory.keyrings }}/{{ repo_add_id }}.asc"
+  gpg: "{{ repo_add_directory.keyrings }}/{{ repo_add_id }}.gpg"
+  signing_key: "{{ repo_add_directory.keyrings }}/{{ repo_add_id }}.{{ repo_add_debian_key_format }}"
+  main: "/etc/apt/sources.list"
+  entry: >-
+    {{ repo_add_directory.sources }}/{{ repo_add_id }}.{{ 'list' if repo_add_is_legacy_apt | bool else 'sources' }}

@@ -1,0 +1,77 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One backing filesystem (loop_var storage_layout_filesystem), mounted by UUID with its fstab line kept. This role
+# never formats: the filesystem must already exist with the listed type, made by hand once.
+- name: "Find the filesystem {{ storage_layout_filesystem.uuid }}"
+  ansible.builtin.command:
+    argv: ["blkid", "--uuid", "{{ storage_layout_filesystem.uuid }}"]
+  register: storage_layout_blkid_device
+  changed_when: false
+  failed_when: false
+  become: true
+
+- name: "Read the type of {{ storage_layout_filesystem.uuid }}"
+  ansible.builtin.command:
+    argv: ["blkid", "--output", "value", "--match-tag", "TYPE", "{{ storage_layout_blkid_device.stdout | trim }}"]
+  register: storage_layout_blkid_type
+  changed_when: false
+  failed_when: false
+  become: true
+  when: storage_layout_blkid_device.rc == 0
+
+- name: "Require the filesystem {{ storage_layout_filesystem.uuid }} with type {{ storage_layout_filesystem.fstype }}"
+  ansible.builtin.assert:
+    that:
+      - storage_layout_blkid_device.rc == 0
+      - storage_layout_blkid_type.stdout | default('') | trim == storage_layout_filesystem.fstype
+    fail_msg: >-
+      No {{ storage_layout_filesystem.fstype }} filesystem with UUID {{ storage_layout_filesystem.uuid }} was found
+      (found: {{ storage_layout_blkid_type.stdout | default('none') | trim }}). This role never formats a disk.
+      Nothing was changed.
+    quiet: true
+
+- name: "Read what is mounted at {{ storage_layout_filesystem.path }}"
+  ansible.builtin.command:
+    argv: ["findmnt", "--noheadings", "--output", "TARGET,UUID", "--mountpoint", "{{ storage_layout_filesystem.path }}"]
+  register: storage_layout_fs_current
+  changed_when: false
+  failed_when: false
+
+- name: "Stop: {{ storage_layout_filesystem.path }} has another filesystem mounted"
+  ansible.builtin.fail:
+    msg: >-
+      {{ storage_layout_filesystem.path }} is already mounted ({{ storage_layout_fs_current.stdout | trim }}), not the
+      filesystem {{ storage_layout_filesystem.uuid }}. Nothing was changed.
+  when:
+    - storage_layout_fs_current.rc == 0
+    - (storage_layout_fs_current.stdout.split() | last | lower) != (storage_layout_filesystem.uuid | lower)
+
+- name: "Look at {{ storage_layout_filesystem.path }} before mounting on it"
+  ansible.builtin.find:
+    paths: "{{ storage_layout_filesystem.path }}"
+    file_type: any
+    hidden: true
+  register: storage_layout_fs_contents
+  become: true
+  when: storage_layout_fs_current.rc != 0
+
+- name: "Stop: {{ storage_layout_filesystem.path }} holds data on the disk below"
+  ansible.builtin.fail:
+    msg: >-
+      {{ storage_layout_filesystem.path }} is not mounted and holds {{ storage_layout_fs_contents.matched }} entries
+      on the disk below it; mounting would hide them. Use an empty mount point. Nothing was changed.
+  when:
+    - storage_layout_fs_current.rc != 0
+    - storage_layout_fs_contents.matched | default(0) | int > 0
+
+- name: "Mount {{ storage_layout_filesystem.uuid }} at {{ storage_layout_filesystem.path }} and keep its fstab line"
+  ansible.posix.mount:
+    path: "{{ storage_layout_filesystem.path }}"
+    src: "UUID={{ storage_layout_filesystem.uuid }}"
+    fstype: "{{ storage_layout_filesystem.fstype }}"
+    opts: "{{ storage_layout_filesystem.opts | default('defaults') }}"
+    dump: "0"
+    passno: "2"
+    state: "{{ 'present' if storage_layout_fs_current.rc == 0 else 'mounted' }}"
+  become: true

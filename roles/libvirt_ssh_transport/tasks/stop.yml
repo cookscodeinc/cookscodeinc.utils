@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# libvirt_ssh_transport_stop_units: only these of the two units, for a teardown that finds one of them gone.
+- name: "Stop only the exact private socket and then its associated service"
+  ansible.builtin.systemd_service:
+    name: "{{ libvirt_ssh_transport_name }}.{{ item }}"
+    state: stopped
+  loop: "{{ libvirt_ssh_transport_stop_units | default(['socket', 'service']) }}"
+  become: true
+
+- name: "Read transport units after stop"
+  ansible.builtin.command:
+    argv: ["systemctl", "show", "--property=ActiveState", "--value", "{{ libvirt_ssh_transport_name }}.{{ item }}"]
+  loop: "{{ libvirt_ssh_transport_stop_units | default(['socket', 'service']) }}"
+  register: libvirt_ssh_transport_stop_state
+  changed_when: false
+
+# systemd keeps "failed" for a unit that ended with an error; it does not run either, and a stop does not clear it.
+- name: "Require the socket and service to be inactive"
+  ansible.builtin.assert:
+    that:
+      - item.stdout in ["inactive", "failed"]
+    fail_msg: "{{ libvirt_ssh_transport_name }}.{{ item.item }} did not stop (it is {{ item.stdout }})"
+  loop: "{{ libvirt_ssh_transport_stop_state.results }}"
+  loop_control:
+    label: "{{ item.item }}"

@@ -1,0 +1,30 @@
+{
+    "version": "0.2",
+    "language": "en",
+    "useGitignore": true,
+    "flagWords": [
+        "hte"
+    ],
+    "dictionaries": [
+        "bash",
+        "companies",
+        "css",
+        "public-licenses",
+        "docker",
+        "django",
+        "filetypes",
+        "git",
+        "html",
+        "javascript",
+        "misc",
+        "npm",
+        "python",
+        "python-common",
+        "rust",
+        "softwareTerms",
+        "typescript"
+    ],
+    "import": [
+        "./vendor/cspell-dictionary/cspell.json"
+    ]
+}

@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Update the selected account Bash configuration
+  ansible.builtin.blockinfile:
+    path: "{{ autobuild_user_home }}/.bashrc"
+    marker: "{{ autobuild_bashrc_effective.marker | default('# {mark} Ansible - ' ~ autobuild_repo_name) }}"
+    block: "{{ autobuild_bashrc_block }}"
+    state: "present"
+    create: true
+    mode: "0600"
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
+  when: autobuild_build_user != 'root'

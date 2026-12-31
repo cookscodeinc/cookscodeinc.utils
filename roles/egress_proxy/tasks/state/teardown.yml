@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Remove the egress proxy package
+  ansible.builtin.include_tasks: uninstall.yml
+  when: egress_proxy_pkg_names[0] in ansible_facts.packages
+
+- name: Delete the egress proxy cache and configuration
+  ansible.builtin.file:
+    path: "{{ egress_proxy_path }}"
+    state: absent
+  loop:
+    - "{{ egress_proxy_cache_dir }}"
+    - "{{ egress_proxy_config | dirname }}"
+  loop_control:
+    loop_var: egress_proxy_path
+  when: egress_proxy_all_networks | default([]) | length == 0
+  become: true

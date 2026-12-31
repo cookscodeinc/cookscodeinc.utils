@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+repo_add_os_pkg_names:
+  - ca-certificates
+  - curl
+  - gnupg
+
+repo_add_directory:
+  sources: "/etc/pacman.d/custom"
+
+repo_add_file:
+  main: "/etc/pacman.conf"
+  entry: "{{ repo_add_directory.sources }}/{{ repo_add_id }}.conf"
+
+# The line in pacman's main file that reads the folder, and how it is found in another spelling.
+repo_add_arch_include:
+  line: "Include = {{ repo_add_directory.sources }}/*.conf"
+  regexp: "^\\s*Include\\s*=\\s*{{ repo_add_directory.sources | regex_escape }}/\\*\\.conf\\s*$"

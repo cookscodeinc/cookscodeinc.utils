@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A run without the host's own libvirt_network_guard_label would write a second set of guards beside the saved one.
+- name: "Require a usable libvirt_network_guard_label"
+  ansible.builtin.assert:
+    that: libvirt_network_guard_label is match("^[a-z]{0,12}$")
+    fail_msg: "libvirt_network_guard_label is at most 12 letters a-z, or empty. Nothing was changed."
+
+- name: "Look for guards saved on this host"
+  ansible.builtin.find:
+    paths: "{{ libvirt_network_guard_root }}"
+    patterns: ["cookscodeinc-guards", "cookscodeinc-*-guards"]
+    file_type: "directory"
+  register: libvirt_network_guard_folders
+
+- name: "Stop when the host's guards have other names"
+  ansible.builtin.assert:
+    that: libvirt_network_guard_others | length == 0
+    fail_msg: >-
+      This host has saved guards in {{ libvirt_network_guard_others | join(', ') }}, and this run would use
+      {{ libvirt_network_guard_dir }}. Set libvirt_network_guard_label to the word in that folder's name. Nothing was
+      changed.
+  vars:
+    libvirt_network_guard_others: >-
+      {{ libvirt_network_guard_folders.files | map(attribute='path') | reject('equalto', libvirt_network_guard_dir)
+      | list }}

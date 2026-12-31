@@ -1,0 +1,34 @@
+{% if libvirt_guest_network_from_caller | default(false) %}
+version: 2
+ethernets:
+  main:
+    match:
+      macaddress: "{{ libvirt_guest_mac }}"
+    dhcp4: false
+    dhcp6: false
+    accept-ra: false
+    link-local: []
+    addresses:
+      - "{{ libvirt_guest_address }}"
+{% if libvirt_guest_gateway | length > 0 %}
+    routes:
+      - to: "0.0.0.0/0"
+        via: "{{ libvirt_guest_gateway }}"
+{% endif %}
+{% if libvirt_guest_name_servers | length > 0 %}
+    nameservers:
+      addresses: {{ libvirt_guest_name_servers | to_json }}
+{% endif %}
+{% else %}
+version: 2
+ethernets:
+  fixture:
+    match:
+      macaddress: "{{ libvirt_network_verified.mac }}"
+    dhcp4: false
+    dhcp6: false
+    accept-ra: false
+    link-local: []
+    addresses:
+      - "{{ libvirt_network_verified.addresses.guest }}/{{ libvirt_network_verified.addresses.prefix }}"
+{% endif %}

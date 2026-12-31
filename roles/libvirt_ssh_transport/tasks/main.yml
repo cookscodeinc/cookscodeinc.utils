@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require explicit existing transport scope"
+  ansible.builtin.assert:
+    that:
+      - libvirt_ssh_transport_name is match("^[a-z][a-z0-9-]{1,62}\\Z")
+      - libvirt_ssh_transport_controller_user is match("^[a-z_][a-z0-9_-]{1,30}$")
+      - libvirt_ssh_transport_controller_uid > 0
+      - libvirt_ssh_transport_controller_gid > 0
+      - libvirt_ssh_transport_socket_path is match("^/home/[a-z_][a-z0-9_-]{1,30}/\\.[a-z0-9-]+\\.sock\\Z")
+      - libvirt_ssh_transport_socket_path.startswith("/home/" ~ libvirt_ssh_transport_controller_user ~ "/")
+      - libvirt_ssh_transport_guest_address is match("^[0-9]{1,3}([.][0-9]{1,3}){3}$")
+      - libvirt_ssh_transport_socket_sha256 is match("^[0-9a-f]{64}$")
+      - libvirt_ssh_transport_service_sha256 is match("^[0-9a-f]{64}$")
+      - libvirt_ssh_transport_expected_host_uuid == libvirt_network_expected_host_uuid
+      - libvirt_ssh_transport_expected_guest_uuid == libvirt_network_expected_guest_uuid
+      - libvirt_ssh_transport_expected_network_uuid == libvirt_network_expected_uuid
+      # A removal signs in nowhere, so it needs no identity.
+      - >-
+        libvirt_ssh_transport_state in ["teardown_probe", "teardown"]
+        or (libvirt_ssh_transport_enrolled_identity_file
+        .startswith("/home/" ~ libvirt_ssh_transport_controller_user ~ "/")
+        and libvirt_ssh_transport_enrolled_known_hosts
+        .startswith("/home/" ~ libvirt_ssh_transport_controller_user ~ "/")
+        and libvirt_ssh_transport_enrolled_guest_user is match("^[a-z_][a-z0-9_-]{1,30}$"))
+      - >-
+        libvirt_ssh_transport_state in ["inspect", "teardown_probe"]
+        or libvirt_ssh_transport_lifecycle_approved is sameas true
+      - libvirt_ssh_transport_state != "present" or libvirt_ssh_transport_configuration_approved is sameas true
+      - libvirt_ssh_transport_state != "teardown" or libvirt_ssh_transport_teardown_approved is sameas true
+    fail_msg: >-
+      The SSH socket {{ libvirt_ssh_transport_name }}: its settings are incomplete or do not fit together, or
+      {{ libvirt_ssh_transport_state }} has no approval (README.md of cookscodeinc.utils.libvirt_ssh_transport)
+
+- name: "Require the enclosing host transaction before changing the transport"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/../libvirt_network/files/lifecycle_lock.py') }}"
+  changed_when: false
+  become: true
+  when:
+    - libvirt_ssh_transport_state not in ["inspect", "teardown_probe"]
+    - not ansible_check_mode
+
+- name: "Require that the supplied unit digests represent the reviewed fixed transport"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (lookup("ansible.builtin.template", "transport.socket.j2") | hash("sha256")) ==
+        libvirt_ssh_transport_socket_sha256
+      - >-
+        (lookup("ansible.builtin.template", "transport.service.j2") | hash("sha256")) ==
+        libvirt_ssh_transport_service_sha256
+    fail_msg: >-
+      The SSH socket {{ libvirt_ssh_transport_name }}: the two digests are not those of a socket at
+      {{ libvirt_ssh_transport_socket_path }} for {{ libvirt_ssh_transport_controller_user }} that leads to
+      {{ libvirt_ssh_transport_guest_address }}
+
+- name: "Verify enrolled units and private socket before lifecycle work"
+  ansible.builtin.include_tasks: "preflight.yml"
+
+- name: "Stop only the enrolled transport socket before stopping its service"
+  ansible.builtin.include_tasks: "stop.yml"
+  when:
+    - libvirt_ssh_transport_state == "stopped"
+    - not ansible_check_mode
+
+- name: "Restore and verify only the exact enrolled transport"
+  ansible.builtin.include_tasks: "recover.yml"
+  when:
+    - libvirt_ssh_transport_state in ["started", "recover"]
+    - not ansible_check_mode
+
+- name: "Prepare missing exact restricted transport unit files"
+  ansible.builtin.include_tasks: "present.yml"
+  when:
+    - libvirt_ssh_transport_state == "present"
+    - not ansible_check_mode
+
+- name: "Look at what a teardown would remove"
+  ansible.builtin.include_tasks: "teardown_probe.yml"
+  when: libvirt_ssh_transport_state in ["teardown_probe", "teardown"]
+
+- name: "Retire only the exact private transport with separate approval"
+  ansible.builtin.include_tasks: "teardown.yml"
+  when:
+    - libvirt_ssh_transport_state == "teardown"
+    - not ansible_check_mode

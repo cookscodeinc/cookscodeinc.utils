@@ -1,0 +1,313 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Preflight and create a dedicated libvirt cloud guest."
+    options:
+      libvirt_guest_debug:
+        type: "bool"
+        default: false
+        description: "Show non-sensitive plan details."
+      libvirt_guest_create_approved:
+        type: "bool"
+        default: false
+        description: "Explicitly authorize creating a new guest; false runs preflight only."
+      libvirt_guest_define_only:
+        type: "bool"
+        default: false
+        description: "Prepare and define a networkless guest without starting it."
+      libvirt_guest_uuid:
+        type: "str"
+        default: ""
+        description: "UUID of a new Ubuntu guest; empty lets libvirt pick one."
+      libvirt_guest_name:
+        type: "str"
+        default: "vm-sandbox-test"
+        description: "Unique guest name beginning with libvirt_guest_name_prefix."
+      libvirt_guest_image_path:
+        type: "str"
+        default: ""
+        description: "Existing root-owned verified standalone QCOW2 cloud image under /var/lib/libvirt/images."
+      libvirt_guest_image_sha256:
+        type: "str"
+        default: ""
+        description: "Expected SHA-256 digest from verified image provenance."
+      libvirt_guest_ssh_public_key:
+        type: "str"
+        default: ""
+        description: "Dedicated fixture Ed25519 public key, without a comment."
+      libvirt_guest_network:
+        type: "str"
+        default: ""
+        description: "Same-play dedicated test network; empty creates a guest without networking."
+      libvirt_guest_vcpus:
+        type: "int"
+        default: 2
+        description: "Virtual CPU count."
+      libvirt_guest_memory_mib:
+        type: "int"
+        default: 4096
+        description: "Memory allocation in MiB; a new guest takes 2048 to 32768 (Windows at least 4096)."
+      libvirt_guest_disk_gib:
+        type: "int"
+        default: 32
+        description: "Guest virtual disk size in GiB."
+      libvirt_guest_ubuntu_version:
+        type: "str"
+        choices: ["22.04", "24.04", "26.04"]
+        default: "24.04"
+        description: "Ubuntu LTS variant matching the verified source image; 26.04 only on a network of the caller."
+      libvirt_guest_name_prefix:
+        type: "str"
+        default: "vm-"
+        description: "What the guest's name must begin with; may be empty."
+      libvirt_guest_network_prefix:
+        type: "str"
+        default: "vm-"
+        description: "What the name of a libvirt_network network must begin with; may be empty."
+      libvirt_guest_guard_label:
+        type: "str"
+        default: ""
+        description: "A word for the comments in a Windows guest's setup script."
+      libvirt_guest_max_vcpus:
+        type: "int"
+        default: 8
+        description: "Largest number of virtual CPUs."
+      libvirt_guest_max_memory_mib:
+        type: "int"
+        default: 32768
+        description: "Largest memory in MiB."
+      libvirt_guest_max_disk_gib:
+        type: "int"
+        default: 128
+        description: "Largest disk in GiB."
+      libvirt_guest_user:
+        type: "str"
+        default: "fixture-admin"
+        description: "Administrator made in a new Ubuntu guest."
+      libvirt_guest_network_from_caller:
+        type: "bool"
+        default: false
+        description: "libvirt_guest_network was prepared by the caller, who answers for what it reaches."
+      libvirt_guest_mac:
+        type: "str"
+        default: ""
+        description: "MAC address on a network of the caller (52:54:00:xx:xx:xx)."
+      libvirt_guest_address:
+        type: "str"
+        default: ""
+        description: "Address with prefix length on a network of the caller, such as 192.0.2.10/24."
+      libvirt_guest_gateway:
+        type: "str"
+        default: ""
+        description: "Gateway on a network of the caller; empty for one that leads nowhere."
+      libvirt_guest_name_servers:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Name servers on a network of the caller; empty for none."
+      libvirt_guest_proxy:
+        type: "str"
+        default: ""
+        description: >-
+          Web proxy of a new Ubuntu guest on a network of the caller, http://ADDRESS:PORT. The first start writes it for
+          apt and into /etc/environment. Empty for none.
+      libvirt_guest_nested_virtualization:
+        type: "bool"
+        default: false
+        description: "Expose hardware virtualization only for an explicitly selected trusted lab."
+      libvirt_guest_stop_on_reboot:
+        type: "bool"
+        default: false
+        description: "For ordinary connected creation, stop on guest reboot instead of restarting."
+      libvirt_guest_state:
+        type: "str"
+        choices: ["present", "inspect", "teardown", "boot", "started", "stopped", "restarted"]
+        default: "present"
+        description: "Create, inspect, retire, boot-test or manage the connected fixture."
+      libvirt_guest_expected_uuid:
+        type: "str"
+        default: ""
+        description: "Explicit reviewed disposable domain UUID for inspect, teardown or boot."
+      libvirt_guest_expected_host_uuid:
+        type: "str"
+        default: ""
+        description: "Explicit reviewed isolated KVM lab product UUID for inspect, teardown or boot."
+      libvirt_guest_expected_network_uuid:
+        type: "str"
+        default: ""
+        description: "UUID of libvirt_guest_network, needed to remove a guest that has a network (teardown)."
+      libvirt_guest_teardown_approved:
+        type: "bool"
+        default: false
+        description: "Authorize removal of only the identified guest, its disk and its dedicated files."
+      libvirt_guest_boot_approved:
+        type: "bool"
+        default: false
+        description: "Explicitly authorize a bounded disconnected boot and graceful shutdown."
+      libvirt_guest_boot_timeout:
+        type: "int"
+        default: 300
+        description: "Maximum seconds to observe boot completion on the serial console."
+      libvirt_guest_shutdown_timeout:
+        type: "int"
+        default: 90
+        description: "Maximum seconds to wait for graceful ACPI shutdown."
+      libvirt_guest_worker_probe_nonce:
+        type: "str"
+        default: ""
+        description: "Fresh 64-character lowercase hexadecimal identity for the fixed offline probe."
+      libvirt_guest_worker_probe_approved:
+        type: "bool"
+        default: false
+        description: "Explicitly authorize preparation or observation of the fixed worker fixture."
+
+      libvirt_guest_connected_lifecycle_approved:
+        type: "bool"
+        default: false
+        description: "Explicit approval for an existing connected guest transition."
+      libvirt_guest_connected_transport_unit:
+        type: "str"
+        default: ""
+        description: "Existing restricted transport unit basename, without socket or service suffix."
+      libvirt_guest_os:
+        type: "str"
+        choices: ["ubuntu", "windows"]
+        default: "ubuntu"
+        description: "ubuntu: cloud image + cloud-init; windows: installed from ISOs with an unattended answer file."
+      libvirt_guest_install_isos:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Windows only: the Windows ISO, then the VirtIO driver ISO."
+      libvirt_guest_windows_admin_password:
+        type: "str"
+        default: ""
+        no_log: true
+        description: "Windows only: local Administrator password (Vault, at least 12 characters)."
+      libvirt_guest_windows_openssh_msi:
+        type: "str"
+        default: ""
+        description: "Windows only: the official Win32-OpenSSH MSI on the host, installed at first logon."
+      libvirt_guest_windows_openssh_msi_sha256:
+        type: "str"
+        default: ""
+        description: "Windows only: pinned SHA-256 of that MSI; a different file is refused."
+      libvirt_guest_windows_proxy:
+        type: "str"
+        default: ""
+        description: "Windows only: http://address:port of the egress proxy for updates; empty for none."
+      libvirt_guest_windows_image_name:
+        type: "str"
+        default: "Windows 11 Pro"
+        description: "Windows only: the edition installed, as named in the ISO's install.wim."
+      libvirt_guest_windows_product_key:
+        type: "str"
+        default: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+        description: >-
+          Windows only: the key written into the answer file (default: Microsoft's generic Windows 11 Pro installation
+          key, which does not activate). Empty for evaluation media: no ProductKey is written.
+      libvirt_guest_windows_boot_keys:
+        type: "int"
+        default: 30
+        description: "Windows: seconds of Enter presses after the guest starts, answering the ISO's boot prompt."
+      libvirt_guest_windows_unstarted_bytes:
+        type: "int"
+        default: 268435456
+        description: >-
+          Windows: a guest whose disk holds less than this has not started Setup; its boot prompt is answered.
+      libvirt_guest_windows_extra_public_keys:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Windows: more ssh-ed25519 public keys for the Administrator's SSH login, written at install beside
+          libvirt_guest_ssh_public_key (the SSH session cannot add keys later).
+      libvirt_guest_windows_prevent_device_encryption:
+        type: "bool"
+        default: false
+        description: >-
+          Windows: stop Windows 11 from encrypting C: with BitLocker by itself, so the host can read and repair the
+          disk.
+      libvirt_guest_windows_reinstall_approved:
+        type: "bool"
+        default: false
+        description: >-
+          Windows: let state/windows_reinstall.yml delete the guest's disk and install Windows again (with
+          libvirt_guest_expected_uuid; never while the guest answers SSH).
+      libvirt_guest_windows_ssh_host:
+        type: "str"
+        default: ""
+        description: "Windows: the guest's SSH address, checked by state/windows_oobe_repair.yml."
+      libvirt_guest_windows_ssh_port:
+        type: "int"
+        default: 22
+        description: "Windows: the guest's SSH port, checked by the out-of-box repair."
+      libvirt_guest_windows_ssh_probe_seconds:
+        type: "int"
+        default: 20
+        description: "Windows: how long the out-of-box repair waits for SSH before it looks at the guest's disk."
+      libvirt_guest_windows_shutdown_seconds:
+        type: "int"
+        default: 120
+        description: "Windows: how long the out-of-box repair waits for a shutdown before it powers the guest off."
+      libvirt_guest_windows_repair_install_tools:
+        type: "bool"
+        default: true
+        description: "Windows: install the libguestfs Python bindings on the host for the out-of-box repair."
+      libvirt_guest_resize_host:
+        type: "str"
+        default: ""
+        description: "Resize: host that runs libvirt, when the play runs on the guest itself; empty for this host."
+      libvirt_guest_resize_idle_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Resize: command in the guest that prints nothing when the guest has no work; empty to not wait."
+      libvirt_guest_resize_idle_timeout:
+        type: "int"
+        default: 1800
+        description: "Resize: seconds to wait for a guest without work; after that nothing is stopped or changed."
+      libvirt_guest_resize_units:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Resize: services in the guest to stop and disable before it shuts down."
+      libvirt_guest_resize_restart_units:
+        type: "bool"
+        default: true
+        description: "Resize: start and enable those services again after the resize."
+      libvirt_guest_resize_start:
+        type: "bool"
+        default: false
+        description: "Resize: start a guest that was found off."
+      libvirt_guest_resize_reserve_mib:
+        type: "int"
+        default: 8192
+        description: "Resize: memory in MiB the host must keep beside the guest's new size."
+      libvirt_guest_resize_boot_timeout:
+        type: "int"
+        default: 240
+        description: "Resize: seconds the guest may take to answer again after it started."
+      libvirt_guest_resize_cpu_memory:
+        type: "bool"
+        default: true
+        description: "Resize: false leaves the vCPUs and memory as they are, so the guest is never shut down."
+      libvirt_guest_resize_disk_gib:
+        type: "int"
+        default: 0
+        description: "Resize: the disk's new size in GiB, never a smaller one; 0 leaves the disk alone."
+      libvirt_guest_resize_disk_reserve_gib:
+        type: "int"
+        default: 32
+        description: "Resize: room in GiB the disk's file system must keep when the guest has filled its disk."
+      libvirt_guest_resize_in_guest:
+        type: "bool"
+        default: true
+        description: "Resize: false does nothing inside the guest and does not wait until it answers."
+      libvirt_guest_resize_guest_command:
+        type: "list"
+        elements: "str"
+        default: []
+        description: "Resize: command on the libvirt host that runs a program as root in the guest."

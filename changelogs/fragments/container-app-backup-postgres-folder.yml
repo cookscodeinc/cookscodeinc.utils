@@ -1,0 +1,8 @@
+---
+minor_changes:
+  - >-
+    container_app_backup - a PostgreSQL data folder can be the app's database (``engine: postgres``), and a source can
+    name files that are never copied (``exclude``).
+  - >-
+    container_app_backup - ``container_app_backup_hold: pause`` freezes the app instead of stopping it, and
+    ``container_app_backup_expected_lines`` checks by digest that keys kept elsewhere are the ones in use.

@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Ensure repository pre-requisite packages are installed
+  ansible.builtin.package:
+    name: "{{ repo_add_pkg_names | default([]) }}"
+    state: present
+  become: true
+
+- name: Route to Repository Provisioning Workflow
+  ansible.builtin.include_tasks: "{{ repo_add_tasks }}"
+  with_first_found:
+    - "platform/{{ ansible_os_family | lower }}/present.yml"
+    - "platform/default/present.yml"
+  loop_control:
+    loop_var: repo_add_tasks
+    label: "Executing provisioning tasks for platform: {{ ansible_os_family }}"
+  when: ansible_os_family in ['Debian', 'RedHat', 'Archlinux']

@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Every build replaces the previous one (card 906): when a compose project rebuilds an image, the old image is left
+# untagged ("dangling") but keeps the project's label. Those, and only those, are removed after each present run, so
+# old builds never pile up on the disk. Images of other projects, tagged images and images in use are never touched.
+- name: Read the compose project name
+  ansible.builtin.command:
+    argv: ["docker", "compose", "--project-directory", "{{ container_engine_directory.src }}",
+           "--file", "{{ container_engine_file.compose }}", "config", "--format", "json"]
+  register: container_engine_compose_config
+  changed_when: false
+  become: true
+  # The resolved project holds every value of its environment files, secrets among them.
+  no_log: true
+
+- name: Remove the project's dangling images
+  ansible.builtin.command:
+    argv: ["docker", "image", "prune", "--force", "--filter",
+           "label=com.docker.compose.project={{ (container_engine_compose_config.stdout | from_json).name }}"]
+  register: container_engine_prune
+  changed_when: "'Total reclaimed space: 0B' not in container_engine_prune.stdout"
+  become: true

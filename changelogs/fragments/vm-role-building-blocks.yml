@@ -1,0 +1,20 @@
+---
+minor_changes:
+  - >-
+    libvirt_network - new entry points ``lifecycle_lock_take`` and ``lifecycle_lock_release``: a run that reaches the
+    host by SSH, or runs on it, can hold the host's libvirt lifecycle lock itself. ``lifecycle_lock`` and the removal
+    of a guest check it by the run's number, ``libvirt_network_lock_run``. Nothing changes for a run without that
+    number.
+  - >-
+    libvirt_guest - ``libvirt_guest_network_from_caller`` makes and removes a guest on a network the caller prepared
+    and answers for, with an address, gateway, name servers and MAC address of its own. The name's prefix, the user
+    and the largest size are settings. The defaults are the limits of before.
+  - >-
+    cloud_image - ``cloud_image_release`` takes ``newest``: the digest of Ubuntu's newest image is read from its
+    signed list.
+  - >-
+    cloud_image - ``cloud_image_proxy`` fetches through a web proxy, and ``cloud_image_source`` takes a mirror or a
+    folder on the host. Ubuntu's signature is checked for all of them.
+  - >-
+    cloud_image - brings Ubuntu's image signing key along instead of using the host's package ``ubuntu-keyring``. A new
+    key of Ubuntu needs a new version of this collection.

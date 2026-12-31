@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Load OS-specific variables for Repository Adder
+  ansible.builtin.include_vars: "{{ repo_add_vars }}"
+  with_first_found:
+    - "{{ ansible_facts['os_family'] | lower }}.yml"
+  loop_control:
+    loop_var: repo_add_vars
+    label: "Loading variables file: {{ repo_add_vars }}"
+
+- name: Run the preflight checks
+  ansible.builtin.include_tasks: preflight/main.yml
+
+- name: Set up the repository
+  ansible.builtin.include_tasks: provision.yml
+  when:
+    - repo_add_state | default('present') == 'present'
+    - ansible_facts['os_family'] != 'Debian'
+
+- name: Set up the repository on a machine with apt
+  ansible.builtin.include_tasks: platform/debian/set_up.yml
+  when:
+    - repo_add_state | default('present') == 'present'
+    - ansible_facts['os_family'] == 'Debian'
+
+- name: Route to Repository Decommissioning Workflow
+  ansible.builtin.include_tasks: "{{ repo_add_tasks }}"
+  with_first_found:
+    - "platform/{{ ansible_os_family | lower }}/absent.yml"
+    - "platform/default/absent.yml"
+  loop_control:
+    loop_var: repo_add_tasks
+    label: "Executing decommissioning tasks for platform: {{ ansible_os_family }}"
+  when:
+    - ansible_os_family in ['Debian', 'RedHat', 'Archlinux']
+    - repo_add_state | default('present') == 'absent'
+
+- name: Force Ansible to Refresh package manager cache right now
+  ansible.builtin.meta: flush_handlers

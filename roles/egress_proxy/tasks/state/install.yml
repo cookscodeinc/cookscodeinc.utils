@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require private address ranges that Squid understands
+  ansible.builtin.assert:
+    that:
+      - egress_proxy_allowed_private_addresses
+        | reject('match', '^([0-9]{1,3}([.][0-9]{1,3}){3}/[0-9]{1,2}|[0-9a-f:]+/[0-9]{1,3})$') | list | length == 0
+    fail_msg: "egress_proxy_allowed_private_addresses lists ranges as address/prefix."
+
+- name: Require bounded egress proxy networks
+  ansible.builtin.assert:
+    that:
+      - egress_proxy_networks | length > 0
+      - egress_proxy_network.name is match('^[a-z0-9_]{1,32}$')
+      - egress_proxy_network.listen_address is match('^([0-9]{1,3}[.]){3}[0-9]{1,3}$')
+      - egress_proxy_network.listen_address not in ['0.0.0.0', '127.0.0.1']
+      - egress_proxy_network.port | default(3128) | int > 1024
+      - egress_proxy_network.clients | length > 0
+      - egress_proxy_network.clients | select('match', '^([0-9]{1,3}[.]){3}[0-9]{1,3}/[0-9]{1,2}$') | list | length
+        == egress_proxy_network.clients | length
+      - egress_proxy_network.allowed_domains | length > 0
+      - egress_proxy_network.allowed_domains | select('match', '^[.]?[a-z0-9.-]+[a-z]$') | list | length
+        == egress_proxy_network.allowed_domains | length
+      - egress_proxy_network.guard_table is not defined or
+        (egress_proxy_network.bridge | default('') is match('^virbr-[a-z0-9][a-z0-9-]{0,8}$')
+        and egress_proxy_network.clients | length == 1
+        and egress_proxy_network.clients[0] is search('/32$'))
+    fail_msg: >-
+      {{ egress_proxy_network.name | default('?') }}: needs a name (a-z, 0-9, _), a specific listen address (not
+      0.0.0.0 or 127.0.0.1), a port above 1024, client networks as address/prefix and allowed domains; with
+      guard_table also a virbr- bridge and exactly one /32 client (the guarded guest).
+  loop: "{{ egress_proxy_networks }}"
+  loop_control:
+    loop_var: egress_proxy_network
+    label: "{{ egress_proxy_network.name | default('?') }}"
+
+- name: Install the Squid package
+  ansible.builtin.include_role:
+    name: cookscodeinc.utils.pkg_manager
+  vars:
+    pkg_manager_pkgs: "{{ egress_proxy_pkg_names }}"
+    pkg_manager_state: present
+
+- name: Keep the networks on record (each caller manages only its own)
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/00_networks.yml"
+  vars:
+    egress_proxy_networks_action: "record"
+
+- name: Write the egress proxy configuration
+  ansible.builtin.template:
+    src: "squid.conf.j2"
+    dest: "{{ egress_proxy_config }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    validate: "squid -k parse -f %s"
+  notify: Restart the egress proxy
+  become: true
+
+- name: Run the egress proxy now and at boot
+  ansible.builtin.systemd_service:
+    name: "{{ egress_proxy_service }}"
+    state: started
+    enabled: true
+  become: true
+
+# Squid skips a listener whose address does not exist yet and never tries again. A run opens a missing listener with a
+# restart, and the boot service (tasks/configure/02_listeners.yml) does the same after a host reboot.
+- name: Apply a changed configuration first
+  ansible.builtin.meta: flush_handlers
+
+- name: Read which of this run's networks are up without their listener
+  ansible.builtin.shell:
+    cmd: >-
+      set -o pipefail;
+      ip -4 -o address show to {{ egress_proxy_network.listen_address }}/32 | grep -q . || exit 0;
+      for _ in 1 2 3 4 5; do
+      ss -H -l -t -n src {{ egress_proxy_network.listen_address }}:{{ egress_proxy_network.port | default(3128) | int }}
+      | grep -q . && exit 0; sleep 1; done; echo missing
+    executable: "/bin/bash"
+  register: egress_proxy_listeners
+  changed_when: false
+  loop: "{{ egress_proxy_networks }}"
+  loop_control:
+    loop_var: egress_proxy_network
+    label: "{{ egress_proxy_network.name }}"
+
+- name: Restart the egress proxy to open a missing listener
+  ansible.builtin.systemd_service:
+    name: "{{ egress_proxy_service }}"
+    state: restarted
+  when: egress_proxy_listeners.results | map(attribute='stdout') | select('equalto', 'missing') | list | length > 0
+  become: true
+
+- name: Open each guarded network's guard for its guest and the proxy
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/01_guard.yml"
+  when: egress_proxy_all_networks | selectattr('guard_table', 'defined') | list | length > 0
+
+- name: Open the listeners of every network at boot
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/configure/02_listeners.yml"

@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Display egress proxy settings
+  ansible.builtin.debug:
+    msg:
+      - "egress_proxy_state: {{ egress_proxy_state }}"
+      - "egress_proxy_networks: {{ egress_proxy_networks | map(attribute='name') | list }}"
+  when: egress_proxy_debug | bool
+
+- name: Load Egress proxy OS-specific variables
+  ansible.builtin.include_vars: "{{ item }}"
+  with_first_found:
+    - "{{ ansible_facts['os_family'] | lower }}.yml"
+  loop_control:
+    label: "Loading variables file: {{ item }}"
+
+- name: Gather target host package facts
+  ansible.builtin.package_facts:
+    manager: auto
+
+- name: Install Egress proxy
+  ansible.builtin.include_tasks: state/install.yml
+  when: egress_proxy_state | default('present') == 'present'
+
+- name: Uninstall Egress proxy
+  ansible.builtin.include_tasks: state/uninstall.yml
+  when:
+    - egress_proxy_state | default('present') == 'absent'
+    - egress_proxy_pkg_names[0] in ansible_facts.packages
+
+- name: Complete Purge and Tear-Down of the Egress proxy
+  ansible.builtin.include_tasks: state/teardown.yml
+  when: egress_proxy_state | default('present') == 'teardown'

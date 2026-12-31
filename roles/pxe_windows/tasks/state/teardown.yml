@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The Windows image tree, wimboot and the shares are not created by this role, so teardown removes the same files
+# as absent.
+- name: Remove the Windows PXE files
+  ansible.builtin.include_tasks: "uninstall.yml"

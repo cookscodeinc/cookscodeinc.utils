@@ -1,0 +1,17 @@
+table inet {{ libvirt_network_guard_table }} {
+    chain input {
+        type filter hook input priority filter - 5; policy accept;
+        iifname "{{ libvirt_network_bridge }}" ip saddr {{ libvirt_network_addresses.guest }} ip daddr {{ libvirt_network_addresses.host }} tcp sport 22 ct state established ct direction reply accept
+        iifname "{{ libvirt_network_bridge }}" drop
+    }
+    chain output {
+        type filter hook output priority filter - 5; policy accept;
+        oifname "{{ libvirt_network_bridge }}" ip saddr {{ libvirt_network_addresses.host }} ip daddr {{ libvirt_network_addresses.guest }} tcp dport 22 ct state { established, new } ct direction original accept
+        oifname "{{ libvirt_network_bridge }}" drop
+    }
+    chain forward {
+        type filter hook forward priority filter - 5; policy accept;
+        iifname "{{ libvirt_network_bridge }}" drop
+        oifname "{{ libvirt_network_bridge }}" drop
+    }
+}

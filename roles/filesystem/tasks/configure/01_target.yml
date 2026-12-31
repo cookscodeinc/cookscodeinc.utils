@@ -1,0 +1,192 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# One target: adopt a filesystem of the wanted type, or format a blank device with approval. Nothing else is touched.
+- name: "Find {{ filesystem_target.device }}"
+  ansible.builtin.command:
+    argv: ["readlink", "-e", "{{ filesystem_target.device }}"]
+  register: filesystem_real
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: "Require {{ filesystem_target.device }} to exist"
+  ansible.builtin.assert:
+    that:
+      - filesystem_real.rc == 0
+    fail_msg: "{{ filesystem_target.device }} does not exist. Check the device name (ls -l /dev/disk/by-id/)."
+    quiet: true
+
+- name: "Look for a filesystem or any other signature on {{ filesystem_target.device }}"
+  ansible.builtin.command:
+    argv: ["blkid", "--probe", "--output", "export", "{{ filesystem_real.stdout | trim }}"]
+  register: filesystem_probe
+  changed_when: false
+  check_mode: false
+  failed_when: filesystem_probe.rc not in [0, 2]
+  become: true
+
+- name: "List the signatures on {{ filesystem_target.device }}"
+  ansible.builtin.command:
+    argv: ["wipefs", "--no-act", "--noheadings", "--output", "TYPE", "{{ filesystem_real.stdout | trim }}"]
+  register: filesystem_signatures
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Read what is on {{ filesystem_target.device }}"
+  ansible.builtin.set_fact:
+    filesystem_found:
+      TYPE: "{{ (filesystem_probe.stdout | regex_search('(?m)^TYPE=.*$') or '') | regex_replace('^TYPE=', '') }}"
+      LABEL: "{{ (filesystem_probe.stdout | regex_search('(?m)^LABEL=.*$') or '') | regex_replace('^LABEL=', '') }}"
+      UUID: "{{ (filesystem_probe.stdout | regex_search('(?m)^UUID=.*$') or '') | regex_replace('^UUID=', '') }}"
+    filesystem_found_signatures: "{{ filesystem_signatures.stdout_lines | map('trim') | select | list }}"
+
+- name: "Adopt the {{ filesystem_target.type }} filesystem already on {{ filesystem_target.device }}"
+  when: filesystem_found.TYPE == filesystem_target.type
+  block:
+    - name: "Warn when the label of {{ filesystem_target.device }} differs"
+      ansible.builtin.debug:
+        msg: >-
+          WARNING: {{ filesystem_target.device }} is labelled '{{ filesystem_found.LABEL }}', not
+          '{{ filesystem_target.label }}'. The filesystem is kept as it is; this role never relabels or reformats.
+      when: filesystem_found.LABEL != filesystem_target.label
+
+- name: "Refuse {{ filesystem_target.device }}: something else is on it"
+  ansible.builtin.fail:
+    msg: >-
+      {{ filesystem_target.device }} holds {{ ([filesystem_found.TYPE] + filesystem_found_signatures) | select | unique
+      | join(', ') }}, not a {{ filesystem_target.type }} filesystem. It is
+      never formatted. If it really is spare: back it up, clear it by hand (wipefs --all), then run again.
+  when:
+    - filesystem_found.TYPE != filesystem_target.type
+    - filesystem_found.TYPE | length > 0 or filesystem_found_signatures | length > 0
+
+- name: "Skip the blank {{ filesystem_target.device }}: formatting is not allowed in this play"
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: {{ filesystem_target.device }} is blank. This play does not format (filesystem_format_allowed is
+      false); run the dedicated disk setup play for this one host. Nothing was changed.
+  when:
+    - filesystem_found.TYPE | length == 0
+    - filesystem_found_signatures | length == 0
+    - not filesystem_format_allowed | bool
+
+- name: "Format the blank {{ filesystem_target.device }}"
+  when:
+    - filesystem_found.TYPE | length == 0
+    - filesystem_found_signatures | length == 0
+    - filesystem_format_allowed | bool
+  block:
+    - name: "Require approval to format {{ filesystem_target.device }}"
+      ansible.builtin.assert:
+        that:
+          - filesystem_target.format_approved | default(false) | bool
+        fail_msg: >-
+          {{ filesystem_target.device }} is blank. Formatting it needs format_approved: true on this target (back it
+          up first).
+        quiet: true
+
+    - name: "Read the type, size, mount points and children of {{ filesystem_target.device }}"
+      ansible.builtin.command:
+        argv: ["lsblk", "--nodeps", "--noheadings", "--bytes", "--output", "{{ filesystem_column }}",
+               "{{ filesystem_real.stdout | trim }}"]
+      loop: ["TYPE", "SIZE", "MOUNTPOINTS"]
+      loop_control:
+        loop_var: filesystem_column
+      register: filesystem_lsblk
+      changed_when: false
+      check_mode: false
+      become: true
+
+    - name: "List what sits under {{ filesystem_target.device }}"
+      ansible.builtin.command:
+        argv: ["lsblk", "--noheadings", "--list", "--output", "NAME", "{{ filesystem_real.stdout | trim }}"]
+      register: filesystem_children
+      changed_when: false
+      check_mode: false
+      become: true
+
+    - name: "Require {{ filesystem_target.device }} to be a whole, unused block device"
+      ansible.builtin.assert:
+        that:
+          - filesystem_lsblk.results[0].stdout | trim in filesystem_block_types
+          - filesystem_lsblk.results[2].stdout_lines | map('trim') | select | list | length == 0
+          - filesystem_children.stdout_lines | map('trim') | select | list | length == 1
+          - >-
+            filesystem_target.expected_size_bytes is not defined
+            or filesystem_lsblk.results[1].stdout | trim | int == filesystem_target.expected_size_bytes | int
+        fail_msg: >-
+          {{ filesystem_target.device }} is not safe to format: type '{{ filesystem_lsblk.results[0].stdout | trim }}'
+          (allowed: {{ filesystem_block_types | join(', ') }}), mounted at
+          '{{ filesystem_lsblk.results[2].stdout_lines | map('trim') | select | join(', ') }}',
+          {{ (filesystem_children.stdout_lines | map('trim') | select | list | length) - 1 }} partition(s) or
+          holder(s) under it, size {{ filesystem_lsblk.results[1].stdout | trim }} bytes
+          (expected {{ filesystem_target.expected_size_bytes | default('any') }}). Nothing was changed.
+        quiet: true
+
+    # The last stop before an erase. A run with no terminal gets no answer, so it stops here too.
+    - name: "DANGER: confirm formatting {{ filesystem_target.device }}"
+      ansible.builtin.pause:
+        prompt: |-
+
+          ======================================== DANGER ========================================
+          About to ERASE and format this device. Everything on it will be lost.
+            device:     {{ filesystem_target.device }}
+            resolves:   {{ filesystem_real.stdout | trim }}
+            block type: {{ filesystem_lsblk.results[0].stdout | trim }}
+            size:       {{ filesystem_lsblk.results[1].stdout | trim }} bytes
+            new:        {{ filesystem_target.type }}, label {{ filesystem_target.label }}
+          Check this is the right disk and that it is backed up.
+          Type the label {{ filesystem_target.label }} and press Enter to format; anything else stops the run
+      register: filesystem_confirm
+      when: not ansible_check_mode
+
+    - name: "Require the typed label for {{ filesystem_target.device }}"
+      ansible.builtin.assert:
+        that:
+          - filesystem_confirm.user_input | default('') | trim == filesystem_target.label
+        fail_msg: >-
+          Formatting {{ filesystem_target.device }} was not confirmed (no terminal, or a different answer). Nothing was
+          changed.
+        quiet: true
+      when: not ansible_check_mode
+
+    - name: "Make the {{ filesystem_target.type }} filesystem on {{ filesystem_target.device }}"
+      ansible.builtin.command:
+        argv: ["mkfs.{{ filesystem_target.type }}", "-q", "-L", "{{ filesystem_target.label }}",
+               "{{ filesystem_target.device }}"]
+      changed_when: true
+      become: true
+
+    - name: "Read the new filesystem on {{ filesystem_target.device }}"
+      ansible.builtin.command:
+        argv: ["blkid", "--probe", "--output", "export", "{{ filesystem_real.stdout | trim }}"]
+      register: filesystem_probe_new
+      changed_when: false
+      become: true
+      when: not ansible_check_mode
+
+    - name: "Keep the new filesystem's details"
+      ansible.builtin.set_fact:
+        filesystem_found:
+          TYPE: >-
+            {{ (filesystem_probe_new.stdout | regex_search('(?m)^TYPE=.*$') or '') | regex_replace('^TYPE=', '') }}
+          LABEL: >-
+            {{ (filesystem_probe_new.stdout | regex_search('(?m)^LABEL=.*$') or '') | regex_replace('^LABEL=', '') }}
+          UUID: >-
+            {{ (filesystem_probe_new.stdout | regex_search('(?m)^UUID=.*$') or '') | regex_replace('^UUID=', '') }}
+      when: not ansible_check_mode
+
+- name: "Record {{ filesystem_target.device }}"
+  ansible.builtin.set_fact:
+    filesystem_results: >-
+      {{ filesystem_results | default({}) | combine({filesystem_target.device: {
+           'type': filesystem_found.TYPE, 'label': filesystem_found.LABEL, 'uuid': filesystem_found.UUID}}) }}
+
+- name: "Report {{ filesystem_target.device }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ filesystem_target.device }}: {{ filesystem_found.TYPE or '(none made)' }} filesystem,
+      label {{ filesystem_found.LABEL or '-' }}, UUID {{ filesystem_found.UUID or '-' }}
+      (put the UUID in storage_layout_filesystems).

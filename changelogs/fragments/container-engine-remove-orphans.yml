@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    container_engine - new option container_engine_remove_orphans (off by default, Docker only) also removes the
+    project's containers whose service is no longer in the Compose file, so a service that a role switches off stops
+    running and is not left behind by a removal.

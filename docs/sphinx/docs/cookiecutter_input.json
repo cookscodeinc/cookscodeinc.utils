@@ -1,0 +1,25 @@
+{
+    "_checkout": "main",
+    "_copy_without_render": [
+        "README.md",
+        "_includes/*"
+    ],
+    "_extensions": [
+        "jinja2.ext.do",
+        "jinja2.ext.loopcontrols",
+        "cookiecutter_template_source.TemplateSourceExtension"
+    ],
+    "_is_sub_template": true,
+    "_jinja2_env_vars": {
+        "lstrip_blocks": true,
+        "trim_blocks": true
+    },
+    "_template": "https://github.com/cookscodeinc/sphinx-cookiecutter.git",
+    "author": "Jared W. Cook",
+    "current_year": "2026",
+    "description": "Ansible utilities for assisting automation processes.",
+    "project_name": "utils",
+    "project_slug": "cookscodeinc.utils",
+    "publication_year": "2025",
+    "version": "1.0.0"
+}

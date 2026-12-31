@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# set_up.yml includes this: it lets apt read the repository after a change, and puts back what "backup" kept when that
+# does not work.
+- name: Ensure Debian APT keyrings directory exists
+  ansible.builtin.file:
+    path: "{{ repo_add_directory.keyrings | default('/etc/apt/keyrings') }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Download raw GPG or ASC key to temporary path
+  ansible.builtin.get_url:
+    url: "{{ repo_add_debian_signed_by }}"
+    dest: "{{ repo_add_file.tmp_key }}"
+    owner: root
+    group: root
+    mode: "0644"
+  changed_when: false
+  become: true
+  when:
+    - repo_add_debian_signed_by is defined
+    - repo_add_debian_signed_by.startswith('http://')
+        or repo_add_debian_signed_by.startswith('https://')
+
+- name: Copy local repository signing key to temporary path
+  ansible.builtin.copy:
+    src: "{{ repo_add_debian_signed_by }}"
+    dest: "{{ repo_add_file.tmp_key }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  # Scratch copy, deleted again below; only "Install repository signing key" changes the host.
+  changed_when: false
+  become: true
+  when:
+    - repo_add_debian_signed_by | length > 0
+    - repo_add_debian_signed_by is not match('^https?://')
+
+- name: Normalize repository signing key to requested format
+  ansible.builtin.command:
+    cmd: >-
+      gpg --batch --yes
+      --no-options --no-default-keyring --no-keyring
+      {{ '--armor' if repo_add_debian_key_format == 'asc' else '' }}
+      --import-options import-export
+      --output {{ repo_add_file.tmp_key }}.normalized
+      --import {{ repo_add_file.tmp_key }}
+  become: true
+  changed_when: false
+  when: repo_add_debian_signed_by | length > 0
+
+- name: Install repository signing key
+  ansible.builtin.copy:
+    src: "{{ repo_add_file.tmp_key }}.normalized"
+    dest: "{{ repo_add_file.signing_key }}"
+    backup: true
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  register: repo_add_key
+  when: repo_add_debian_signed_by | length > 0
+
+- name: Clean up temporary signing key files
+  ansible.builtin.file:
+    path: "{{ tmp_key }}"
+    state: absent
+  # Removes only the scratch files written above in this run, so a repeat run reports no change.
+  changed_when: false
+  become: true
+  loop:
+    - "{{ repo_add_file.tmp_key }}"
+    - "{{ repo_add_file.tmp_key }}.normalized"
+  loop_control:
+    loop_var: tmp_key
+    label: "Removing Temporary Key: {{ tmp_key }}"
+
+- name: Configure Debian Legacy One-Line Repository
+  ansible.builtin.template:
+    src: debian.sources.j2
+    dest: "{{ repo_add_file.entry }}"
+    backup: true
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  register: repo_add_line
+  when: repo_add_is_legacy_apt | bool
+
+- name: Execute modern DEB822 deployment workflow
+  ansible.builtin.template:
+    src: debian.sources.j2
+    dest: "{{ repo_add_file.entry }}"
+    backup: true
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  register: repo_add_deb822
+  when: not repo_add_is_legacy_apt | bool

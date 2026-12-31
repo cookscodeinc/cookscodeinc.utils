@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "DANGER tool: back up one whole disk to a verified image file, after a typed confirmation."
+    options:
+      disk_image_device:
+        type: "str"
+        default: ""
+        description: "The disk to back up, by a stable path under disk_image_device_prefixes (never /dev/sdX)."
+      disk_image_destination:
+        type: "str"
+        default: ""
+        description: "Existing folder for the image and its record; must not be on the disk being copied."
+      disk_image_subdirectory:
+        type: "str"
+        default: "disk-images"
+        description: >-
+          Folder under the destination the images and records go into, created by the role (root, 0700). One folder
+          name; empty writes straight into the destination.
+      disk_image_min_free_percent:
+        type: "int"
+        default: 10
+        description: "Free space (percent) the destination must still have after the copy."
+      disk_image_device_prefixes:
+        type: "list"
+        elements: "str"
+        default: ["/dev/disk/by-id/"]
+        description: "Stable paths a device may use."
+      disk_image_block_size:
+        type: "str"
+        default: "4M"
+        description: "Block size for dd."

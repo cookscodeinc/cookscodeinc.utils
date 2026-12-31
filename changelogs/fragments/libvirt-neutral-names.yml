@@ -1,0 +1,9 @@
+---
+breaking_changes:
+  - "libvirt_network, libvirt_guest - the default names now begin with ``vm-`` and the guard tables, unit and folder
+    are named ``cookscodeinc`` without a further word. A caller that has other names sets ``libvirt_network_name_prefix``,
+    ``libvirt_network_guard_label``, ``libvirt_guest_name_prefix``, ``libvirt_guest_network_prefix`` and
+    ``libvirt_guest_guard_label``. A host with saved guards under another word is refused before anything changes."
+minor_changes:
+  - "libvirt_network, libvirt_guest - new settings for what names must begin with and for the word in the guard names."
+  - "egress_proxy - the guard unit's name follows the guard table of the networks it is given."

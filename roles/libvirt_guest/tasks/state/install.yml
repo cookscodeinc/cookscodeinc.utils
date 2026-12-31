@@ -1,0 +1,155 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Only for a network of the caller: every other way to make a guest has its own checks of the run.
+- name: "Require the host's lifecycle lock before the guest is made"
+  ansible.builtin.command:
+    argv: "{{ libvirt_guest_lock_argv }}"
+  changed_when: false
+  become: true
+  when: libvirt_guest_network_from_caller
+
+- name: "Reserve the dedicated guest directory"
+  ansible.builtin.command:
+    argv: ["mkdir", "--mode=0755", "--", "{{ libvirt_guest_directory }}"]
+  changed_when: true
+  become: true
+
+# It says whose folder this is while libvirt does not know the guest yet.
+- name: "Mark the folder with the guest's UUID"
+  ansible.builtin.copy:
+    dest: "{{ libvirt_guest_directory }}/guest-uuid"
+    content: "{{ libvirt_guest_uuid }}\n"
+    mode: "0600"
+  become: true
+  when: libvirt_guest_network_from_caller
+
+- name: "Create standalone guest disk from the verified image"
+  ansible.builtin.command:
+    argv:
+      - "qemu-img"
+      - "convert"
+      - "-f"
+      - "qcow2"
+      - "-O"
+      - "qcow2"
+      - "{{ libvirt_guest_image_path }}"
+      - "{{ libvirt_guest_disk }}"
+    creates: "{{ libvirt_guest_disk }}"
+  become: true
+
+- name: "Expand the guest disk to its reviewed limit"
+  ansible.builtin.command:
+    argv: ["qemu-img", "resize", "{{ libvirt_guest_disk }}", "{{ libvirt_guest_disk_gib }}G"]
+  changed_when: true
+  become: true
+
+- name: "Inspect the newly prepared guest disk without following symlinks"
+  ansible.builtin.stat:
+    path: "{{ libvirt_guest_disk }}"
+    follow: false
+    get_checksum: false
+  register: libvirt_guest_prepared_disk
+  become: true
+
+- name: "Require an independent regular guest disk"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_prepared_disk.stat.isreg | default(false)
+      - not libvirt_guest_prepared_disk.stat.islnk | default(true)
+      - libvirt_guest_prepared_disk.stat.uid == 0
+      - libvirt_guest_prepared_disk.stat.nlink == 1
+      - libvirt_guest_prepared_disk.stat.mode is match("^0[0-7][0145][0145]$")
+      - >-
+        libvirt_guest_prepared_disk.stat.dev != libvirt_guest_source.stat.dev
+        or libvirt_guest_prepared_disk.stat.inode != libvirt_guest_source.stat.inode
+    fail_msg: "Prepared disk identity is unsafe; preserve the failed fixture and inspect."
+
+- name: "Inspect the prepared guest disk format and capacity"
+  ansible.builtin.command:
+    argv: ["qemu-img", "info", "-f", "qcow2", "--output=json", "{{ libvirt_guest_disk }}"]
+  register: libvirt_guest_prepared_image
+  changed_when: false
+  become: true
+
+- name: "Require a standalone guest disk with exact reviewed capacity"
+  ansible.builtin.assert:
+    that:
+      - (libvirt_guest_prepared_image.stdout | from_json).format == "qcow2"
+      - >-
+        "backing-filename" not in (libvirt_guest_prepared_image.stdout | from_json)
+        and "full-backing-filename" not in (libvirt_guest_prepared_image.stdout | from_json)
+      - >-
+        "data-file" not in ((libvirt_guest_prepared_image.stdout | from_json)
+        .get("format-specific", {}).get("data", {}))
+      - not ((libvirt_guest_prepared_image.stdout | from_json).get("encrypted", false) | bool)
+      - >-
+        (libvirt_guest_prepared_image.stdout | from_json)["virtual-size"]
+        == (libvirt_guest_disk_gib | int * 1073741824)
+    fail_msg: "Prepared disk differs from the standalone reviewed capacity; no guest started."
+
+- name: "Render dedicated guest cloud initialization"
+  ansible.builtin.template:
+    src: "user-data.yml.j2"
+    dest: "{{ libvirt_guest_directory }}/user-data.yml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+
+- name: "Render static fixture network configuration"
+  ansible.builtin.template:
+    src: "network-config.yml.j2"
+    dest: "{{ libvirt_guest_directory }}/network-config.yml"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  when: libvirt_guest_network | length > 0
+
+- name: "Define a networkless guest without starting it"
+  ansible.builtin.include_tasks: "define_networkless.yml"
+  when: libvirt_guest_define_only | bool
+
+- name: "Create guest without host mounts or forwarded devices"
+  ansible.builtin.command:
+    argv: >-
+      {{ libvirt_guest_create_argv + (['--events', 'on_reboot=destroy']
+         if libvirt_guest_stop_on_reboot else [])
+         + (['--uuid', libvirt_guest_uuid] if libvirt_guest_uuid | default('') else []) }}
+  vars:
+    libvirt_guest_create_argv:
+      - "virt-install"
+      - "--connect"
+      - "{{ libvirt_guest_uri }}"
+      - "--name"
+      - "{{ libvirt_guest_name }}"
+      - "--virt-type"
+      - "kvm"
+      - "--memory"
+      - "{{ libvirt_guest_memory_mib | string }}"
+      - "--vcpus"
+      - "{{ libvirt_guest_vcpus | string }}"
+      - "--osinfo"
+      - "{{ libvirt_guest_osinfo_name }}"
+      - "--cpu"
+      - "{{ libvirt_guest_cpu_policy.stdout }}"
+      - "--import"
+      - "--disk"
+      - "path={{ libvirt_guest_disk }},format=qcow2,bus=virtio"
+      - "--network"
+      - >-
+        {{ 'network=' + libvirt_guest_network + ',model=virtio,mac=' + libvirt_guest_card
+           if libvirt_guest_network else 'none' }}
+      - "--graphics"
+      - "none"
+      - "--cloud-init"
+      - >-
+        {{ 'user-data=' + libvirt_guest_directory + '/user-data.yml'
+           + (',network-config=' + libvirt_guest_directory + '/network-config.yml' if libvirt_guest_network else '') }}
+      - "--noautoconsole"
+      - "--wait"
+      - "0"
+  changed_when: true
+  become: true
+  when: not libvirt_guest_define_only | bool

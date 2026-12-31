@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Preserve the shared fact used by dependent collections.
+- name: Get username of the sudo user  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    sudo_user: "{{ ansible_env.SUDO_USER | default(ansible_user_id, true) }}"
+
+- name: Get UID, GID, and home directory of the sudo user
+  ansible.builtin.getent:
+    database: "passwd"
+    key: "{{ sudo_user }}"
+  register: general_sudo_user_details
+
+# Preserve the shared UID, GID, and home facts for existing callers.
+- name: Parse UID, GID, and home directory  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    sudo_user_uid: "{{ general_sudo_user_details.ansible_facts.getent_passwd[sudo_user][1] }}"
+    sudo_user_gid: "{{ general_sudo_user_details.ansible_facts.getent_passwd[sudo_user][2] }}"
+    sudo_user_home: "{{ general_sudo_user_details.ansible_facts.getent_passwd[sudo_user][4] }}"
+
+- name: Show the details
+  ansible.builtin.debug:
+    msg:
+      - "SUDO_USER: {{ sudo_user }}"
+      - "UID: {{ sudo_user_uid }}"
+      - "GID: {{ sudo_user_gid }}"
+      - "Home Directory: {{ sudo_user_home }}"
+  tags: [never, debug]

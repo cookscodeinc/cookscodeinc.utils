@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+cloud_image_state: "present"
+cloud_image_debug: false
+cloud_image_release: ""
+# Where the images and Ubuntu's signed lists come from: Ubuntu, a mirror of yours, or a folder on the host
+# (file:///srv/images) with the same folders in it (noble/release/SHA256SUMS). The signature is checked in every case.
+cloud_image_source: "https://cloud-images.ubuntu.com/releases"
+# The web proxy for that, for example http://proxy.example.com:3128. Empty: none.
+cloud_image_proxy: ""
+cloud_image_sha256: ""
+cloud_image_ubuntu_version: "24.04"
+cloud_image_export_offline: false
+cloud_image_offline_workspace: ""

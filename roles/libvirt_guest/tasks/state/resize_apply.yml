@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Resize the guest between two pieces of work"
+  vars:
+    libvirt_guest_resize_was_running: "{{ (libvirt_guest_resize_plan.stdout | from_json).state == 'running' }}"
+  block:
+    - name: "Wait until the guest has no work, then stop what takes new work"
+      ansible.builtin.command:
+        argv:
+          - "/usr/bin/python3"
+          - "-I"
+          - "-B"
+          - "-c"
+          - "{{ lookup('ansible.builtin.file', 'drain_guest.py') }}"
+          - "{{ {'idle': libvirt_guest_resize_idle_command, 'units': libvirt_guest_resize_units,
+                 'timeout': libvirt_guest_resize_idle_timeout | int} | to_json }}"
+      changed_when: true
+      become: true
+      when:
+        - libvirt_guest_resize_was_running | bool
+        - libvirt_guest_resize_idle_command | length > 0 or libvirt_guest_resize_units | length > 0
+
+    - name: "Shut the guest down, change its size and start it"
+      ansible.builtin.command:
+        argv: "{{ libvirt_guest_resize_argv + ['apply', libvirt_guest_resize_request | to_json] }}"
+      changed_when: true
+      become: true
+      delegate_to: "{{ libvirt_guest_resize_host | default(inventory_hostname, true) }}"
+
+    - name: "Wait for the guest"
+      ansible.builtin.wait_for_connection:
+        timeout: "{{ libvirt_guest_resize_boot_timeout | int }}"
+      when:
+        - libvirt_guest_resize_host | length > 0
+        - libvirt_guest_resize_in_guest | bool
+        - libvirt_guest_resize_was_running | bool or libvirt_guest_resize_start | bool
+
+    - name: "Start what was stopped in the guest"
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: "started"
+        enabled: true
+      loop: "{{ libvirt_guest_resize_units }}"
+      become: true
+      when:
+        - libvirt_guest_resize_restart_units | bool
+        - libvirt_guest_resize_was_running | bool
+  rescue:
+    # The guest may be up with its old size: its services must not stay off.
+    - name: "Start what was stopped in the guest again"
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: "started"
+        enabled: true
+      loop: "{{ libvirt_guest_resize_units }}"
+      become: true
+      ignore_unreachable: true
+      failed_when: false
+      when: libvirt_guest_resize_was_running | bool
+
+    - name: "Stop: the guest was not resized"
+      ansible.builtin.fail:
+        msg: >-
+          {{ libvirt_guest_name }} was not resized: {{ ansible_failed_result.stderr | default('', true)
+          | default(ansible_failed_result.msg | default('unknown error'), true) }}

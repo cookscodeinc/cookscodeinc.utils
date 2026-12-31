@@ -1,0 +1,240 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Whatever goes wrong here, the machine keeps the package sources it had: something on it may be updated from this
+# repository, and must not lose that to a key or an address that does not work. Files that hold nothing but other
+# entries of the repository (preflight/03_other_entries.yml) are put aside as *.save. The role's own files of an earlier
+# run are kept by the modules that write them, under names that nothing else has. apt passes over both.
+- name: Forget what an earlier call of this role did
+  ansible.builtin.set_fact:
+    repo_add_key: {}
+    repo_add_line: {}
+    repo_add_deb822: {}
+    repo_add_put_aside: {"results": []}
+    repo_add_kept: {}
+
+- name: Look which of the role's own files are there before the first change
+  ansible.builtin.stat:
+    path: "{{ repo_add_own }}"
+  become: true
+  register: repo_add_before
+  loop: ["{{ repo_add_file.entry }}", "{{ repo_add_file.signing_key }}"]
+  loop_control:
+    loop_var: repo_add_own
+    label: "{{ repo_add_own }}"
+
+- name: Ask which other architectures the machine has
+  ansible.builtin.command:
+    argv: ["dpkg", "--print-foreign-architectures"]
+  register: repo_add_foreign_architectures
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: repo_add_entries.every_architecture
+
+- name: Say what the role's entry does not give
+  ansible.builtin.debug:
+    msg: >-
+      {{ repo_add_entries.put_aside | join(', ') }} gave the packages of every architecture of this machine; the role's
+      entry gives {{ repo_add_debian_arch }} only, not {{ repo_add_foreign_architectures.stdout_lines | join(', ') }}.
+  when: repo_add_foreign_architectures.stdout_lines | default([]) | length > 0
+
+- name: Set up the repository, or leave the machine as it was
+  vars:
+    repo_add_written: "{{ [repo_add_key, repo_add_line, repo_add_deb822] | select('changed') | list }}"
+    repo_add_is_new: "{{ repo_add_written | length > 0 or repo_add_entries.put_aside | length > 0 }}"
+    repo_add_is_read: "{{ repo_add_enabled | bool or repo_add_is_legacy_apt | bool }}"
+    repo_add_was_there: >-
+      {{ repo_add_entries.read or repo_add_entries.put_aside | length > 0 or repo_add_before.results[0].stat.exists }}
+  block:
+    - name: Put the other entries aside
+      ansible.builtin.command:
+        # An older *.save stays, as *.save.~1~ and so on.
+        argv: ["mv", "--backup=numbered", "--", "{{ repo_add_aside }}", "{{ repo_add_aside }}.save"]
+      become: true
+      changed_when: true
+      register: repo_add_put_aside
+      loop: "{{ repo_add_entries.put_aside }}"
+      loop_control:
+        loop_var: repo_add_aside
+        label: "{{ repo_add_aside }}"
+
+    - name: Write the key and the entry
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/provision.yml"
+
+    # apt read what it has of this repository through another entry or another key. While its Release file is there,
+    # apt answers a key that does not fit with a warning and goes on with the old one; without it that is an error. And
+    # when this run is cut off before apt has read the repository, the next one sees that by the missing file.
+    - name: Make a folder for what apt has read of the repository
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: ".repo_add"
+      become: true
+      changed_when: false
+      register: repo_add_kept
+      when: repo_add_is_new and repo_add_is_read
+
+    - name: Let apt read the repository from the start after a change
+      ansible.builtin.command:
+        argv: ["mv", "--", "{{ repo_add_release }}", "{{ repo_add_kept.path }}/"]
+        removes: "{{ repo_add_release }}"
+      become: true
+      changed_when: false
+      loop: "{{ repo_add_entries.releases }}"
+      loop_control:
+        loop_var: repo_add_release
+        label: "{{ repo_add_release | basename }}"
+      when: repo_add_is_new and repo_add_is_read
+
+    # Also where an earlier run wrote the entry and was cut off before this step.
+    - name: Let apt read its sources
+      ansible.builtin.apt:
+        update_cache: true
+      become: true
+      changed_when: false
+      when: repo_add_is_new or not repo_add_entries.read
+
+    # A server that does not answer is only a warning to apt-get. Ansible's apt module stops there (seen with
+    # ansible-core 2.19); this look does not depend on that where the machine had the repository before this run and
+    # would lose it.
+    - name: Look whether apt has read the repository
+      ansible.builtin.stat:
+        path: "{{ repo_add_release }}"
+      become: true
+      register: repo_add_seen
+      loop: "{{ repo_add_entries.releases }}"
+      loop_control:
+        loop_var: repo_add_release
+        label: "{{ repo_add_release | basename }}"
+      when:
+        - repo_add_is_new and repo_add_is_read
+        - repo_add_was_there
+
+    - name: Require that apt has read it
+      ansible.builtin.assert:
+        # One Release file for each suite, as InRelease or as Release with Release.gpg beside it.
+        that: >-
+          repo_add_seen.results | selectattr('stat.exists') | map(attribute='repo_add_release')
+          | reject('match', '.*[.]gpg$') | map('regex_replace', '(In)?Release$', '') | unique | list | length
+          == repo_add_entries.releases | length // 3
+        fail_msg: "apt got no answer from its server, or not this repository"
+        quiet: true
+      when:
+        - repo_add_is_new and repo_add_is_read
+        - repo_add_was_there
+
+    - name: Remove the role's own files of the earlier run
+      ansible.builtin.file:
+        path: "{{ repo_add_file_before }}"
+        state: absent
+      become: true
+      changed_when: false
+      loop: "{{ repo_add_written | selectattr('backup_file', 'defined') | map(attribute='backup_file') | list }}"
+      loop_control:
+        loop_var: repo_add_file_before
+
+  rescue:
+    - name: Take away the role's files that were not there before
+      ansible.builtin.file:
+        path: "{{ repo_add_own.repo_add_own }}"
+        state: absent
+      become: true
+      loop: "{{ repo_add_before.results | rejectattr('stat.exists') | list }}"
+      loop_control:
+        loop_var: repo_add_own
+        label: "{{ repo_add_own.repo_add_own }}"
+
+    - name: Put back the role's own files of the earlier run
+      ansible.builtin.command:
+        argv: ["mv", "--", "{{ repo_add_old_file.backup_file }}", "{{ repo_add_old_file.dest }}"]
+      become: true
+      changed_when: true
+      loop: "{{ repo_add_written | selectattr('backup_file', 'defined') | list }}"
+      loop_control:
+        loop_var: repo_add_old_file
+        label: "{{ repo_add_old_file.dest }}"
+
+    # The key file of an entry that was put aside is also the one that the role's own entry names, so it is always back.
+    - name: Put the other entries back where apt could read its sources with them
+      ansible.builtin.command:
+        argv: ["mv", "--", "{{ repo_add_aside }}.save", "{{ repo_add_aside }}"]
+      become: true
+      changed_when: true
+      loop: "{{ repo_add_put_aside.results | rejectattr('failed') | map(attribute='repo_add_aside') | list }}"
+      loop_control:
+        loop_var: repo_add_aside
+        label: "{{ repo_add_aside }}"
+      when: repo_add_entries.readable or repo_add_aside == repo_add_file.signing_key
+
+    # The modules that write turn a link into a file of its own.
+    - name: Make the role's files links again where they were links
+      ansible.builtin.file:
+        path: "{{ repo_add_own.repo_add_own }}"
+        src: "{{ repo_add_own.stat.lnk_target }}"
+        state: link
+        force: true
+        follow: false
+      become: true
+      loop: "{{ repo_add_before.results | selectattr('stat.islnk', 'defined') | selectattr('stat.islnk') | list }}"
+      loop_control:
+        loop_var: repo_add_own
+        label: "{{ repo_add_own.repo_add_own }}"
+
+    # Not where it is a link: the mode of a link is always 0777, and nothing was written to the file it leads to.
+    - name: Give the role's own files the mode and the owner they had
+      ansible.builtin.file:
+        path: "{{ repo_add_own.repo_add_own }}"
+        state: file
+        mode: "{{ repo_add_own.stat.mode }}"
+        owner: "{{ repo_add_own.stat.uid }}"
+        group: "{{ repo_add_own.stat.gid }}"
+      become: true
+      loop: "{{ repo_add_before.results | selectattr('stat.exists') | rejectattr('stat.islnk') | list }}"
+      loop_control:
+        loop_var: repo_add_own
+        label: "{{ repo_add_own.repo_add_own }}"
+
+    - name: Give apt back what it had read
+      ansible.builtin.command:
+        argv: ["mv", "--", "{{ repo_add_old_release }}", "{{ repo_add_release }}"]
+        removes: "{{ repo_add_old_release }}"
+      become: true
+      changed_when: false
+      vars:
+        repo_add_old_release: "{{ repo_add_kept.path }}/{{ repo_add_release | basename }}"
+      loop: "{{ repo_add_entries.releases }}"
+      loop_control:
+        loop_var: repo_add_release
+        label: "{{ repo_add_release | basename }}"
+      when: repo_add_kept.path is defined
+
+    - name: Let apt read its sources again
+      ansible.builtin.apt:
+        update_cache: true
+      become: true
+      changed_when: false
+      failed_when: false
+      when: repo_add_is_new
+
+    - name: Stop where the repository could not be set up
+      ansible.builtin.fail:
+        msg: >-
+          {{ repo_add_debian_shown }} could not be set up:
+          {{ ansible_failed_result.msg | default('the step before this one failed')
+             | regex_replace('//[^/@ ]*@', '//') }}.
+          The role's own files are what they were before this run.
+          {{ (repo_add_entries.put_aside | reject('equalto', repo_add_file.signing_key) | join(', ')
+              ~ (' is back.' if repo_add_entries.readable
+                 else ' stays aside as *.save, because apt could read no sources with it.'))
+             if repo_add_entries.put_aside | length > 0 else '' }}
+          {{ (repo_add_entries.earlier | join(', ') ~ ' has an entry of this repository that an earlier run put aside.')
+             if repo_add_entries.earlier | length > 0 else '' }}
+
+  always:
+    - name: Remove the folder for what apt had read
+      ansible.builtin.file:
+        path: "{{ repo_add_kept.path }}"
+        state: absent
+      become: true
+      changed_when: false
+      when: repo_add_kept.path is defined

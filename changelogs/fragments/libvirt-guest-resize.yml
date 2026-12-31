@@ -1,0 +1,6 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - new entry point ``resize`` gives an existing guest another number of vCPUs and amount of memory. It
+    can wait until the guest has no work and stop services in it first, never forces a shutdown, holds the host's
+    libvirt lifecycle lock, and puts the old size back when the new one does not start.

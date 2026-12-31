@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+bugfixes:
+  - libvirt_network lifecycle probe accepts the live connections counter that Libvirt adds to an active network (at most one attached guest).

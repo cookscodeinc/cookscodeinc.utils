@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    tests - ``tests/test_no_agent_code.py`` keeps this collection free of code, names and accounts for AI tools, with
+    no list of exceptions.

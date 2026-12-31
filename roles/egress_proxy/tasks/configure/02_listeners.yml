@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# At boot Squid can start before a guest network's bridge; the service then opens the missing listener.
+- name: Open the listeners at boot once the bridges are up
+  ansible.builtin.template:
+    src: "egress-proxy-listeners.service.j2"
+    dest: "{{ egress_proxy_listeners_unit }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  register: egress_proxy_listeners_service
+  become: true
+
+- name: Enable the boot service for the listeners
+  ansible.builtin.systemd_service:
+    name: "{{ egress_proxy_listeners_unit | basename }}"
+    enabled: true
+    daemon_reload: "{{ egress_proxy_listeners_service is changed }}"
+  become: true

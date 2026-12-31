@@ -1,0 +1,31 @@
+---
+minor_changes:
+  - >-
+    find_apt_entries_module - new module that finds the entries a machine has for one apt repository, without asking
+    apt.
+  - >-
+    repo_add - the role has the preflight checks of the role standard, and ``repo_add_id`` has to be a name that apt
+    reads files under.
+  - >-
+    repo_add - ``repo_add_state: absent`` no longer installs the packages that only adding a repository needs.
+bugfixes:
+  - >-
+    repo_add - on a Debian or Ubuntu machine that already had an entry for the repository with another key file, the
+    role added a second one, and apt read no sources any more ("Conflicting values set for option Signed-By"). A file
+    with nothing but entries of the repository is put aside as ``FILE.save`` now, and is back when apt cannot read the
+    repository through the role's own entry. Where the entry stands beside others or gives more than the role's and
+    contradicts it, the run stops before the first change and names the file and the line. A machine that has both
+    entries is repaired by the next run, with ``repo_add_state: absent`` too.
+  - >-
+    repo_add - a file with the role's own name that somebody added other repositories to was overwritten. The run stops
+    and names the line now.
+  - >-
+    repo_add - a run that stopped after it had written the entry and before apt read it left the package lists as they
+    were, and the next run did not notice. A key that does not fit is an error in every run now, also where apt has
+    read the repository before; apt itself only warns then. The role's own files and what apt had read are put back.
+  - >-
+    repo_add - ``repo_add_state: absent`` removes the one-line file that ``repo_add_debian_legacy_apt`` asked for.
+  - >-
+    repo_add - a password in a repository's address is not part of the role's own messages.
+  - >-
+    repo_add - the refresh of apt's package lists runs with become, like the role's other steps.

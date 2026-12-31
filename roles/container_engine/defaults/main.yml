@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# The path containing the targeted composition file setup
+container_engine_project_src: "/opt/container-stack"
+
+# Target runtime context choice engine parameter definitions
+# Choices: "docker", "podman"
+container_engine_platform_type: "docker"
+
+# Deployment lifecycle framework state controls
+# Choices: "present", "absent", "teardown"
+container_engine_desired_state: "present"
+
+# Metric gate tracking validation requirements before modification actions
+container_engine_trigger_condition: true
+
+# Control handling choices during container update checks
+container_engine_pull_images: true
+
+# Docker only: also remove the project's containers whose service is no longer in the Compose file, such as an
+# optional service that was switched off. Docker finds them by the Compose project's name, so leave this off when two
+# stacks share a project name.
+container_engine_remove_orphans: false
+
+# Docker only: files inside a mounted folder that the containers read when they start (a configuration, a certificate).
+# When the content of one changes, the containers are made new. Single files that are mounted read-only are found by the
+# role itself and need no entry. Leave out what the application writes itself.
+container_engine_config_paths: []
+
+# Absolute path to the installed Podman Compose provider on the target.
+container_engine_podman_compose_executable: "/usr/bin/podman-compose"

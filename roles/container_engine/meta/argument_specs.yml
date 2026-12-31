@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Decoupled container composition runtime management framework engine."
+    description: "An isolated abstract wrapper role handling environment configuration validation,
+      target state synchronization, tracking mechanics, and context execution targets for running
+      Docker or Podman Compose stacks natively."
+    author: "Jared W. Cook"
+    options:
+      container_engine_project_src:
+        type: str
+        default: "/opt/container-stack"
+        description: "The absolute host filesystem directory path containing the targeted composition
+          infrastructure deployment file setup configuration layer."
+      container_engine_platform_type:
+        type: str
+        default: "docker"
+        choices: ["docker", "podman"]
+        description: "The targeted underlying context engine preference tool metric selecting active
+          processing daemon runtime environment layers downstream."
+      container_engine_desired_state:
+        type: str
+        default: "present"
+        choices: ["present", "absent", "teardown"]
+        description: "Deployment lifecycle baseline profile enforcement parameter managing creation
+          hooks, container stack removal, or complete data purge actions."
+      container_engine_trigger_condition:
+        type: bool
+        default: true
+        description: "Metric gate tracking validation conditional criteria evaluated explicitly before
+          triggering engine execution modifications on systems."
+      container_engine_pull_images:
+        type: bool
+        default: true
+        description: "Control tracking boolean flag forcing layer registry synchronization lookup sweeps
+          to pull images down to local nodes during initialization cycles."
+      container_engine_remove_orphans:
+        type: bool
+        default: false
+        description: "Docker only. Also remove the project's containers whose service is no longer in the
+          Compose file, when the stack is started and when it is removed. Leave it off when two stacks
+          share a Compose project name."
+      container_engine_config_paths:
+        type: list
+        elements: path
+        default: []
+        description: "Docker only. Files inside a mounted folder that the containers read when they start. When the
+          content of one changes, the containers are made new. Single files that are mounted read-only are found by
+          the role itself. Leave out what the application writes itself."
+      container_engine_podman_compose_executable:
+        type: "path"
+        default: "/usr/bin/podman-compose"
+        description: "Absolute path to the installed Podman Compose provider."

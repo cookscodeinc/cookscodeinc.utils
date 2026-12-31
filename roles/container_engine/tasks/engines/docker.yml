@@ -1,0 +1,82 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Check for an active compose deployment
+  ansible.builtin.stat:
+    path: "{{ container_engine_file.compose }}"
+  register: container_engine_compose_file_status
+
+- name: Terminate service execution stack (Uninstall / Teardown)
+  community.docker.docker_compose_v2:
+    project_src: "{{ container_engine_directory.src }}"
+    state: "absent"
+    remove_images: "{{ 'all' if container_engine_desired_state == 'teardown' else omit }}"
+    remove_orphans: "{{ true if container_engine_remove_orphans | bool else omit }}"
+  when:
+    - container_engine_desired_state | default('present') in ['absent', 'teardown']
+    - container_engine_compose_file_status.stat.exists
+
+# A dry run writes no file, so before the first installation Compose has nothing to read. Only that is let pass.
+- name: Say that a real run starts the stack
+  ansible.builtin.debug:
+    msg: >-
+      {{ container_engine_file.compose }} is not there yet, so this dry run cannot ask Compose. A real run starts the
+      stack here, once the calling role has written the file.
+  changed_when: true
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - ansible_check_mode
+    - not container_engine_compose_file_status.stat.exists
+
+- name: Compare the configuration files with what the running containers read
+  ansible.builtin.include_tasks: "docker_configuration.yml"
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - container_engine_compose_file_status.stat.exists
+
+- name: Initialize service execution stack (Install)
+  community.docker.docker_compose_v2:
+    project_src: "{{ container_engine_directory.src }}"
+    state: "present"
+    pull: "{{ 'always' if container_engine_pull_images | bool else omit }}"
+    remove_orphans: "{{ true if container_engine_remove_orphans | bool else omit }}"
+    # "auto" is Compose's own rule: a changed setting or image makes a container new, nothing else does.
+    recreate: "{{ 'always' if container_engine_configuration_changed else 'auto' }}"
+    timeout: 300
+  # A build writes a note with its own time into the image (the provenance attestation). In Docker's newer image store
+  # that note counts, so an unchanged build would be another image, and its container would be made new, at every run.
+  # Compose does not hand on "provenance: false" of a Compose file, so Docker's own switch is set here.
+  environment:
+    BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - container_engine_compose_file_status.stat.exists or not ansible_check_mode
+
+# Only now: when the start fails, the next run sees the change again.
+- name: Remember what the containers were started with
+  ansible.builtin.copy:
+    content: "{{ container_engine_configuration }}\n"
+    dest: "{{ container_engine_file.configuration }}"
+    owner: "root"
+    group: "root"
+    mode: "0600"
+  become: true
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - container_engine_compose_file_status.stat.exists
+    - container_engine_configuration | length > 0
+
+- name: Forget it when the containers are removed or have no such file any more
+  ansible.builtin.file:
+    path: "{{ container_engine_file.configuration }}"
+    state: "absent"
+  become: true
+  when: >-
+    container_engine_desired_state | default('present') in ['absent', 'teardown']
+    or (container_engine_compose_file_status.stat.exists and container_engine_configuration | length == 0)
+
+- name: Remove the builds this deployment replaced
+  ansible.builtin.include_tasks: "docker_superseded.yml"
+  when:
+    - container_engine_desired_state | default('present') == 'present'
+    - not ansible_check_mode

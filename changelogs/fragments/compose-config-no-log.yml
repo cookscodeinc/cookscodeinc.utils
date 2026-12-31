@@ -1,0 +1,5 @@
+---
+security_fixes:
+  - >-
+    container_engine - the resolved Compose project, with the values of its environment files, is no longer printed
+    with ``-v``.

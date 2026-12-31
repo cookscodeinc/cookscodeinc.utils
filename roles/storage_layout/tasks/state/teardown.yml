@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Teardown is absent: the data on the backing disk is never deleted by this role.
+- name: Unmount the bind mounts (data on the backing disk is kept)
+  ansible.builtin.include_tasks: uninstall.yml

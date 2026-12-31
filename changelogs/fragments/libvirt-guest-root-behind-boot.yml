@@ -1,0 +1,5 @@
+---
+bugfixes:
+  - >-
+    libvirt_guest - the entry point ``resize`` no longer fails in an Ubuntu 24.04 guest after its disk has grown. That
+    release has a ``/boot`` partition of 1 GiB before the root partition, and the check counted it as missing room.

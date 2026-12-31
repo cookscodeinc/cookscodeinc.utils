@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point rolling_updates: check the service, upgrade the packages, reboot only when the system asks for it, and
+# wait for the service again. A play sets serial, so one machine is down at a time.
+# 1. PRE-CHECK: Ensure the node is healthy before touching it
+- name: Verify application service is running before patching
+  ansible.builtin.systemd:
+    name: "{{ general_rolling_updates_service }}"
+    state: started
+  register: general_rolling_updates_check
+  failed_when: general_rolling_updates_check.status.ActiveState != 'active'
+  when: general_rolling_updates_service | length > 0
+
+# 2. UPDATE: Upgrade all packages safely based on OS family
+- name: Update APT cache and upgrade all packages (Debian/Ubuntu)
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+
+- name: Upgrade all packages via DNF (RHEL/Rocky Linux)
+  ansible.builtin.dnf:
+    name: "*"
+    state: latest
+    update_only: true
+    exclude: "{{ general_rolling_updates_hold_packages }}"
+  loop_control:
+    label: "all packages"
+  when: ansible_os_family == "RedHat"
+
+# 3. REBOOT CHECK: Determine if a reboot is actually required
+- name: Check if a reboot is required (Debian/Ubuntu)
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: general_rolling_updates_reboot_debian
+  when: ansible_os_family == "Debian"
+
+- name: Check if a reboot is required (RHEL/Rocky Linux)
+  ansible.builtin.command: needs-restarting -r
+  register: general_rolling_updates_reboot_rhel
+  failed_when: false
+  changed_when: general_rolling_updates_reboot_rhel.rc == 1
+  when: ansible_os_family == "RedHat"
+
+# 4. CONDITIONAL REBOOT: Restart the server and wait for it to come back online
+- name: Reboot the server safely if required
+  ansible.builtin.reboot:
+    msg: "Ansible patch management reboot"
+    connect_timeout: 5
+    reboot_timeout: 600
+    pre_reboot_delay: 10
+    post_reboot_delay: 30
+  when: >
+    (ansible_os_family == "Debian" and general_rolling_updates_reboot_debian.stat.exists) or
+    (ansible_os_family == "RedHat" and general_rolling_updates_reboot_rhel.rc == 1)
+
+# 5. POST-CHECK: Verify the node is fully operational before moving to the next server
+- name: Wait for application service to recover post-reboot
+  ansible.builtin.systemd:
+    name: "{{ general_rolling_updates_service }}"
+    state: started
+  register: general_rolling_updates_recovered
+  until: general_rolling_updates_recovered.status.ActiveState == 'active'
+  retries: 10
+  delay: 5
+  when: general_rolling_updates_service | length > 0

@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Look at the guest, its folder and its storage pool, and refuse anything unexpected"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-I"
+      - "-B"
+      - "-c"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/connected_teardown_probe.py') }}"
+      - "{{ libvirt_guest_teardown_request | to_json }}"
+  vars:
+    libvirt_guest_teardown_request:
+      uri: "{{ libvirt_guest_uri }}"
+      name: "{{ libvirt_guest_name }}"
+      uuid: "{{ libvirt_guest_expected_uuid }}"
+      host_uuid: "{{ libvirt_guest_expected_host_uuid }}"
+      network: "{{ libvirt_guest_network }}"
+      network_uuid: "{{ libvirt_guest_expected_network_uuid }}"
+      directory: "{{ libvirt_guest_directory }}"
+      name_prefix: "{{ libvirt_guest_name_prefix }}"
+      network_prefix: "{{ libvirt_guest_network_prefix }}"
+      network_from_caller: "{{ libvirt_guest_network_from_caller | bool }}"
+  register: libvirt_guest_teardown_probe
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Record what is left of the guest"
+  ansible.builtin.set_fact:
+    libvirt_guest_teardown_found: "{{ libvirt_guest_teardown_probe.stdout | from_json }}"

@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+libvirt_network_uri: "qemu:///system"
+libvirt_network_guard_base: "{{ ['cookscodeinc', libvirt_network_guard_label, 'guard'] | select | join('_') }}"
+libvirt_network_guard_table: >-
+  {{ libvirt_network_guard_base ~ "_" ~ (libvirt_network_bridge | replace("-", "_"))
+  if libvirt_network_guard_scope == "bridge" else libvirt_network_guard_base }}
+# The unit, the hook and the drop-in have this name; the folder of the saved guards too.
+libvirt_network_guards: "{{ ['cookscodeinc', libvirt_network_guard_label, 'guards'] | select | join('-') }}"
+libvirt_network_guard_root: "/etc"
+libvirt_network_guard_dir: "{{ libvirt_network_guard_root }}/{{ libvirt_network_guards }}"

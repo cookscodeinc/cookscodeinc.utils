@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+libvirt_network_debug: false
+libvirt_network_create_approved: false
+libvirt_network_name: "vm-sandbox"
+# What a network's name must begin with; may be empty.
+libvirt_network_name_prefix: "vm-"
+# A word for the names of this role's guards on the host (a-z, at most 12). Empty: the tables cookscodeinc_guard*, the
+# unit cookscodeinc-guards.service and the folder /etc/cookscodeinc-guards. With "lab": cookscodeinc_lab_guard*,
+# cookscodeinc-lab-guards.service and /etc/cookscodeinc-lab-guards. A host has one set of names; the role stops
+# when it finds saved guards under another.
+libvirt_network_guard_label: ""
+# UUID of a new network (state present), for settings that pin it before it exists. Empty: libvirt picks one.
+libvirt_network_uuid: ""
+libvirt_network_bridge: "virbr-vm"
+libvirt_network_subnet: ""
+libvirt_network_mac: "52:54:00:00:00:02"
+libvirt_network_reuse_guard_approved: false
+libvirt_network_guard_scope: "legacy"
+libvirt_network_state: "present"
+libvirt_network_expected_uuid: ""
+libvirt_network_expected_host_uuid: ""
+libvirt_network_expected_guest_uuid: ""
+libvirt_network_recover_approved: false
+libvirt_network_start_approved: false
+libvirt_network_stop_approved: false
+libvirt_network_teardown_approved: false
+# Persistent fixtures: the network is defined and autostarted by libvirt and its guard
+# is reloaded from /etc before libvirt at every boot, so a host reboot loses nothing.
+libvirt_network_persistent: false
+libvirt_network_persist_approved: false
+libvirt_network_guest_autostart: false
+# Comments of tagged accept rules that other reviewed helpers add to this guard
+# (for example a relay); they are excluded from the exact base-guard comparison.
+libvirt_network_guard_extra_comments: []
+# Entry point lifecycle_lock_take: seconds to wait for a lock that somebody else holds, and seconds without
+# a sign of the run after which its lock is given up.
+# The first is the longer one, so a run started again after a stopped one gets it.
+libvirt_network_lock_wait: 240
+libvirt_network_lock_idle: 180

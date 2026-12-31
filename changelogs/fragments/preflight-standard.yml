@@ -1,0 +1,11 @@
+---
+minor_changes:
+  - >-
+    role standard - the checks that guard every state now live in tasks/preflight/ (main.yml with numbered steps,
+    01_state.yml first when the role has a state option), included from tasks/main.yml before every state;
+    tests/test_role_preflight.py enforces it (the same rule as cookscodeinc.pkgs). Roles without it are listed in
+    tests/data/role_preflight_exceptions.txt and get it when they are next changed.
+  - >-
+    cloud_image, filesystem, libvirt_guest, libvirt_network, storage_layout - the former
+    tasks/configure/00_validate.yml moved unchanged to tasks/preflight/, and the state value (where the role has one)
+    is now checked on every run against its documented choices. Checks that only ran for one state still do.

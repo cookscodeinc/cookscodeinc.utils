@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Build with Meson as the selected account
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
+  environment: "{{ autobuild_build_env }}"
+  block:
+    - name: Discover an existing Meson build
+      ansible.builtin.stat:
+        path: "{{ autobuild_build_dir }}/build.ninja"
+      register: autobuild_meson_configured
+
+    - name: Configure Meson
+      ansible.builtin.command:
+        cmd: >-
+          meson setup {{ '--reconfigure' if autobuild_meson_configured.stat.exists else '' }}
+          {{ autobuild_build_dir | quote }} {{ autobuild_checkout_dir | quote }}
+          --prefix {{ autobuild_install_prefix | quote }} {{ autobuild_build_flags }}
+      changed_when: true
+
+    - name: Compile Meson project
+      ansible.builtin.command:
+        argv: >-
+          {{ ['meson', 'compile', '-C', autobuild_build_dir]
+             + (['-j', autobuild_build_jobs | string] if autobuild_build_jobs | int > 0 else []) }}
+      changed_when: true

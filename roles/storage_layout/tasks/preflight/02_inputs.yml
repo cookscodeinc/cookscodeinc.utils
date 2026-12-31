@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Require usable bind mounts
+  ansible.builtin.assert:
+    that:
+      - storage_layout_mount.path is match('^/.*[^/]$')
+      - storage_layout_mount.source is match('^/.*[^/]$')
+      - storage_layout_mount.backing is match('^/.*[^/]$') or storage_layout_mount.backing == '/'
+      - "'..' not in (storage_layout_mount.path ~ '/' ~ storage_layout_mount.source).split('/')"
+      - storage_layout_mount.source.startswith(storage_layout_mount.backing ~ '/')
+      - storage_layout_mount.path not in ['/', '/boot', '/etc', '/usr', '/var', '/proc', '/sys', '/dev', '/run']
+      - not storage_layout_mount.path.startswith(storage_layout_mount.source ~ '/')
+      - not storage_layout_mount.source.startswith(storage_layout_mount.path ~ '/')
+    fail_msg: >-
+      {{ storage_layout_mount.path | default('(no path)') }}: path, source and backing must be absolute without a
+      trailing slash or '..'; source must be under backing; path must not be a system folder (/, /boot, /etc, /usr,
+      /var, /proc, /sys, /dev, /run) and must not contain, or be contained in, its source.
+    quiet: true
+  loop: "{{ storage_layout_mounts }}"
+  loop_control:
+    loop_var: storage_layout_mount
+    label: "{{ storage_layout_mount.path | default('?') }}"
+
+- name: Require usable backing filesystems
+  ansible.builtin.assert:
+    that:
+      - storage_layout_filesystem.path is match('^/.+[^/]$')
+      - "'..' not in storage_layout_filesystem.path.split('/')"
+      - >-
+        storage_layout_filesystem.path not in
+        ['/boot', '/etc', '/usr', '/var', '/proc', '/sys', '/dev', '/run', '/home']
+      - storage_layout_filesystem.uuid | default('') is match('^[0-9A-Fa-f-]{8,36}$')
+      - storage_layout_filesystem.fstype | default('') in ['ext4', 'xfs', 'btrfs']
+    fail_msg: >-
+      {{ storage_layout_filesystem.path | default('(no path)') }}: a backing filesystem needs an absolute path (not a
+      system folder), its UUID (blkid) and fstype ext4, xfs or btrfs.
+    quiet: true
+  loop: "{{ storage_layout_filesystems }}"
+  loop_control:
+    loop_var: storage_layout_filesystem
+    label: "{{ storage_layout_filesystem.path | default('?') }}"
+
+- name: Require move and over_existing not to be set together
+  ansible.builtin.assert:
+    that:
+      - storage_layout_mounts | selectattr('move', 'defined') | selectattr('move')
+        | selectattr('over_existing', 'defined') | selectattr('over_existing') | list | length == 0
+    fail_msg: "An entry cannot both move its data (move) and hide it (over_existing)."
+    quiet: true
+
+- name: Require every path to be listed once
+  ansible.builtin.assert:
+    that:
+      - storage_layout_mounts | map(attribute='path') | unique | list | length == storage_layout_mounts | length
+    fail_msg: "Each path may appear only once in storage_layout_mounts."
+    quiet: true
+
+- name: Require usable free-space settings
+  ansible.builtin.assert:
+    that:
+      - storage_layout_min_free_percent | int >= 1
+      - storage_layout_min_free_percent | int <= 90
+      - storage_layout_watch_paths | reject('match', '^/') | list | length == 0
+    fail_msg: "storage_layout_min_free_percent must be 1 to 90; watched paths must be absolute."
+    quiet: true

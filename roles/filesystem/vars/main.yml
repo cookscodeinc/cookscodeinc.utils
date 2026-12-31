@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+filesystem_types: ["ext4", "xfs"]
+# Block device types a filesystem may be made on (lsblk TYPE).
+filesystem_block_types: ["disk", "part", "md", "raid0", "raid1", "raid4", "raid5", "raid6", "raid10", "lvm", "crypt"]
+filesystem_pkg_names: >-
+  {{
+    _filesystem_pkg_names_override
+      | default(filesystem_targets | map(attribute='type') | unique
+                | map('extract', filesystem_os_pkg_names | default({})) | select('defined') | flatten | list, true)
+  }}

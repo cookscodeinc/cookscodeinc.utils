@@ -1,0 +1,137 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Remove the exact guest that has a network completely: shut it down, delete its disk, its first-boot files, its folder
+# and its storage pool, and last its definition. The definition is the proof whose disk it is, so a run that was
+# interrupted is finished by the next one. See README.md, "Remove a VM completely".
+- name: "Require the exact guest and the approval to remove it"
+  ansible.builtin.assert:
+    that:
+      - libvirt_guest_teardown_approved is sameas true
+      - libvirt_guest_expected_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+      - libvirt_guest_expected_host_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+      - libvirt_guest_expected_network_uuid is match("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+      - libvirt_guest_shutdown_timeout | int >= 15
+      - libvirt_guest_shutdown_timeout | int <= 180
+    fail_msg: >-
+      Removing {{ libvirt_guest_name }} needs libvirt_guest_teardown_approved: true, its libvirt_guest_expected_uuid,
+      libvirt_guest_expected_host_uuid and libvirt_guest_expected_network_uuid, and a libvirt_guest_shutdown_timeout
+      from 15 to 180. Nothing was changed.
+
+- name: "Require the enclosing root-held lock before the guest is removed"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/../libvirt_network/files/lifecycle_lock.py') }}"
+      - "{{ libvirt_network_lock_run | default('') }}"
+  changed_when: false
+  become: true
+  when: not ansible_check_mode
+
+- name: "Look at what the teardown will remove"
+  ansible.builtin.include_tasks: "connected_teardown_probe.yml"
+
+- name: "Remember the guest as it was found"
+  ansible.builtin.set_fact:
+    libvirt_guest_teardown_before: "{{ libvirt_guest_teardown_found }}"
+
+- name: "Say what the teardown will remove"
+  ansible.builtin.debug:
+    msg:
+      guest: "{{ libvirt_guest_name }} ({{ libvirt_guest_teardown_before.state }})"
+      files: "{{ libvirt_guest_teardown_before.files }}"
+      storage_pools: "{{ libvirt_guest_teardown_before.pools | map(attribute='name') | list }}"
+
+- name: "Remove the guest"
+  when:
+    - not ansible_check_mode
+    - libvirt_guest_teardown_before.state != "absent" or libvirt_guest_teardown_before.pools | length > 0
+  block:
+    - name: "Shut the guest down cleanly"
+      when: libvirt_guest_teardown_before.state == "running"
+      block:
+        - name: "Ask the guest to shut down and wait for it"
+          ansible.builtin.include_tasks: "shutdown.yml"
+      rescue:
+        - name: "Stop: a guest that does not shut down is not removed"
+          ansible.builtin.fail:
+            msg: >-
+              {{ libvirt_guest_name }} did not shut down cleanly in {{ libvirt_guest_shutdown_timeout }} seconds. It
+              was not forced and nothing was removed.
+
+    - name: "Look again now that the guest is off"
+      ansible.builtin.include_tasks: "connected_teardown_probe.yml"
+
+    - name: "Require the same guest, off, with the same definition and files"
+      ansible.builtin.assert:
+        that:
+          - libvirt_guest_teardown_found.state in ["shut off", "absent"]
+          - libvirt_guest_teardown_found.definition_sha256 == libvirt_guest_teardown_before.definition_sha256
+          - libvirt_guest_teardown_found.files == libvirt_guest_teardown_before.files
+        fail_msg: "{{ libvirt_guest_name }} changed while it was shut down. Nothing was removed."
+
+    # The shutdown can take long. A run that took the lock itself may have lost it meanwhile.
+    - name: "Require the lock once more before the first file is deleted"
+      ansible.builtin.command:
+        argv: "{{ libvirt_guest_lock_argv }}"
+      changed_when: false
+      become: true
+      when: libvirt_network_lock_run | default('') | length > 0
+
+    - name: "Delete the guest's disk and first-boot files"
+      ansible.builtin.file:
+        path: "{{ libvirt_guest_teardown_file }}"
+        state: "absent"
+      loop: "{{ libvirt_guest_teardown_found.files }}"
+      loop_control:
+        loop_var: libvirt_guest_teardown_file
+        label: "{{ libvirt_guest_teardown_file }}"
+      become: true
+
+    - name: "Remove the guest's empty folder"
+      ansible.builtin.command:
+        argv: ["rmdir", "--", "{{ libvirt_guest_directory }}"]
+      changed_when: true
+      become: true
+      when: libvirt_guest_teardown_found.directory
+
+    - name: "Stop the storage pool virt-install made for the folder"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "pool-destroy", "{{ libvirt_guest_teardown_pool.name }}"]
+      changed_when: true
+      loop: "{{ libvirt_guest_teardown_found.pools | selectattr('active') | list }}"
+      loop_control:
+        loop_var: libvirt_guest_teardown_pool
+        label: "{{ libvirt_guest_teardown_pool.name }}"
+      become: true
+
+    - name: "Remove the storage pool's definition"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "pool-undefine", "{{ libvirt_guest_teardown_pool.name }}"]
+      changed_when: true
+      loop: "{{ libvirt_guest_teardown_found.pools | selectattr('persistent') | list }}"
+      loop_control:
+        loop_var: libvirt_guest_teardown_pool
+        label: "{{ libvirt_guest_teardown_pool.name }}"
+      become: true
+
+    - name: "Remove the guest's definition"
+      ansible.builtin.command:
+        argv: ["virsh", "-c", "{{ libvirt_guest_uri }}", "undefine", "{{ libvirt_guest_expected_uuid }}"]
+      changed_when: true
+      become: true
+      when: libvirt_guest_teardown_found.state != "absent"
+
+    - name: "Look a last time"
+      ansible.builtin.include_tasks: "connected_teardown_probe.yml"
+
+    - name: "Require that nothing of the guest is left"
+      ansible.builtin.assert:
+        that:
+          - libvirt_guest_teardown_found.state == "absent"
+          - not libvirt_guest_teardown_found.directory
+          - libvirt_guest_teardown_found.pools | length == 0
+        fail_msg: "Something of {{ libvirt_guest_name }} is left: {{ libvirt_guest_teardown_found }}"

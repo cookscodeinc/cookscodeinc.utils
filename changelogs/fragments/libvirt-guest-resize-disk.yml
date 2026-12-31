@@ -1,0 +1,10 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - the entry point ``resize`` also gives a guest a larger disk (``libvirt_guest_resize_disk_gib``).
+    The disk of a running guest grows while it runs, and its root partition and file system with it; the disk of a
+    guest that is off grows in its file. A smaller size is refused, and so is one that would not leave
+    ``libvirt_guest_resize_disk_reserve_gib`` free once the guest has filled its disk; the refusal names the largest
+    size that fits. ``libvirt_guest_resize_cpu_memory`` set to ``false`` leaves the vCPUs and memory alone, so that the
+    guest is never shut down.
+  - libvirt_guest - ``resize`` names everything that is in the way at once, before any change.

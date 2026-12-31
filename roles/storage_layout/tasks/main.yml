@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Display storage layout settings
+  ansible.builtin.debug:
+    msg:
+      - "storage_layout_state: {{ storage_layout_state }}"
+      - "storage_layout_mounts: {{ storage_layout_mounts | map(attribute='path') | list }}"
+      - "storage_layout_watch_paths: {{ storage_layout_watch_paths }}"
+  when: storage_layout_debug | bool
+
+- name: Load storage layout OS-specific variables
+  ansible.builtin.include_vars: "{{ item }}"
+  with_first_found:
+    - "{{ ansible_facts['os_family'] | lower }}.yml"
+  loop_control:
+    label: "Loading variables file: {{ item }}"
+
+- name: Run the preflight checks
+  ansible.builtin.include_tasks: preflight/main.yml
+
+- name: Mount the listed bind mounts
+  ansible.builtin.include_tasks: state/install.yml
+  when: storage_layout_state | default('present') == 'present'
+
+- name: Unmount the listed bind mounts
+  ansible.builtin.include_tasks: state/uninstall.yml
+  when: storage_layout_state | default('present') == 'absent'
+
+- name: Unmount the listed bind mounts (teardown)
+  ansible.builtin.include_tasks: state/teardown.yml
+  when: storage_layout_state | default('present') == 'teardown'
+
+- name: Check the free space of the watched paths
+  ansible.builtin.include_tasks: configure/02_free_space.yml
+  when:
+    - storage_layout_state | default('present') == 'present'
+    - storage_layout_watch_paths | length > 0

@@ -1,0 +1,10 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - new ``state/windows_oobe_repair.yml`` repairs an existing Windows guest whose install finished but
+    whose out-of-box setup waits at the console: when Windows is on the disk, SSH does not answer and the answer file
+    Windows saved lacks the locale settings, the guest is shut down (powered off if it ignores the request), the
+    settings are added to the saved file with guestfish and the guest is started, so setup finishes by itself. A guest
+    that answers SSH, or whose saved file is already complete, is never touched. New settings
+    ``libvirt_guest_windows_ssh_host``, ``_ssh_port``, ``_ssh_probe_seconds``, ``_shutdown_seconds`` and
+    ``_repair_install_tools`` (installs libguestfs-tools).

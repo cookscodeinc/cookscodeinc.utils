@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+downloader_state: "present"
+downloader_debug: false
+downloader_url: ""
+downloader_sha256: ""
+downloader_directory: "/var/cache/downloader"
+downloader_filename: ""
+# Optional login, for a private mirror such as Forgejo's package registry: the account name and a root-only file on
+# the target host holding its password (cookscodeinc.docker forgejo file_mirror writes one). Set both or neither.
+downloader_url_username: ""
+downloader_url_password_file: ""

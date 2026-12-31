@@ -1,0 +1,5 @@
+---
+minor_changes:
+  - >-
+    libvirt_network - the unit that holds the host's libvirt lock for a run says in ``systemctl list-units`` what it is,
+    instead of showing its program.

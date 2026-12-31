@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Ensure the package output directory exists
+  ansible.builtin.file:
+    path: "{{ autobuild_package_dir }}"
+    state: "directory"
+    owner: "{{ autobuild_build_user }}"
+    group: "{{ autobuild_user_group }}"
+    mode: "0755"
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
+
+- name: Package and install the built source using Checkinstall
+  ansible.builtin.command:
+    argv: "{{ autobuild_checkinstall_argv + autobuild_install_argv }}"
+    chdir: "{{ autobuild_checkout_dir }}"
+  become: "{{ autobuild_install_become }}"
+  environment: "{{ autobuild_build_env }}"
+  changed_when: true

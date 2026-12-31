@@ -1,0 +1,135 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+libvirt_guest_debug: false
+libvirt_guest_create_approved: false
+libvirt_guest_define_only: false
+libvirt_guest_name: "vm-sandbox-test"
+# UUID of a new Ubuntu guest, for settings that pin it before it exists. Empty: libvirt picks one.
+libvirt_guest_uuid: ""
+libvirt_guest_image_path: ""
+libvirt_guest_image_sha256: ""
+libvirt_guest_ssh_public_key: ""
+libvirt_guest_network: ""
+libvirt_guest_vcpus: 2
+libvirt_guest_memory_mib: 4096
+libvirt_guest_disk_gib: 32
+libvirt_guest_ubuntu_version: "24.04"
+libvirt_guest_nested_virtualization: false
+# What a name must begin with, and the largest guest: limits of the caller's site.
+libvirt_guest_name_prefix: "vm-"
+# What the name of libvirt_guest_network must begin with when cookscodeinc.utils.libvirt_network made it; may be empty.
+libvirt_guest_network_prefix: "vm-"
+# A word for the comments in a Windows guest's setup script ("the lab key"); may be empty.
+libvirt_guest_guard_label: ""
+libvirt_guest_max_vcpus: 8
+libvirt_guest_max_memory_mib: 32768
+libvirt_guest_max_disk_gib: 128
+# The administrator made in a new Ubuntu guest.
+libvirt_guest_user: "fixture-admin"
+# true: libvirt_guest_network is a network the caller prepared, and the caller answers for what it reaches.
+# It is then not compared with the guard of cookscodeinc.utils.libvirt_network, and these say what that role
+# would have said:
+# the MAC address, the address with its prefix length (192.0.2.10/24), the gateway and the name servers. A network that
+# leads nowhere has neither of the last two. Its guest can have a web proxy instead, http://ADDRESS:PORT, for apt and for
+# every program that reads http_proxy from the environment.
+libvirt_guest_network_from_caller: false
+libvirt_guest_mac: ""
+libvirt_guest_address: ""
+libvirt_guest_gateway: ""
+libvirt_guest_name_servers: []
+libvirt_guest_proxy: ""
+libvirt_guest_stop_on_reboot: false
+# Explicitly scoped lifecycle operations for a disposable, isolated lab.
+libvirt_guest_state: "present"
+libvirt_guest_expected_uuid: ""
+libvirt_guest_expected_host_uuid: ""
+# UUID of libvirt_guest_network, needed to remove a guest that has a network (state teardown).
+libvirt_guest_expected_network_uuid: ""
+libvirt_guest_teardown_approved: false
+libvirt_guest_boot_approved: false
+libvirt_guest_boot_timeout: 300
+libvirt_guest_shutdown_timeout: 90
+# Optional first-boot fixture computation; never an arbitrary workload.
+libvirt_guest_worker_probe_nonce: ""
+libvirt_guest_worker_probe_approved: false
+libvirt_guest_connected_lifecycle_approved: false
+libvirt_guest_connected_transport_unit: ""
+
+# Guest operating system: "ubuntu" (cloud image + cloud-init, the inputs above) or "windows" (installed from ISOs
+# with an unattended answer file; UEFI with Secure Boot, a software TPM and a SPICE display on 127.0.0.1).
+libvirt_guest_os: "ubuntu"
+# Windows only: the installation ISOs, in this order: the Windows ISO, then the VirtIO driver ISO (for example from
+# cookscodeinc.pkgs.quickemu: /var/lib/quickemu/<name>/windows-11/windows-11.iso and .../virtio-win.iso). Each is
+# copied into the guest's own directory and checked against its source before use.
+libvirt_guest_install_isos: []
+# Windows only: password of the local Administrator account written into the unattended answer file. Keep it in the
+# Vault; it is never logged.
+libvirt_guest_windows_admin_password: ""
+# Windows only: the official Win32-OpenSSH installer (MSI from github.com/PowerShell/Win32-OpenSSH releases) on the
+# host and its pinned SHA-256. It goes onto the answer-file ISO and is installed at first logon, with
+# libvirt_guest_ssh_public_key as the Administrator's authorized key, so the guest is reached over SSH only.
+libvirt_guest_windows_openssh_msi: ""
+libvirt_guest_windows_openssh_msi_sha256: ""
+# Windows only: proxy Windows Update and Defender use (for example http://192.168.100.113:3128, the
+# cookscodeinc.utils.egress_proxy on the guest's bridge). Empty: no proxy.
+libvirt_guest_windows_proxy: ""
+# Windows only: the edition installed (the image name inside the ISO's install.wim) and the key written into the
+# answer file. The defaults install Windows 11 Pro with Microsoft's generic installation key, which selects the edition
+# and does not activate. Evaluation media (for example "Windows 11 Enterprise Evaluation") need no key: leave the key
+# empty and no ProductKey is written.
+libvirt_guest_windows_image_name: "Windows 11 Pro"
+libvirt_guest_windows_product_key: "VK7JG-NPHTM-C97JM-9MPGT-3V66T"
+# Windows: seconds of Enter presses after the guest starts, so the ISO's "Press any key to boot from CD or DVD" prompt
+# is answered without anyone at the console.
+libvirt_guest_windows_boot_keys: 30
+# Windows: a guest whose disk holds less than this has not started Setup (state/windows_installer_boot.yml).
+libvirt_guest_windows_unstarted_bytes: 268435456
+# Windows: repair of an existing guest whose out-of-box setup waits at the console (state/windows_oobe_repair.yml).
+# The guest's SSH address and port (empty address: the repair is not run), how long one SSH check waits, how long a
+# shutdown may take before the guest is powered off, and whether the libguestfs Python bindings are installed on the
+# host.
+libvirt_guest_windows_ssh_host: ""
+libvirt_guest_windows_ssh_port: 22
+libvirt_guest_windows_ssh_probe_seconds: 20
+libvirt_guest_windows_shutdown_seconds: 120
+libvirt_guest_windows_repair_install_tools: true
+# Windows: stop Windows 11 from encrypting C: with BitLocker by itself (it does on a guest with a TPM and Secure Boot),
+# so the host can still read and repair the disk. Off by default: Windows' own behaviour.
+libvirt_guest_windows_prevent_device_encryption: false
+# Windows: more ssh-ed25519 public keys for the Administrator's SSH login (e.g. a tool's own key), written at
+# install beside libvirt_guest_ssh_public_key; the SSH session cannot add keys later.
+libvirt_guest_windows_extra_public_keys: []
+# Windows: state/windows_reinstall.yml deletes an existing guest's disk and installs Windows again; it acts only with
+# this set to true (give it with -e on the run that should do it) and libvirt_guest_expected_uuid.
+libvirt_guest_windows_reinstall_approved: false
+# Entry point resize (tasks_from: resize): change an existing guest to libvirt_guest_vcpus and libvirt_guest_memory_mib,
+# and its disk to libvirt_guest_resize_disk_gib.
+# The host that runs libvirt, when the play runs on the guest (needed to stop services in it first); empty: this host.
+libvirt_guest_resize_host: ""
+# In the guest, before it shuts down: wait until this command prints nothing (no work left), at most this many
+# seconds, then stop these services. Empty: do not wait, stop nothing.
+libvirt_guest_resize_idle_command: []
+libvirt_guest_resize_idle_timeout: 1800
+libvirt_guest_resize_units: []
+# Start those services again afterwards. false: the next role does it (they stay disabled until then).
+libvirt_guest_resize_restart_units: true
+# Start a guest that was found off. A running guest is always started again.
+libvirt_guest_resize_start: false
+# Memory the host must have left beside the guest's new size, in MiB; the resize is refused otherwise.
+libvirt_guest_resize_reserve_mib: 8192
+# Seconds the guest may take to answer again after it started.
+libvirt_guest_resize_boot_timeout: 240
+# false: leave the vCPUs and memory as they are, so that the guest is never shut down (only its disk grows).
+libvirt_guest_resize_cpu_memory: true
+# The disk's new size in GiB; 0 leaves the disk alone. It only grows, while the guest runs or while it is off, and the
+# root file system in a running guest grows with it.
+libvirt_guest_resize_disk_gib: 0
+# Room in GiB that the disk's file system must keep when the guest has filled its whole disk; refused otherwise.
+libvirt_guest_resize_disk_reserve_gib: 32
+# false: nothing is done inside the guest, also no wait until it answers. A disk that grew is taken into use by an Ubuntu
+# cloud image at its next start.
+libvirt_guest_resize_in_guest: true
+# When the play does not run on the guest itself: the command on the host that runs libvirt which runs a program as root
+# in the guest, for example ["ssh", "-i", "/etc/example/key", "admin@192.0.2.10", "sudo", "-n"].
+libvirt_guest_resize_guest_command: []

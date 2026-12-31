@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+argument_specs:
+  main:
+    short_description: "Squid as a locked-down egress proxy for guarded guest networks."
+    options:
+      egress_proxy_state:
+        type: "str"
+        choices: ["present", "absent", "teardown"]
+        default: "present"
+        description: "present runs the proxy; absent removes the package; teardown also deletes cache and config."
+      egress_proxy_debug:
+        type: "bool"
+        default: false
+        description: "Display the state and network names."
+      egress_proxy_networks:
+        type: "list"
+        elements: "dict"
+        default: []
+        description: "One entry per guarded guest network: where it listens, who may use it, for which domains."
+        options:
+          name:
+            type: "str"
+            required: true
+            description: "a-z, 0-9 and _; names the Squid listener and access lists."
+          listen_address:
+            type: "str"
+            required: true
+            description: "The host's address on that network's bridge (never 0.0.0.0 or 127.0.0.1)."
+          port:
+            type: "int"
+            default: 3128
+            description: "Listening port, above 1024."
+          clients:
+            type: "list"
+            elements: "str"
+            required: true
+            description: "Client networks as address/prefix (for example 192.168.100.114/32)."
+          allowed_domains:
+            type: "list"
+            elements: "str"
+            required: true
+            description: "Domains these clients may reach; a leading dot also matches every subdomain."
+          bridge:
+            type: "str"
+            description: "Guarded network bridge (virbr-...), needed with guard_table."
+          guard_table:
+            type: "str"
+            description: "Guard table of that network: two tagged rules let its one /32 client reach the proxy."
+      egress_proxy_allowed_private_addresses:
+        type: "list"
+        elements: "str"
+        default: []
+        description: >-
+          Address ranges that an allowed domain may lead to although they are private, for example a mirror of your own.
+          Every other private, loopback or link-local address is refused.
+      egress_proxy_cache_size_mb:
+        type: "int"
+        default: 20480
+        description: "Disk cache for downloads, in MB."

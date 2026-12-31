@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Build with Make as the selected account
+  become: "{{ autobuild_become_builder }}"
+  become_user: "{{ autobuild_build_user }}"
+  environment: "{{ autobuild_build_env }}"
+  block:
+    - name: Discover the autogen script
+      ansible.builtin.stat:
+        path: "{{ autobuild_checkout_dir }}/autogen.sh"
+      register: autobuild_autogen
+
+    - name: Discover the configure script
+      ansible.builtin.stat:
+        path: "{{ autobuild_checkout_dir }}/configure"
+      register: autobuild_configure_before
+
+    - name: Generate the configure script when required
+      ansible.builtin.command:
+        argv: ["./autogen.sh"]
+        chdir: "{{ autobuild_checkout_dir }}"
+      changed_when: true
+      when:
+        - autobuild_autogen.stat.exists
+        - not autobuild_configure_before.stat.exists
+
+    - name: Discover the generated configure script
+      ansible.builtin.stat:
+        path: "{{ autobuild_checkout_dir }}/configure"
+      register: autobuild_configure
+
+    - name: Configure the source
+      ansible.builtin.command:
+        cmd: "./configure --prefix={{ autobuild_install_prefix | quote }} {{ autobuild_build_flags }}"
+        chdir: "{{ autobuild_checkout_dir }}"
+      changed_when: true
+      when: autobuild_configure.stat.exists
+
+    - name: Compile the source
+      ansible.builtin.command:
+        cmd: >-
+          make {{ ('-j' ~ autobuild_build_jobs) if autobuild_build_jobs | int > 0 else '' }}
+          {{ '' if autobuild_configure.stat.exists else autobuild_build_flags }}
+        chdir: "{{ autobuild_checkout_dir }}"
+      changed_when: true

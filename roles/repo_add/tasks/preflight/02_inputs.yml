@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# It names the repository's files, and apt reads no file with another character in its name.
+- name: Require a usable repository identifier
+  ansible.builtin.assert:
+    that:
+      - repo_add_id is match('^[A-Za-z0-9_-][A-Za-z0-9_.-]*$')
+    fail_msg: "repo_add_id names files: letters, digits, '_', '-' and '.' only, and it is '{{ repo_add_id }}'."
+    quiet: true
+
+- name: Require the address of the repository for pacman
+  ansible.builtin.assert:
+    that:
+      - repo_add_arch_server | length > 0
+    fail_msg: >-
+      repo_add_arch_server is empty, so nothing was changed: set it to the address of the repository, for example
+      https://packages.example.com/$repo/os/$arch.
+    quiet: true
+  when:
+    - repo_add_state | default('present') == 'present'
+    - ansible_facts['os_family'] == 'Archlinux'

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Entry point "lifecycle_lock" (include_role with tasks_from: lifecycle_lock): go on only when this run is part of the
+# root-owned transaction that holds the host's libvirt lifecycle lock, or when this run took it with lifecycle_lock_take
+# (its number is then in libvirt_network_lock_run). It reads and never takes the lock, and changes
+# nothing. For roles, of any collection, that must not begin before their first libvirt change would be allowed.
+# See README.md, "Check the lifecycle lock from another role".
+- name: "Verify this host transaction holds the lifecycle lock"
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -B
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/lifecycle_lock.py') }}"
+      - "{{ libvirt_network_lock_run | default('') }}"
+  changed_when: false
+  become: true
+  when: not ansible_check_mode

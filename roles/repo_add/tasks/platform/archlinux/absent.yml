@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: Find the repositories of the custom folder
+  ansible.builtin.find:
+    paths: "{{ repo_add_directory.sources }}"
+    patterns: ["*.conf"]
+    file_type: any
+  become: true
+  register: repo_add_conf_files
+
+# Before the file, so that no line is left that finds none.
+- name: Take the custom folder out of pacman's configuration when no other repository is in it
+  ansible.builtin.lineinfile:
+    path: "{{ repo_add_file.main }}"
+    regexp: "{{ repo_add_arch_include.regexp }}"
+    state: absent
+  become: true
+  notify: "Refresh arch cache"
+  when: repo_add_conf_files.files | map(attribute='path') | difference([repo_add_file.entry]) | length == 0
+
+- name: Purge Arch Linux Custom Repo Template Configuration File
+  ansible.builtin.file:
+    path: "{{ repo_add_file.entry }}"
+    state: absent
+  become: true
+  notify: "Refresh arch cache"

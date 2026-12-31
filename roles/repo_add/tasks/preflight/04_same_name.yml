@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# Arch Linux. pacman wants each repository's name once, over all the files it reads. An entry of that name stands in
+# pacman's main file beside everything else, or in a file that somebody else made, so none is taken over.
+- name: Find the files of the custom folder
+  ansible.builtin.find:
+    paths: "{{ repo_add_directory.sources }}"
+    patterns: ["*.conf"]
+    file_type: any
+  become: true
+  register: repo_add_conf_files
+
+- name: Look for another repository of that name in pacman's files
+  ansible.builtin.command:
+    argv: >-
+      {{ ['grep', '--with-filename', '--line-number', '--extended-regexp',
+          '^[[:space:]]*[[]' ~ repo_add_id | replace('.', '[.]') ~ '[]][[:space:]]*$', repo_add_file.main]
+         + (repo_add_conf_files.files | map(attribute='path') | difference([repo_add_file.entry]) | sort) }}
+  become: true
+  register: repo_add_same_name
+  changed_when: false
+  failed_when: repo_add_same_name.rc not in [0, 1]  # 1: there is none
+  check_mode: false
+
+- name: Stop where the name is taken
+  ansible.builtin.assert:
+    that: repo_add_same_name.rc == 1
+    fail_msg: >-
+      [{{ repo_add_id }}] is a repository already in
+      {{ repo_add_same_name.stdout_lines | map('regex_replace', '^(.+?):([0-9]+):.*$', '\1, line \2')
+         | join(' and in ') }}, and pacman wants each name once, so nothing was changed: take that entry out, or use
+      another repo_add_id, and run this again.
+    quiet: true

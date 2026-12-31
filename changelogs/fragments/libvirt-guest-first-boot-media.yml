@@ -1,0 +1,12 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - new entry point ``first_boot_media``: takes the first boot's cloud-init medium off a running
+    guest (every CD drive that holds a medium in the running guest and none in its saved definition). Call it once the
+    guest's first boot has finished.
+bugfixes:
+  - >-
+    libvirt_guest - the start check of the connected lifecycle refused every guest that had not been shut off since
+    it was created ("Unexpected guest media"): virt-install leaves the cloud-init medium in the running guest. With the
+    new entry point the medium is taken off, and the check now accepts the empty ``<source index='N'/>`` that libvirt
+    keeps on an emptied drive of a running guest. A source that names a medium is refused as before.

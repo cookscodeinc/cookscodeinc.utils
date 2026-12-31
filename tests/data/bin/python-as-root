@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Python interpreter for the tests' become: the account running them is "root" for the files the role installs
+(owner root, group root), so the modules see the owner they ask for and no chown is attempted.
+
+Ansible sends its own part of every module as source, which Python has to compile again each time: half of a module's
+time. The same code of the installed Ansible is compiled already, so it is loaded from there first. The python3 in PATH
+must be the one of the Ansible that sends the module (PATH in disk_standins.py); one without Ansible is only slower."""
+
+import contextlib
+import grp
+import os
+import pwd
+import runpy
+import sys
+
+with contextlib.suppress(ImportError):
+    import ansible.module_utils.basic  # noqa: F401
+
+_uid, _gid = os.getuid(), os.getgid()
+_getpwnam, _getgrnam = pwd.getpwnam, grp.getgrnam
+pwd.getpwnam = lambda name: pwd.getpwuid(_uid) if name == "root" else _getpwnam(name)
+grp.getgrnam = lambda name: grp.getgrgid(_gid) if name == "root" else _getgrnam(name)
+sys.argv = sys.argv[1:]
+if sys.argv:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+else:
+    # With pipelining the module comes on standard input. Python itself reads a program from there very slowly.
+    sys.argv = [""]
+    exec(compile(sys.stdin.buffer.read(), "<stdin>", "exec"), {"__name__": "__main__"})

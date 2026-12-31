@@ -1,0 +1,63 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+# A Windows guest: its own directory, a blank disk, the installation ISOs attached in place, an unattended answer file on its
+# own ISO (static address on the dedicated network, Administrator password), then virt-install from the Windows ISO
+# with UEFI Secure Boot, a software TPM and a SPICE display on 127.0.0.1. Windows installs itself; nothing waits for
+# it here.
+- name: "Reserve the dedicated guest directory"
+  ansible.builtin.command:
+    argv: ["mkdir", "--mode=0755", "--", "{{ libvirt_guest_directory }}"]
+  changed_when: true
+  become: true
+
+- name: "Prepare the blank disk and the answer file ISO"
+  ansible.builtin.include_tasks: "state/windows_media.yml"
+
+- name: "Create the Windows guest without host mounts or forwarded devices"
+  ansible.builtin.command:
+    argv:
+      - "virt-install"
+      - "--connect"
+      - "{{ libvirt_guest_uri }}"
+      - "--name"
+      - "{{ libvirt_guest_name }}"
+      - "--virt-type"
+      - "kvm"
+      - "--memory"
+      - "{{ libvirt_guest_memory_mib | string }}"
+      - "--vcpus"
+      - "{{ libvirt_guest_vcpus | string }}"
+      - "--osinfo"
+      - "win11"
+      - "--cpu"
+      - "{{ libvirt_guest_cpu_policy.stdout }}"
+      - "--boot"
+      - "uefi,firmware.feature0.name=secure-boot,firmware.feature0.enabled=yes"
+      - "--tpm"
+      - "backend.type=emulator,backend.version=2.0,model=tpm-crb"
+      - "--disk"
+      - "path={{ libvirt_guest_disk }},format=qcow2,bus=sata"
+      - "--disk"
+      - "path={{ libvirt_guest_install_isos[0] }},device=cdrom,bus=sata,readonly=on,seclabel.model=dac,seclabel.relabel=no"
+      - "--disk"
+      - "path={{ libvirt_guest_install_isos[1] }},device=cdrom,bus=sata,readonly=on,seclabel.model=dac,seclabel.relabel=no"
+      - "--disk"
+      - "path={{ libvirt_guest_directory }}/unattend.iso,device=cdrom,bus=sata,readonly=on"
+      - "--network"
+      - "network={{ libvirt_guest_network }},model=e1000e,mac={{ libvirt_network_verified.mac }}"
+      - "--graphics"
+      - "spice,listen=127.0.0.1"
+      - "--video"
+      - "qxl"
+      - "--noautoconsole"
+      - "--wait"
+      - "0"
+  changed_when: true
+  become: true
+
+# Windows Setup has to be booted from the ISO without anyone at the console.
+- name: "Boot the Windows installer unattended"
+  ansible.builtin.include_tasks: "state/windows_installer_boot.yml"
+  vars:
+    libvirt_guest_windows_just_created: true

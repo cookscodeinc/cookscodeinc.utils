@@ -1,0 +1,10 @@
+---
+minor_changes:
+  - >-
+    libvirt_guest - ``teardown`` also removes a guest that has a network, nested or not: clean shutdown (never forced),
+    then its disk, first-boot files, folder, storage pool and definition. It needs the exact guest, host and network
+    UUIDs (new setting ``libvirt_guest_expected_network_uuid``) and stops, with nothing changed, when the guest's folder
+    holds anything unexpected. The networkless lab guest keeps its own checks.
+  - >-
+    libvirt_network - ``teardown`` removes a network completely, with its guard and what ``persist`` saved for it, once
+    no guest, proxy or relay uses it. Before, it did the same as ``stopped`` and kept the guard; ``stopped`` still does.

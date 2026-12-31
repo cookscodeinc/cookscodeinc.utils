@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: Copyright © 2026, Jared W. Cook
+# SPDX-License-Identifier: AGPL-3.0-or-later
+---
+- name: "Require an explicit reviewed Ubuntu release and checksum"
+  ansible.builtin.assert:
+    that:
+      - ansible_facts["distribution"] == "Ubuntu"
+      - ansible_facts["distribution_version"] in ["22.04", "24.04"]
+      - cloud_image_state == "present"
+      - cloud_image_ubuntu_version in ["22.04", "24.04", "26.04"]
+      - cloud_image_source is match("^(https?://[^/ ]|file:///[^/ ])[^ ]*$")
+      - cloud_image_proxy is match("^(https?://[^/ ]+/?)?$")
+      - >-
+        (cloud_image_release == "newest" and cloud_image_sha256 == "" and not cloud_image_export_offline | bool)
+        or (cloud_image_release is match("^[0-9]{8}$") and cloud_image_sha256 is match("^[0-9a-f]{64}$"))
+
+- name: "Ask Ubuntu for the newest image"
+  ansible.builtin.include_tasks: "newest.yml"
+  when: cloud_image_release == "newest"
+
+- name: "Require an explicitly selected local image preparation controller"
+  ansible.builtin.assert:
+    that:
+      - ansible_connection | default("ssh") == "local"
+      - cloud_image_ubuntu_version == "22.04"
+      - cloud_image_offline_workspace is match("^/")
+    fail_msg: "Offline image export requires a trusted local Jammy image preparation controller."
+  when: cloud_image_export_offline | bool
+
+- name: "Verify canonical root-owned image storage"
+  ansible.builtin.command:
+    argv:
+      - "/usr/bin/python3"
+      - "-c"
+      - |
+        import pathlib
+        import stat
+        import sys
+        root, target = map(pathlib.Path, sys.argv[1:])
+        for path in {root, *root.parents}:
+            info = path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                sys.exit("Unsafe directory: " + str(path))
+        if target.exists() or target.is_symlink():
+            info = target.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                sys.exit("Unsafe image destination")
+      - "{{ cloud_image_root }}"
+      - "{{ cloud_image_directory }}"
+  changed_when: false
+  check_mode: false
+  become: true
+
+- name: "Inspect any previously prepared image"
+  ansible.builtin.stat:
+    path: "{{ cloud_image_file }}"
+    follow: false
+    checksum_algorithm: "sha256"
+  register: cloud_image_existing
+  become: true
+
+- name: "Reject a conflicting or writable existing image"
+  ansible.builtin.assert:
+    that:
+      - cloud_image_existing.stat.isreg | default(false)
+      - cloud_image_existing.stat.uid == 0
+      - cloud_image_existing.stat.mode is match("^0[0-7][0145][0145]$")
+      - cloud_image_existing.stat.checksum == cloud_image_digest
+  when: cloud_image_existing.stat.exists

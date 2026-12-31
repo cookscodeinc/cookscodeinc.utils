@@ -34,10 +34,10 @@ from ansible_collections.cookscodeinc.utils.plugins.modules.dns_inventory_gen im
 MOCK_ZONE_DATA: str = """
 ; Comment line
 @       IN      SOA     ns1.example.com. admin.example.com. ( 2026030301 3600 600 1209600 3600 )
-ns1     IN      A       192.168.1.10
-web01   IN      A       192.168.1.2
+ns1     IN      A       192.0.2.10
+web01   IN      A       192.0.2.2
 db01    IN      AAAA    2001:db8::1
-web02   IN      A       192.168.1.5
+web02   IN      A       192.0.2.5
 """
 
 
@@ -75,8 +75,8 @@ def test_run_module_success(
 
     # Setup Mock Parse Results (Unsorted)
     mock_parse.return_value = [
-        ["web02", "IN", "A", "192.168.1.5"],
-        ["web01", "IN", "A", "192.168.1.2"],
+        ["web02", "IN", "A", "192.0.2.5"],
+        ["web01", "IN", "A", "192.0.2.2"],
     ]
 
     # Execute Module
@@ -95,7 +95,7 @@ def test_run_module_success(
     host_names: list[str] = list(hosts.keys())
 
     assert host_names == ["web01", "web02"]
-    assert hosts["web01"]["ansible_host"] == "192.168.1.2"
+    assert hosts["web01"]["ansible_host"] == "192.0.2.2"
 
     # Verify Ansible module exit call
     mock_module_instance.exit_json.assert_called_once()

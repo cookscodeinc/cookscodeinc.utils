@@ -18,8 +18,8 @@ SPEC.loader.exec_module(PROBE)
 
 NAME = "vm-example"
 BRIDGE = "virbr-test"
-NET = "10.198.124.32/28"
-HOST_ADDRESS = "10.198.124.33"
+NET = "192.168.100.32/28"
+HOST_ADDRESS = "192.168.100.33"
 MAC = "52:54:00:11:22:33"
 NET_ID = "26e1c650-8624-4af4-8b02-4374ceb466e7"
 HOST_ID = "161f79c4-5fa9-4199-b654-0a7d7c5d8169"
@@ -67,7 +67,7 @@ def fixture(monkeypatch, scenario):
     ports = ["vnet0"] if active else []
     if scenario in {"foreign_port", "stopped_port"}:
         ports.append("vnet9")
-    addr = "10.198.124.35" if scenario == "bridge_address" else HOST_ADDRESS
+    addr = "192.168.100.35" if scenario == "bridge_address" else HOST_ADDRESS
     values = {
         ("virsh", "-c", "qemu:///system", "capabilities"): "<capabilities><host><uuid>"
         + (GUEST_ID if scenario == "wrong_host" else HOST_ID)

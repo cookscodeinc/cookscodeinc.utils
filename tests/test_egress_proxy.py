@@ -108,8 +108,8 @@ def test_a_name_that_leads_to_a_private_address_is_refused_before_anything_is_al
 
 
 def test_a_range_can_be_allowed_all_the_same() -> None:
-    lines = config(egress_proxy_allowed_private_addresses=["192.168.100.10/32", "10.1.0.0/16"])
-    assert "acl allowed_private_addresses dst 192.168.100.10/32 10.1.0.0/16" in lines
+    lines = config(egress_proxy_allowed_private_addresses=["192.168.100.10/32", "192.168.100.128/25"])
+    assert "acl allowed_private_addresses dst 192.168.100.10/32 192.168.100.128/25" in lines
     refused = [line for line in lines if line.startswith("http_access") and "private_addresses" in line]
     assert len(refused) == 2
     assert all(line.endswith("_domains private_addresses !allowed_private_addresses") for line in refused)
@@ -206,8 +206,8 @@ def test_guard_refuses_non_agent_tables() -> None:
             "x",
             "filter",
             "eth0",
-            "10.99.0.1",
-            "10.99.0.2",
+            "192.168.100.241",
+            "192.168.100.242",
             "3128",
             "apply",
         ],
@@ -366,7 +366,7 @@ def test_a_network_set_up_before_this_change_is_carried_over(tmp_path) -> None:
 
 
 def test_nothing_is_carried_over_from_a_configuration_the_role_did_not_write(tmp_path) -> None:
-    (tmp_path / "squid.conf").write_text("http_port 10.99.0.1:3128 name=someone_else\n")
+    (tmp_path / "squid.conf").write_text("http_port 192.168.100.241:3128 name=someone_else\n")
     assert record(tmp_path, [UBUNTU])["migrated"] == []
 
 
